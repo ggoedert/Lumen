@@ -144,8 +144,8 @@ void FolderFileSystemWindows::Impl::Initialize(bool packed)
 #ifdef EDITOR
     if (!packed)
     {
-        mDirHandle = CreateFileA(
-            mPath.generic_string().c_str(),
+        mDirHandle = CreateFileW(
+            mPath.c_str(),
             FILE_LIST_DIRECTORY,
             FILE_SHARE_READ |
             FILE_SHARE_WRITE |

@@ -143,20 +143,32 @@ public:
     /// basic game loop
     bool Run()
     {
+        // an exception that reaches the frame is logged and ends the run, the caller then shuts the engine down in the normal way
+        try
+        {
 #ifdef EDITOR
-        // process file changes
-        FileSystem::ProcessFileChanges();
+            // process file changes
+            FileSystem::ProcessFileChanges();
 #endif
 
-        // run application
-        if (mApplication)
-        {
-            return mPlatform->Run(std::function<bool()>([&]() { return mApplication->Run(mPlatform->GetElapsedTime()); }),
+            // run application
+            if (mApplication)
+            {
+                return mPlatform->Run(std::function<bool()>([&]() { return mApplication->Run(mPlatform->GetElapsedTime()); }),
 #ifdef EDITOR
-                std::function<void()>([&]() { mApplication->Editor(); }));
+                    std::function<void()>([&]() { mApplication->Editor(); }));
 #else
-                nullptr);
+                    nullptr);
 #endif
+            }
+        }
+        catch (const std::exception &e)
+        {
+            DebugLog::Error("Unhandled exception in the frame, shutting down, {}", e.what());
+        }
+        catch (...)
+        {
+            DebugLog::Error("Unhandled unknown exception in the frame, shutting down");
         }
 
         return false;
@@ -222,6 +234,12 @@ public:
     void ReleaseTexture(Id::Type texId)
     {
         mPlatform->ReleaseTexture(texId);
+    }
+
+    /// whether the platform can ask for the data of a texture again
+    bool ReloadsTextureData() const
+    {
+        return mPlatform->ReloadsTextureData();
     }
 
     /// create a shader
@@ -391,6 +409,12 @@ Id::Type Engine::CreateTexture(const TexturePtr &texture, int width, int height)
 void Engine::ReleaseTexture(Id::Type texId)
 {
     mImpl->ReleaseTexture(texId);
+}
+
+/// whether the platform can ask for the data of a texture again
+bool Engine::ReloadsTextureData() const
+{
+    return mImpl->ReloadsTextureData();
 }
 
 /// create a shader

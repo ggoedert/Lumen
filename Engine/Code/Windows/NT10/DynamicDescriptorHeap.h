@@ -25,7 +25,8 @@ namespace Lumen::Windows::NT10
         /// invalid index id
         static constexpr IndexType InvalidIndex = static_cast<IndexType>(SIZE_MAX);
 
-        DynamicDescriptorHeap(ID3D12Device *device, int initialSize);
+        /// constructs the heap, the last reservedSize descriptors are only given to allocations that ask for the reserve
+        DynamicDescriptorHeap(ID3D12Device *device, int initialSize, int reservedSize);
 
         inline ID3D12DescriptorHeap *Heap() const noexcept { return mResourceDescriptors->Heap(); }
 
@@ -35,12 +36,13 @@ namespace Lumen::Windows::NT10
 
         IndexType GetIndex(D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle, D3D12_GPU_DESCRIPTOR_HANDLE gpuHandle) const;
 
-        IndexType Allocate();
+        IndexType Allocate(bool fromReserve = false);
 
-        inline void Free(IndexType index) { mFreeIndices.push_back(index); }
+        inline void Free(IndexType index) { if (index != InvalidIndex) mFreeIndices.push_back(index); }
 
     private:
         std::unique_ptr<DirectX::DescriptorHeap> mResourceDescriptors;
         std::vector<IndexType> mFreeIndices;
+        size_t mReservedSize;
     };
 }

@@ -27,8 +27,14 @@ namespace Lumen::Hidden
         /// map of component makers
         std::unordered_map<HashType, SceneManager::ComponentMaker, HashTypeHasher, HashTypeEqual> mComponentMakers;
 
-        /// entities in the scene
+        /// entities in the scene, an entity unregistered during a loop over them leaves an empty slot until the loop ends
         std::vector<EntityPtr> mEntities;
+
+        /// count of the loops over the entities that are in progress
+        int mEntityLoops = 0;
+
+        /// whether the entities have empty slots to remove
+        bool mEntitySlotsEmptied = false;
 
         /// map of components
         std::unordered_map<HashType, std::vector<ComponentPtr>, HashTypeHasher, HashTypeEqual> mComponentsMap;
@@ -40,6 +46,47 @@ namespace Lumen::Hidden
     };
 
     static std::unique_ptr<SceneManagerState> gSceneManagerState;
+
+    /// a loop over the entities in progress, the last one to end removes the slots emptied meanwhile
+    struct EntityLoop
+    {
+        CLASS_NO_COPY_MOVE(EntityLoop);
+
+        /// begins the loop
+        explicit EntityLoop(SceneManagerState &state) : mState(state) { mState.mEntityLoops++; }
+
+        /// ends the loop
+        ~EntityLoop()
+        {
+            if ((--mState.mEntityLoops == 0) && mState.mEntitySlotsEmptied)
+            {
+                RemoveFromVector(mState.mEntities, nullptr);
+                mState.mEntitySlotsEmptied = false;
+            }
+        }
+
+        /// scene manager state
+        SceneManagerState &mState;
+    };
+
+    /// call a function with each entity, the function may register and unregister entities, and unload the scene
+    template<typename Function>
+    static void ForEachEntity(Function function)
+    {
+        SceneManagerState &state = *gSceneManagerState;
+        EntityLoop loop(state);
+
+        // the loop goes by index, the vector only grows while it runs, an entity registered by the function is called from the next loop on
+        const size_t count = state.mEntities.size();
+        for (size_t i = 0; i < count; i++)
+        {
+            // the copy keeps the entity alive until its call returns, an unregistered entity left its slot empty
+            if (EntityPtr entity = state.mEntities[i])
+            {
+                function(*entity);
+            }
+        }
+    }
 }
 
 /// initialize scene manager namespace
@@ -83,10 +130,29 @@ void SceneManager::Unload()
     if (Hidden::gSceneManagerState->mCurrentScene)
     {
         Hidden::gSceneManagerState->mCurrentScene->Release();
-        Hidden::gSceneManagerState->mEntities.clear();
+        if (Hidden::gSceneManagerState->mEntityLoops > 0)
+        {
+            // called from inside a loop over the entities, the slots are emptied and the loop removes them when it ends
+            for (size_t i = 0; i < Hidden::gSceneManagerState->mEntities.size(); i++)
+            {
+                Hidden::gSceneManagerState->mEntities[i].reset();
+            }
+            Hidden::gSceneManagerState->mEntitySlotsEmptied = true;
+        }
+        else
+        {
+            Hidden::gSceneManagerState->mEntities.clear();
+        }
         Hidden::gSceneManagerState->mComponentsMap.clear();
         Hidden::gSceneManagerState->mCurrentScene.reset();
     }
+}
+
+/// get the current scene
+ScenePtr SceneManager::CurrentScene()
+{
+    L_ASSERT(Hidden::gSceneManagerState);
+    return Hidden::gSceneManagerState->mCurrentScene;
 }
 
 /// create component of a specific type
@@ -122,7 +188,21 @@ bool SceneManager::UnregisterEntity(const EntityWeakPtr &entity)
     {
         return false;
     }
-    return RemoveFromVector(Hidden::gSceneManagerState->mEntities, lockedEntity);
+
+    // inside a loop over the entities the slot is emptied, removing it would move the entities the loop has not reached yet
+    std::vector<EntityPtr> &entities = Hidden::gSceneManagerState->mEntities;
+    if (Hidden::gSceneManagerState->mEntityLoops > 0)
+    {
+        auto it = std::find(entities.begin(), entities.end(), lockedEntity);
+        if (it == entities.end())
+        {
+            return false;
+        }
+        it->reset();
+        Hidden::gSceneManagerState->mEntitySlotsEmptied = true;
+        return true;
+    }
+    return RemoveFromVector(entities, lockedEntity);
 }
 
 /// register component
@@ -146,8 +226,12 @@ bool SceneManager::UnregisterComponent(const ComponentWeakPtr &component)
         return false;
     }
 
+    // an entity kept alive by a loop can outlive the unload of the scene, its components are no longer here then
     auto it = Hidden::gSceneManagerState->mComponentsMap.find(lockedComponent->Type());
-    L_ASSERT(it != Hidden::gSceneManagerState->mComponentsMap.end());
+    if (it == Hidden::gSceneManagerState->mComponentsMap.end())
+    {
+        return false;
+    }
 
     return RemoveFromVector(it->second, lockedComponent);
 }
@@ -177,10 +261,7 @@ void SceneManager::OnState(Application::State newState)
 {
     L_ASSERT(Hidden::gSceneManagerState);
 
-    for (const EntityPtr &entity : Hidden::gSceneManagerState->mEntities)
-    {
-        entity->OnState(newState);
-    }
+    Hidden::ForEachEntity([newState](Entity &entity) { entity.OnState(newState); });
 }
 
 /// run application
@@ -188,10 +269,7 @@ void SceneManager::Run()
 {
     L_ASSERT(Hidden::gSceneManagerState);
 
-    for (const EntityPtr &entity : Hidden::gSceneManagerState->mEntities)
-    {
-        entity->Run();
-    }
+    Hidden::ForEachEntity([](Entity &entity) { entity.Run(); });
 }
 
 #ifdef EDITOR
@@ -199,16 +277,39 @@ void SceneManager::Run()
 void SceneManager::CaptureSnapshot()
 {
     Hidden::gSceneManagerState->mSceneState.clear();
-    Hidden::gSceneManagerState->mCurrentScene->Serialize(Hidden::gSceneManagerState->mSceneState, true);
+    if (!Hidden::gSceneManagerState->mCurrentScene)
+    {
+        return;
+    }
+
+    // Serialize throws on data it can not write, the game then plays without a snapshot and stop keeps the scene as it is
+    try
+    {
+        Hidden::gSceneManagerState->mCurrentScene->Serialize(Hidden::gSceneManagerState->mSceneState, true);
+    }
+    catch (const std::exception &e)
+    {
+        DebugLog::Error("Unable to capture the scene snapshot, {}", e.what());
+        Hidden::gSceneManagerState->mSceneState.clear();
+    }
 }
 
 /// restore scene state from the last captured snapshot
 void SceneManager::RestoreSnapshot()
 {
-    if (!Hidden::gSceneManagerState->mSceneState.empty())
+    if (Hidden::gSceneManagerState->mCurrentScene && !Hidden::gSceneManagerState->mSceneState.empty())
     {
         Hidden::gSceneManagerState->mCurrentScene->Release();
-        Hidden::gSceneManagerState->mCurrentScene->Deserialize(Hidden::gSceneManagerState->mSceneState, true);
+
+        // Deserialize throws on bad data or a missing asset and leaves the scene empty, the editor goes on with that empty scene
+        try
+        {
+            Hidden::gSceneManagerState->mCurrentScene->Deserialize(Hidden::gSceneManagerState->mSceneState, true);
+        }
+        catch (const std::exception &e)
+        {
+            DebugLog::Error("Unable to restore the scene snapshot, the scene is now empty, {}", e.what());
+        }
         Hidden::gSceneManagerState->mSceneState.clear();
     }
 }

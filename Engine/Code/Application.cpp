@@ -256,6 +256,12 @@ Application::State Application::Impl::GetState()
 /// start application
 void Application::Impl::Start()
 {
+    // there is nothing to play without a scene
+    if (!SceneManager::CurrentScene())
+    {
+        DebugLog::Warning("Unable to start, no scene is loaded");
+        return;
+    }
     mState = State::Running;
 }
 
@@ -268,13 +274,25 @@ void Application::Impl::Stop()
 /// pause application
 void Application::Impl::Pause()
 {
-    mState = (mState == State::Running) ? State::Paused : State::Running;
+    // pause toggles a game that is playing, it does not start one that is stopped
+    if (mState == State::Running)
+    {
+        mState = State::Paused;
+    }
+    else if ((mState == State::Paused) || (mState == State::Stepping) || (mState == State::Stepped))
+    {
+        mState = State::Running;
+    }
 }
 
 /// step application
 void Application::Impl::Step()
 {
-    mState = State::Stepping;
+    // step advances a game that is playing or paused, a stopped one has no snapshot to go back to
+    if ((mState == State::Running) || (mState == State::Paused) || (mState == State::Stepped))
+    {
+        mState = State::Stepping;
+    }
 }
 #endif
 

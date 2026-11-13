@@ -55,7 +55,7 @@ namespace Lumen
         /// deserialize texture
         void Deserialize(const Serialized::Type &in, bool packed) override;
 
-        /// whether the pixels are available (not yet consumed by the upload to the GPU)
+        /// whether the pixels are available (not yet consumed by the upload to the GPU, or kept because the platform reloads them)
         [[nodiscard]] bool HasTextureData() const;
 
         /// save texture
@@ -73,7 +73,7 @@ namespace Lumen
         /// push texture data
         void PushTextureData(const Info &textureInfo, UniqueByteArray textureData);
 
-        /// pop texture data
+        /// pop texture data, the texture keeps it (and gives a copy) when the platform reloads the texture data
         UniqueByteArray PopTextureData();
 
     private:

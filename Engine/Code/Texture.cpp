@@ -140,6 +140,12 @@ public:
     /// pop texture data
     UniqueByteArray PopTextureData()
     {
+        // a platform that reloads the texture data asks for it again later, it gets a copy and the texture keeps its data
+        auto engineLock = mEngine.lock();
+        if (engineLock && engineLock->ReloadsTextureData() && mTextureData.Valid())
+        {
+            return UniqueByteArray(std::span<const byte>(mTextureData.data(), mTextureData.size()));
+        }
         return std::move(mTextureData);
     }
 

@@ -78,6 +78,9 @@ namespace Lumen
         /// release a texture
         virtual void ReleaseTexture(Id::Type texId) = 0;
 
+        /// whether the platform can ask for the data of a texture again (to rebuild it after a lost device), textures then keep their data
+        virtual bool ReloadsTextureData() const = 0;
+
         /// create a shader
         virtual Id::Type CreateShader(const ShaderPtr &shader) = 0;
 

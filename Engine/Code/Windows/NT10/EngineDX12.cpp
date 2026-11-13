@@ -102,6 +102,9 @@ namespace Lumen::Windows::NT10
         /// release a texture
         void ReleaseTexture(Id::Type texId) override;
 
+        /// the textures are uploaded again after a lost device
+        bool ReloadsTextureData() const override { return true; }
+
         /// create a shader
         Id::Type CreateShader(const ShaderPtr &shader) override;
 
@@ -130,6 +133,9 @@ namespace Lumen::Windows::NT10
         void CreateWindowSizeDependentResources();
 
 #ifdef EDITOR
+        /// initialize the ImGui renderer backend on the current device
+        void InitializeImGuiRenderer();
+
         /// initialized
         bool mInitialized = false;
 
@@ -148,6 +154,13 @@ namespace Lumen::Windows::NT10
 
         SimpleMath::Matrix mView;
         SimpleMath::Matrix mProj;
+
+        /// descriptors kept for the scene render targets and the editor UI, textures can not use them (a game build has neither)
+#ifdef EDITOR
+        static constexpr int cReservedDescriptors = 16;
+#else
+        static constexpr int cReservedDescriptors = 0;
+#endif
 
         std::unique_ptr<DynamicDescriptorHeap> mResourceDescriptors;
 
@@ -208,6 +221,14 @@ namespace Lumen::Windows::NT10
         using TextureMapType = std::unordered_map<Id::Type, TextureData>;
         TextureMapType mTextureMap;
         std::vector<TextureMapType::iterator> mNewDeviceTextureMap;
+
+        /// resource and descriptor of a released texture, kept until the GPU is done with the frames that may still use them
+        struct ReleasedTexture
+        {
+            Microsoft::WRL::ComPtr<ID3D12Resource> mResource;
+            DynamicDescriptorHeap::IndexType mIndex = DynamicDescriptorHeap::InvalidIndex;
+        };
+        std::vector<ReleasedTexture> mReleasedTextures;
 
         std::vector<RenderCommandUniquePtr> mRenderCommands;
     };
@@ -332,35 +353,7 @@ namespace Lumen::Windows::NT10
 
         // Setup Platform/Renderer backends
         ImGui_ImplWin32_Init(window);
-
-        // for backbuffer count
-        DXGI_SWAP_CHAIN_DESC swapChainDesc = {};
-        mDeviceResources->GetSwapChain()->GetDesc(&swapChainDesc);
-
-        // Setup Dear ImGui DirectX12 backend
-        ImGui_ImplDX12_InitInfo init_info = {};
-        init_info.Device = mDeviceResources->GetD3DDevice();
-        init_info.CommandQueue = mDeviceResources->GetCommandQueue();
-        init_info.NumFramesInFlight = swapChainDesc.BufferCount;
-        init_info.RTVFormat = mDeviceResources->GetBackBufferFormat();
-        init_info.DSVFormat = mDeviceResources->GetDepthBufferFormat();
-        // Allocating SRV descriptors (for textures) is up to the application, so we provide callbacks.
-        // (current version of the backend will only allocate one descriptor, future versions will need to allocate more)
-        init_info.SrvDescriptorHeap = mResourceDescriptors->Heap();
-        init_info.UserData = static_cast<void *>(mResourceDescriptors.get());
-        init_info.SrvDescriptorAllocFn = [](ImGui_ImplDX12_InitInfo *init_info, D3D12_CPU_DESCRIPTOR_HANDLE *out_cpu_handle, D3D12_GPU_DESCRIPTOR_HANDLE *out_gpu_handle)
-        {
-            DynamicDescriptorHeap *resourceDescriptors = static_cast<DynamicDescriptorHeap *>(init_info->UserData);
-            DynamicDescriptorHeap::IndexType index = resourceDescriptors->Allocate();
-            *out_cpu_handle = resourceDescriptors->GetCpuHandle(index);
-            *out_gpu_handle = resourceDescriptors->GetGpuHandle(index);
-        };
-        init_info.SrvDescriptorFreeFn = [](ImGui_ImplDX12_InitInfo *init_info, D3D12_CPU_DESCRIPTOR_HANDLE cpu_handle, D3D12_GPU_DESCRIPTOR_HANDLE gpu_handle)
-        {
-            DynamicDescriptorHeap *resourceDescriptors = static_cast<DynamicDescriptorHeap *>(init_info->UserData);
-            resourceDescriptors->Free(resourceDescriptors->GetIndex(cpu_handle, gpu_handle));
-        };
-        ImGui_ImplDX12_Init(&init_info);
+        InitializeImGuiRenderer();
 
         // Merge Material Icons PUA range
         io.Fonts->AddFontDefault(); // ensures a base font exists
@@ -392,6 +385,42 @@ namespace Lumen::Windows::NT10
         return true;
     }
 
+#ifdef EDITOR
+    /// initialize the ImGui renderer backend on the current device, also called after a lost device is restored
+    void EngineDX12::InitializeImGuiRenderer()
+    {
+        // for backbuffer count
+        DXGI_SWAP_CHAIN_DESC swapChainDesc = {};
+        mDeviceResources->GetSwapChain()->GetDesc(&swapChainDesc);
+
+        // Setup Dear ImGui DirectX12 backend
+        ImGui_ImplDX12_InitInfo init_info = {};
+        init_info.Device = mDeviceResources->GetD3DDevice();
+        init_info.CommandQueue = mDeviceResources->GetCommandQueue();
+        init_info.NumFramesInFlight = swapChainDesc.BufferCount;
+        init_info.RTVFormat = mDeviceResources->GetBackBufferFormat();
+        init_info.DSVFormat = mDeviceResources->GetDepthBufferFormat();
+        // Allocating SRV descriptors (for textures) is up to the application, so we provide callbacks.
+        // (current version of the backend will only allocate one descriptor, future versions will need to allocate more)
+        init_info.SrvDescriptorHeap = mResourceDescriptors->Heap();
+        init_info.UserData = static_cast<void *>(mResourceDescriptors.get());
+        init_info.SrvDescriptorAllocFn = [](ImGui_ImplDX12_InitInfo *init_info, D3D12_CPU_DESCRIPTOR_HANDLE *out_cpu_handle, D3D12_GPU_DESCRIPTOR_HANDLE *out_gpu_handle)
+        {
+            DynamicDescriptorHeap *resourceDescriptors = static_cast<DynamicDescriptorHeap *>(init_info->UserData);
+            DynamicDescriptorHeap::IndexType index = resourceDescriptors->Allocate(true);
+            L_CHECK_MSG(index != DynamicDescriptorHeap::InvalidIndex, "No descriptor left for the editor UI");
+            *out_cpu_handle = resourceDescriptors->GetCpuHandle(index);
+            *out_gpu_handle = resourceDescriptors->GetGpuHandle(index);
+        };
+        init_info.SrvDescriptorFreeFn = [](ImGui_ImplDX12_InitInfo *init_info, D3D12_CPU_DESCRIPTOR_HANDLE cpu_handle, D3D12_GPU_DESCRIPTOR_HANDLE gpu_handle)
+        {
+            DynamicDescriptorHeap *resourceDescriptors = static_cast<DynamicDescriptorHeap *>(init_info->UserData);
+            resourceDescriptors->Free(resourceDescriptors->GetIndex(cpu_handle, gpu_handle));
+        };
+        ImGui_ImplDX12_Init(&init_info);
+    }
+#endif
+
     /// create resources
     bool EngineDX12::CreateNewResources()
     {
@@ -403,7 +432,7 @@ namespace Lumen::Windows::NT10
     /// cleanup resources
     bool EngineDX12::CleanupResources(bool waitForGpu)
     {
-        if (mReleasedShapes.empty() && mReleasedShaders.empty())
+        if (mReleasedShapes.empty() && mReleasedShaders.empty() && mReleasedTextures.empty())
         {
             return true;
         }
@@ -424,6 +453,15 @@ namespace Lumen::Windows::NT10
             delete shape;
         }
         mReleasedShapes.clear();
+
+        for (auto &texture : mReleasedTextures)
+        {
+            if (mResourceDescriptors && (texture.mIndex != DynamicDescriptorHeap::InvalidIndex))
+            {
+                mResourceDescriptors->Free(texture.mIndex);
+            }
+        }
+        mReleasedTextures.clear();
 
         return true;
     }
@@ -660,25 +698,18 @@ namespace Lumen::Windows::NT10
                     auto meshIt = mMeshMap.find(meshId);
                     if (meshIt != mMeshMap.end())
                     {
-                        bool setupDone = false;
                         auto shaderIt = mShaderMap.find(shaderId);
-                        if (shaderIt != mShaderMap.end())
+                        auto texIt = mTextureMap.find(texId);
+
+                        // nothing is drawn without its shader and its texture, a texture has no descriptor when the heap was full
+                        if ((shaderIt != mShaderMap.end()) && (texIt != mTextureMap.end()) && (texIt->second.mIndex != DynamicDescriptorHeap::InvalidIndex))
                         {
                             BasicEffect *basicEffect = static_cast<BasicEffect *>(shaderIt->second.mEffect.get());
-                            auto texIt = mTextureMap.find(texId);
-                            if (texIt != mTextureMap.end())
-                            {
-                                basicEffect->SetTexture(mResourceDescriptors->GetGpuHandle(texIt->second.mIndex),
-                                    mStates->AnisotropicWrap());
-                                setupDone = true;
-                            }
-
+                            basicEffect->SetTexture(mResourceDescriptors->GetGpuHandle(texIt->second.mIndex), mStates->AnisotropicWrap());
                             basicEffect->SetWorld(world);
                             basicEffect->Apply(commandList);
+                            meshIt->second.mShape->Draw(commandList);
                         }
-
-                        L_ASSERT(setupDone);
-                        meshIt->second.mShape->Draw(commandList);
                     }
                 }
             }
@@ -843,11 +874,13 @@ namespace Lumen::Windows::NT10
         auto it = mTextureMap.find(texId);
         if (it != mTextureMap.end())
         {
-            // a texture released before its device resources were created is still queued, and has no descriptor yet
+            // a texture released before its device resources were created is still queued, and has nothing to free
             RemoveFromVector(mNewDeviceTextureMap, it);
-            if (it->second.mIndex != DynamicDescriptorHeap::InvalidIndex)
+
+            // a frame that samples the texture may still be on the GPU, the resource and its descriptor are freed by the next cleanup
+            if (it->second.mResource || (it->second.mIndex != DynamicDescriptorHeap::InvalidIndex))
             {
-                mResourceDescriptors->Free(it->second.mIndex);
+                mReleasedTextures.push_back({ std::move(it->second.mResource), it->second.mIndex });
             }
             mTextureMap.erase(it);
         }
@@ -956,6 +989,14 @@ namespace Lumen::Windows::NT10
             static constexpr int ddsPrefix = sizeof(DWORD) + sizeof(DDS_HEADER);
             static constexpr int elements = 4;
             static constexpr int BPElem = 8;
+
+            // a texture that gets no descriptor (the heap is full) is not created, it stays in the map and is skipped when drawing
+            textureDataIt->second.mIndex = mResourceDescriptors->Allocate();
+            if (textureDataIt->second.mIndex == DynamicDescriptorHeap::InvalidIndex)
+            {
+                continue;
+            }
+
             int width = textureDataIt->second.mWidth;
             int height = textureDataIt->second.mHeight;
             int surfacePitch = (width * elements * BPElem + (BPElem - 1)) / BPElem;
@@ -977,14 +1018,17 @@ namespace Lumen::Windows::NT10
             // create texture
             if (auto textureLock = textureDataIt->second.mTexture.lock())
             {
+                // the texture keeps its data (see ReloadsTextureData), so a texture rebuilt after a lost device still has it
                 UniqueByteArray textureData = textureLock->PopTextureData();
                 int textureDataPitch = width * elements;
-                for (int y = 0; y < height; ++y)
+                if (textureData.size() == static_cast<size_t>(textureDataPitch) * static_cast<size_t>(height))
                 {
-                    memcpy(ddsTexture.data() + ddsPrefix + y * surfacePitch, textureData.data() + y * textureDataPitch, textureDataPitch);
+                    for (int y = 0; y < height; ++y)
+                    {
+                        memcpy(ddsTexture.data() + ddsPrefix + y * surfacePitch, textureData.data() + y * textureDataPitch, textureDataPitch);
+                    }
                 }
             }
-            textureDataIt->second.mIndex = mResourceDescriptors->Allocate();
             ThrowIfFailed(
                 CreateDDSTextureFromMemory(device, resourceUpload, ddsTexture.data(), ddsTexture.size(), textureDataIt->second.mResource.ReleaseAndGetAddressOf(), true));
 
@@ -1082,7 +1126,7 @@ namespace Lumen::Windows::NT10
 
         mStates = std::make_unique<CommonStates>(device);
 
-        mResourceDescriptors = std::make_unique<DynamicDescriptorHeap>(device, 256);
+        mResourceDescriptors = std::make_unique<DynamicDescriptorHeap>(device, 256, cReservedDescriptors);
 
         // create descriptor heap for scene render target (RTV)
         D3D12_DESCRIPTOR_HEAP_DESC rtvHeapDesc = {};
@@ -1144,13 +1188,15 @@ namespace Lumen::Windows::NT10
         // Ensure SRV descriptor is allocated
         if (mSceneSRVIndex == DynamicDescriptorHeap::InvalidIndex)
         {
-            mSceneSRVIndex = mResourceDescriptors->Allocate();
+            mSceneSRVIndex = mResourceDescriptors->Allocate(true);
+            L_CHECK_MSG(mSceneSRVIndex != DynamicDescriptorHeap::InvalidIndex, "No descriptor left for the scene render target");
         }
 
         // Ensure DSV descriptor is allocated
         if (mSceneDSVIndex == DynamicDescriptorHeap::InvalidIndex)
         {
-            mSceneDSVIndex = mResourceDescriptors->Allocate();
+            mSceneDSVIndex = mResourceDescriptors->Allocate(true);
+            L_CHECK_MSG(mSceneDSVIndex != DynamicDescriptorHeap::InvalidIndex, "No descriptor left for the scene depth stencil");
         }
 
         // define render target desc
@@ -1248,7 +1294,19 @@ namespace Lumen::Windows::NT10
 
     void EngineDX12::OnDeviceLost()
     {
-        // TODO: add Direct3D resource cleanup here
+        // nothing released is still in use, free it while the objects it depends on are alive
+        CleanupResources(false);
+
+#ifdef EDITOR
+        // the ImGui renderer holds objects of the lost device and descriptors of the heap destroyed below,
+        // shutting it down also clears the platform data of the main viewport, so the platform backend goes with it
+        if (mInitialized)
+        {
+            ImGui_ImplDX12_Shutdown();
+            ImGui_ImplWin32_Shutdown();
+        }
+#endif
+
         if (mSceneSRVIndex != DynamicDescriptorHeap::InvalidIndex)
         {
             mResourceDescriptors->Free(mSceneSRVIndex);
@@ -1264,21 +1322,27 @@ namespace Lumen::Windows::NT10
         mSceneRTVHeap.Reset();
         mSceneDSVHeap.Reset();
 
+        // every mesh, shader and texture is queued again, the restored device builds them like new ones
         mNewDeviceMeshMap.clear();
         mNewDeviceShaderMap.clear();
         mNewWindowShaderMap.clear();
         mNewDeviceTextureMap.clear();
-        for (auto &textureData : std::views::values(mTextureMap))
+        for (auto it = mTextureMap.begin(); it != mTextureMap.end(); ++it)
         {
-            textureData.mResource.Reset();
+            it->second.mResource.Reset();
+            it->second.mIndex = DynamicDescriptorHeap::InvalidIndex;
+            mNewDeviceTextureMap.push_back(it);
         }
-        for (auto &shaderData : std::views::values(mShaderMap))
+        for (auto it = mShaderMap.begin(); it != mShaderMap.end(); ++it)
         {
-            shaderData.mEffect.reset();
+            it->second.mEffect.reset();
+            mNewDeviceShaderMap.push_back(it);
+            mNewWindowShaderMap.push_back(it);
         }
-        for (auto &meshData : std::views::values(mMeshMap))
+        for (auto it = mMeshMap.begin(); it != mMeshMap.end(); ++it)
         {
-            meshData.mShape.reset();
+            it->second.mShape.reset();
+            mNewDeviceMeshMap.push_back(it);
         }
         mResourceDescriptors.reset();
         mStates.reset();
@@ -1289,6 +1353,15 @@ namespace Lumen::Windows::NT10
     {
         CreateDeviceDependentResources();
         CreateWindowSizeDependentResources();
+
+#ifdef EDITOR
+        if (mInitialized)
+        {
+            ImGui_ImplWin32_Init(EngineWindows::GetWindow());
+            InitializeImGuiRenderer();
+            ImGui_ImplDX12_CreateDeviceObjects();
+        }
+#endif
     }
 #pragma endregion
 }

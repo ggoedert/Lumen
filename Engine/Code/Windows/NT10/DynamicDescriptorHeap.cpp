@@ -8,7 +8,7 @@
 
 #include "lDefs.h"
 
-Lumen::Windows::NT10::DynamicDescriptorHeap::DynamicDescriptorHeap(ID3D12Device *device, int initialSize)
+Lumen::Windows::NT10::DynamicDescriptorHeap::DynamicDescriptorHeap(ID3D12Device *device, int initialSize, int reservedSize) : mReservedSize(static_cast<size_t>(reservedSize))
 {
     mResourceDescriptors = std::make_unique<DirectX::DescriptorHeap>(device, initialSize);
     mFreeIndices.reserve(initialSize);
@@ -18,7 +18,8 @@ Lumen::Windows::NT10::DynamicDescriptorHeap::DynamicDescriptorHeap(ID3D12Device 
     }
 }
 
-Lumen::Windows::NT10::DynamicDescriptorHeap::IndexType Lumen::Windows::NT10::DynamicDescriptorHeap::GetIndex(D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle, D3D12_GPU_DESCRIPTOR_HANDLE gpuHandle) const
+Lumen::Windows::NT10::DynamicDescriptorHeap::IndexType
+    Lumen::Windows::NT10::DynamicDescriptorHeap::GetIndex(D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle, D3D12_GPU_DESCRIPTOR_HANDLE gpuHandle) const
 {
     IndexType cpuIndex = (cpuHandle.ptr - mResourceDescriptors->GetFirstCpuHandle().ptr) / mResourceDescriptors->Increment();
     IndexType gpuIndex = (gpuHandle.ptr - mResourceDescriptors->GetFirstGpuHandle().ptr) / mResourceDescriptors->Increment();
@@ -26,15 +27,15 @@ Lumen::Windows::NT10::DynamicDescriptorHeap::IndexType Lumen::Windows::NT10::Dyn
     return static_cast<IndexType>(cpuIndex);
 }
 
-Lumen::Windows::NT10::DynamicDescriptorHeap::IndexType Lumen::Windows::NT10::DynamicDescriptorHeap::Allocate()
+Lumen::Windows::NT10::DynamicDescriptorHeap::IndexType Lumen::Windows::NT10::DynamicDescriptorHeap::Allocate(bool fromReserve)
 {
-    // make sure we have enough room
-    L_ASSERT_MSG(
-        mFreeIndices.size() > 0,
-        "DescriptorPile has %zu of %zu descriptors; failed request for one more",
-        static_cast<size_t>(mFreeIndices.size()),
-        static_cast<size_t>(mResourceDescriptors->Count())
-    );
+    // a full heap is a runtime condition (it depends on how many textures are loaded), the caller decides how to go on without a descriptor,
+    // the last descriptors are kept for the allocations the engine can not run without
+    if (mFreeIndices.size() <= (fromReserve ? 0 : mReservedSize))
+    {
+        Lumen::DebugLog::Error("Descriptor heap is full, {} descriptors with {} of them reserved", mResourceDescriptors->Count(), mReservedSize);
+        return InvalidIndex;
+    }
 
     // get a free index
     Lumen::Windows::NT10::DynamicDescriptorHeap::IndexType index = mFreeIndices.back();

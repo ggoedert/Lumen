@@ -10,6 +10,10 @@
 
 #include "EngineWindows.h"
 
+/// \cond
+#include <clocale>
+/// \endcond
+
 #ifdef EDITOR
 // ImGui editor support
 #include "lImGuiLib.h"
@@ -191,6 +195,9 @@ bool EngineWindows::Impl::IsLightTheme() const
 /// start engine
 int Lumen::Windows::Start(HINSTANCE hInstance, int nCmdShow, WCHAR *szTitle, WCHAR *szWindowClass, HICON hIcon, const ApplicationPtr application)
 {
+    // narrow strings are UTF-8 in the engine, with this std::filesystem and the C runtime convert paths as UTF-8 instead of the ANSI code page
+    setlocale(LC_CTYPE, ".UTF-8");
+
     // create engine
     auto engine = CreateEngine(application);
 
@@ -245,8 +252,8 @@ int Lumen::Windows::Start(HINSTANCE hInstance, int nCmdShow, WCHAR *szTitle, WCH
 #else
         AdjustWindowRect(&rc, WS_POPUP, FALSE);
 
-        HWND hwnd = CreateWindowExW(0, szWindowClass, szTitle, WS_POPUP,
-            WS_EX_TOPMOST, CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top, nullptr, nullptr, hInstance,
+        HWND hwnd = CreateWindowExW(WS_EX_TOPMOST, szWindowClass, szTitle, WS_POPUP,
+            CW_USEDEFAULT, CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top, nullptr, nullptr, hInstance,
             nullptr);
         if (!hwnd)
             return 1;

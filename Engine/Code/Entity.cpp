@@ -174,9 +174,9 @@ ComponentWeakPtr Entity::Impl::Component(Hash type) const noexcept
 {
     for (const ComponentWeakPtr &component : mComponents)
     {
+        // a component is gone when the scene was unloaded while this entity runs
         auto componentPtr = component.lock();
-        L_ASSERT(componentPtr);
-        if (componentPtr->Type() == type)
+        if (componentPtr && (componentPtr->Type() == type))
         {
             return component;
         }
@@ -198,28 +198,35 @@ ComponentWeakPtr Entity::Impl::AddComponent(const EntityWeakPtr &entity, Hash ty
 /// called on state change
 void Entity::Impl::OnState(Lumen::Application::State newState)
 {
-    for (const ComponentWeakPtr &component : mComponents)
+    // a component may add components to this entity or unload the scene from its call, so the loop goes by index over the components
+    // that were here when it began, and skips one that is gone
+    const size_t count = mComponents.size();
+    for (size_t i = 0; (i < count) && (i < mComponents.size()); i++)
     {
-        auto componentPtr = component.lock();
-        L_ASSERT(componentPtr);
-        componentPtr->OnState(newState);
+        if (ComponentPtr componentPtr = mComponents[i].lock())
+        {
+            componentPtr->OnState(newState);
+        }
     }
 }
 
 /// run entity
 void Entity::Impl::Run()
 {
+    // same loop as OnState, a component may add components to this entity or unload the scene from its call
     RendererPtr rendererPtr;
-    for (const ComponentWeakPtr &component : mComponents)
+    const size_t count = mComponents.size();
+    for (size_t i = 0; (i < count) && (i < mComponents.size()); i++)
     {
-        auto componentPtr = component.lock();
-        L_ASSERT(componentPtr);
-        if (componentPtr->Type() == Renderer::Type())
+        if (ComponentPtr componentPtr = mComponents[i].lock())
         {
-            L_ASSERT(rendererPtr == nullptr);
-            rendererPtr = static_pointer_cast<Renderer>(componentPtr);
+            if (componentPtr->Type() == Renderer::Type())
+            {
+                L_ASSERT(rendererPtr == nullptr);
+                rendererPtr = static_pointer_cast<Renderer>(componentPtr);
+            }
+            componentPtr->Run();
         }
-        componentPtr->Run();
     }
     if (rendererPtr)
     {

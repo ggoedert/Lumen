@@ -108,6 +108,9 @@ namespace Lumen
         /// release a texture
         void ReleaseTexture(Id::Type texId);
 
+        /// whether the platform can ask for the data of a texture again, textures then keep their data
+        [[nodiscard]] bool ReloadsTextureData() const;
+
         /// create a shader
         [[nodiscard]] Id::Type CreateShader(const ShaderPtr &shader);
 
