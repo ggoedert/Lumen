@@ -24,7 +24,7 @@ namespace Lumen
     namespace FileSystem
     {
         /// change type
-        enum class Change { Added, Modified, Renamed, Removed };
+        enum class Change { Added, Modified, Renamed, Removed, Rescan };
 
         /// change flag type
         enum class Flag : byte { None = 0x0, File = 0x1, Directory = 0x2 };

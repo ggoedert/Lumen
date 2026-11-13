@@ -42,6 +42,7 @@ void Sandbox::GetWindowSize(int &width, int &height)
 /// TEMP DELME!
 void Sandbox::New()
 {
+    Lumen::SceneManager::Unload();
     mMainScene.reset();
 }
 

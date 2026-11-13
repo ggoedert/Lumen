@@ -15,7 +15,11 @@
 
 using namespace Lumen;
 
+/// how long the change caused by a write made here is waited for, it arrives some frames later
 constexpr milliseconds InfoDelayTime { 500 };
+
+/// how long the change caused by a rename made here is waited for, it arrives some frames later
+constexpr milliseconds SkipChangeTime { 2000 };
 
 /// Lumen Hidden namespace
 namespace Lumen::Hidden
@@ -612,18 +616,119 @@ namespace Lumen::Hidden
             Library::CollectGarbage([this](UUID uuid) { return mAssetPaths.contains(uuid); });
         }
 
+        /// whether two paths have the same extension, the extension gives the type of an asset
+        static bool SameExtension(const std::string &path, const std::string &otherPath)
+        {
+            return ToLower(std::filesystem::path(path).extension().generic_string()) ==
+                ToLower(std::filesystem::path(otherPath).extension().generic_string());
+        }
+
+        /// registers every asset of a folder, an asset without an asset info file gets one
+        void RescanFolder(const std::filesystem::path &path)
+        {
+            // one listing per folder, same as Scan
+            const std::vector<FileSystem::FileEntry> entries = FileSystem::ListFiles(path);
+            std::unordered_set<std::string> names;
+            names.reserve(entries.size());
+            for (const auto &entry : entries)
+            {
+                names.insert(entry.mName);
+            }
+
+            for (const auto &entry : entries)
+            {
+                if (IsInfoName(entry.mName))
+                {
+                    continue;
+                }
+                const std::string entryPath = Normalize(path / entry.mName);
+                if (names.contains(entry.mName + ".info"))
+                {
+                    // nothing is read for an asset that is already registered
+                    Register(entryPath);
+                }
+                else
+                {
+                    // creates the asset info file, a file that is already gone again is not an error, the folder is still changing
+                    GetAssetInfo(entryPath);
+                }
+                if (entry.mAttributes.mFlags.Has(FileSystem::Flag::Directory))
+                {
+                    RescanFolder(entryPath);
+                }
+            }
+        }
+
+        /// rebuilds what is known about the assets of a folder from the disk, used when the changes of the folder were lost
+        void Rescan(const std::string &path)
+        {
+            const std::string folder = FileSystem::NormalizeDirPath(path).generic_string();
+            auto inFolder = [&folder](const std::string &key) { return key.starts_with(folder); };
+
+            // any source may have changed, loaded instances and cached infos are recreated on demand, pending changes are from before the loss
+            std::erase_if(mLoaded, [&inFolder](const auto &entry) { return inFolder(entry.first); });
+            std::erase_if(mAssetInfos, [&inFolder](const auto &entry) { return inFolder(entry.first); });
+            std::erase_if(mAssetChangeMap, [&inFolder](const auto &entry) { return inFolder(entry.second.mName); });
+
+            // the assets that are there are registered first, a moved asset then keeps its UUID and its Library entry
+            RescanFolder(folder);
+
+            // the assets that are gone
+            std::vector<std::string> removed;
+            for (const auto &[key, uuid] : mAssetUUIDs)
+            {
+                if (inFolder(key) && !FileSystem::Exists(key))
+                {
+                    removed.push_back(key);
+                }
+            }
+            for (const std::string &key : removed)
+            {
+                Remove(key);
+            }
+        }
+
         /// process file changes
         void ProcessFileChanges(std::vector<FileSystem::FileChange> &&fileBatch)
         {
             auto nowTime = steady_clock::now();
             std::vector<AssetManager::AssetChange> assetBatch;
-            std::unordered_set<std::string> newSkipChanges;
 
+            // filter out the .info files that already have a base file in the same batch
+            std::vector<FileSystem::FileChange> filteredBatch;
             for (auto &fileChange : fileBatch)
             {
-                if (mSkipChanges.contains(fileChange.mName))
+                if (!IsInfoName(fileChange.mName))
                 {
-                    mSkipChanges.erase(fileChange.mName);
+                    filteredBatch.push_back(std::move(fileChange));
+                }
+            }
+            for (auto &fileChange : fileBatch)
+            {
+                if (IsInfoName(fileChange.mName))
+                {
+                    std::string baseName = fileChange.mName.substr(0, fileChange.mName.size() - 5);
+                    if (std::find_if(filteredBatch.begin(), filteredBatch.end(),
+                        [&baseName](const auto &change) { return change.mName == baseName; }) == filteredBatch.end())
+                    {
+                        filteredBatch.push_back(std::move(fileChange));
+                    }
+                }
+            }
+
+            for (auto &fileChange : filteredBatch)
+            {
+                // the rename of an asset info file that was made here
+                if ((fileChange.mChange == FileSystem::Change::Renamed) && (mSkipChanges.erase(fileChange.mName) > 0))
+                {
+                    continue;
+                }
+
+                // the changes of a folder were lost, the editor rebuilds its view of the folder as well
+                if (fileChange.mChange == FileSystem::Change::Rescan)
+                {
+                    Rescan(fileChange.mName);
+                    assetBatch.push_back({ FileSystem::Change::Rescan, fileChange.mAttributes, fileChange.mName, "" });
                     continue;
                 }
 
@@ -708,25 +813,41 @@ namespace Lumen::Hidden
                     {
                         if (hasInfo)
                         {
+                            // the new name has its own asset info file, which decides the identity (a file saved under a temporary name and
+                            // renamed over its source), whatever the old name had registered is gone
                             assetBatch.push_back({ FileSystem::Change::Renamed, fileChange.mAttributes, fileChange.mName, fileChange.mOldName });
+                            Invalidate(fileChange.mOldName);
+                            Invalidate(fileChange.mName);
+                            Register(fileChange.mName);
+                            Remove(fileChange.mOldName);
                         }
                         else
                         {
                             std::string name = fileChange.mName + ".info";
                             std::string oldName = fileChange.mOldName + ".info";
-                            if (FileSystem::Exists(oldName))
+                            if (!FileSystem::Exists(oldName))
+                            {
+                                assetChange = { FileSystem::Change::Added, fileChange.mAttributes, fileChange.mName, "" };
+                                mAssetChangeMap.emplace(nowTime + InfoDelayTime, assetChange);
+                                Rename(fileChange.mOldName, fileChange.mName);
+                            }
+                            else if (SameExtension(fileChange.mOldName, fileChange.mName))
                             {
                                 FileSystem::Rename(oldName, name);
                                 assetBatch.push_back({ FileSystem::Change::Renamed, fileChange.mAttributes, fileChange.mName, fileChange.mOldName });
-                                newSkipChanges.insert(name);
+                                mSkipChanges[name] = nowTime + SkipChangeTime;
+                                Rename(fileChange.mOldName, fileChange.mName);
                             }
                             else
                             {
+                                // a rename to another extension is not the asset moving: a tool that saves by renaming first gives the source
+                                // a backup name, the asset info file and the UUID stay for the source that comes back under the old name
+                                assetBatch.push_back({ FileSystem::Change::Removed, fileChange.mAttributes, fileChange.mOldName, "" });
+                                Invalidate(fileChange.mOldName);
                                 assetChange = { FileSystem::Change::Added, fileChange.mAttributes, fileChange.mName, "" };
                                 mAssetChangeMap.emplace(nowTime + InfoDelayTime, assetChange);
                             }
                         }
-                        Rename(fileChange.mOldName, fileChange.mName);
                     }
                     else
                     {
@@ -742,7 +863,7 @@ namespace Lumen::Hidden
                             {
                                 FileSystem::Rename(oldName, name);
                                 assetBatch.push_back({ FileSystem::Change::Renamed, fileChange.mAttributes, name, oldName });
-                                newSkipChanges.insert(name);
+                                mSkipChanges[name] = nowTime + SkipChangeTime;
                             }
                             else
                             {
@@ -787,7 +908,12 @@ namespace Lumen::Hidden
             {
                 auto &[processTime, assetChange] = *it;
 
-                if (FileSystem::Exists(assetChange.mName + ".info"))
+                if (!FileSystem::Exists(assetChange.mName))
+                {
+                    // the file is gone again, the temporary or the backup file of a save
+                    it = mAssetChangeMap.erase(it);
+                }
+                else if (FileSystem::Exists(assetChange.mName + ".info"))
                 {
                     Lumen::DebugLog::Detail("Added file with infofile, {}, infofile late arrival", assetChange.mName);
                     assetBatch.push_back(assetChange);
@@ -817,8 +943,8 @@ namespace Lumen::Hidden
                 }
             }
 
-            // update skip changes list
-            mSkipChanges = newSkipChanges;
+            // a change that did not arrive in time is no longer waited for
+            std::erase_if(mSkipChanges, [nowTime](const auto &entry) { return entry.second <= nowTime; });
         }
 #endif
 
@@ -924,8 +1050,8 @@ namespace Lumen::Hidden
         /// importers by (lower case) extension
         std::unordered_map<std::string, AssetManager::Importer> mImporters;
 
-        /// temporary skip changes list, used to avoid processing the same file change multiple times during renames or similar
-        std::unordered_set<std::string> mSkipChanges;
+        /// renames of asset info files made here, by new name, with the time until which the change they cause is skipped
+        std::unordered_map<std::string, steady_clock::time_point> mSkipChanges;
 
         /// file change mapFileChange
         std::multimap<steady_clock::time_point, AssetManager::AssetChange> mAssetChangeMap;

@@ -103,6 +103,10 @@ void SceneManager::Shutdown()
 {
     L_ASSERT(Hidden::gSceneManagerState);
     Unload();
+
+    // entities that no scene released are destroyed while the state still exists, they unregister from it
+    Hidden::gSceneManagerState->mEntities.clear();
+    Hidden::gSceneManagerState->mComponentsMap.clear();
     Hidden::gSceneManagerState.reset();
 }
 
@@ -118,8 +122,13 @@ void SceneManager::RegisterComponentMaker(HashType type, const ComponentMaker &m
 bool SceneManager::Load(ScenePtr scene)
 {
     L_ASSERT(Hidden::gSceneManagerState);
-    Unload();
-    Hidden::gSceneManagerState->mCurrentScene = std::move(scene);
+
+    // the scene registered its entities when it was deserialized, only the scene that was current is released
+    if (scene != Hidden::gSceneManagerState->mCurrentScene)
+    {
+        Unload();
+        Hidden::gSceneManagerState->mCurrentScene = std::move(scene);
+    }
     return Hidden::gSceneManagerState->mCurrentScene != nullptr;
 }
 
@@ -127,23 +136,11 @@ bool SceneManager::Load(ScenePtr scene)
 void SceneManager::Unload()
 {
     L_ASSERT(Hidden::gSceneManagerState);
+
+    // the scene unregisters its own entities and they unregister their components, another loaded scene keeps its own
     if (Hidden::gSceneManagerState->mCurrentScene)
     {
         Hidden::gSceneManagerState->mCurrentScene->Release();
-        if (Hidden::gSceneManagerState->mEntityLoops > 0)
-        {
-            // called from inside a loop over the entities, the slots are emptied and the loop removes them when it ends
-            for (size_t i = 0; i < Hidden::gSceneManagerState->mEntities.size(); i++)
-            {
-                Hidden::gSceneManagerState->mEntities[i].reset();
-            }
-            Hidden::gSceneManagerState->mEntitySlotsEmptied = true;
-        }
-        else
-        {
-            Hidden::gSceneManagerState->mEntities.clear();
-        }
-        Hidden::gSceneManagerState->mComponentsMap.clear();
         Hidden::gSceneManagerState->mCurrentScene.reset();
     }
 }
@@ -226,7 +223,6 @@ bool SceneManager::UnregisterComponent(const ComponentWeakPtr &component)
         return false;
     }
 
-    // an entity kept alive by a loop can outlive the unload of the scene, its components are no longer here then
     auto it = Hidden::gSceneManagerState->mComponentsMap.find(lockedComponent->Type());
     if (it == Hidden::gSceneManagerState->mComponentsMap.end())
     {

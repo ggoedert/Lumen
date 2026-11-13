@@ -26,13 +26,11 @@ namespace Lumen
         OBJECT_TYPEINFO;
         friend void SceneManager::OnState(Application::State newState);
         friend void SceneManager::Run();
+        friend class Scene;
 
     public:
         /// destroys entity
         ~Entity() override;
-
-        /// custom smart pointer maker, self registers into scene manager
-        static EntityWeakPtr MakePtr(Lumen::Application &application, std::string_view name);
 
         /// serialize
         void Serialize(Serialized::Type &out, bool packed) const;
@@ -65,6 +63,9 @@ namespace Lumen
     private:
         /// constructs a entity
         explicit Entity();
+
+        /// custom smart pointer maker, self registers into scene manager, entities are created with Scene::CreateEntity
+        static EntityWeakPtr MakePtr(Lumen::Application &application, std::string_view name);
 
         /// private implementation
         CLASS_PIMPL_DEF(Impl);

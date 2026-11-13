@@ -110,7 +110,8 @@ public:
     bool Exists(const std::filesystem::path &path)
     {
         const std::filesystem::path fullPath = mOwner.Path() / path;
-        return std::filesystem::exists(fullPath);
+        std::error_code ec;
+        return std::filesystem::exists(fullPath, ec);
     }
 
     /// rename a file
@@ -118,11 +119,11 @@ public:
     {
         const std::filesystem::path fullOldPath = mOwner.Path() / oldPath;
         const std::filesystem::path fullNewPath = mOwner.Path() / newPath;
-        if (!std::filesystem::exists(fullOldPath))
+        std::error_code ec;
+        if (!std::filesystem::exists(fullOldPath, ec))
         {
             return false;
         }
-        std::error_code ec;
         std::filesystem::rename(fullOldPath, fullNewPath, ec);
         return !ec;
     }
@@ -148,11 +149,11 @@ public:
     bool EnsureDirectory(const std::filesystem::path &path)
     {
         const std::filesystem::path fullPath = mOwner.Path() / path;
-        if (std::filesystem::exists(fullPath))
-        {
-            return std::filesystem::is_directory(fullPath);
-        }
         std::error_code ec;
+        if (std::filesystem::exists(fullPath, ec))
+        {
+            return std::filesystem::is_directory(fullPath, ec);
+        }
         std::filesystem::create_directories(fullPath, ec);
         return !ec;
     }

@@ -15,6 +15,7 @@ namespace Lumen
     CLASS_PTR_DEF(Scene);
     CLASS_WEAK_PTR_DEF(Scene);
     CLASS_PTR_DEF(Application);
+    CLASS_WEAK_PTR_DEF(Entity);
 
     /// Scene class
     class Scene : public Asset
@@ -38,6 +39,9 @@ namespace Lumen
 
         /// scenes are cached in the Library
         [[nodiscard]] bool SupportsLibrary() const override;
+
+        /// create an entity owned by this scene, the scene saves it and releases it with its other entities
+        EntityWeakPtr CreateEntity(std::string_view name);
 
         /// serialize
         void Serialize(Serialized::Type &out, bool packed) const override;

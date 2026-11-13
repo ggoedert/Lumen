@@ -76,6 +76,9 @@ private:
     /// file change callback
     void FileChangeCallback();
 
+    /// the changes of the folder were lost, asks for a rescan of the folder
+    void ChangesLost();
+
     /// arm the watcher
     void ArmWatcher();
 
@@ -111,24 +114,28 @@ void FolderFileSystemWindows::Impl::StopWatching()
 {
 #ifdef EDITOR
     // stop ReadDirectoryChangesW
-    if (mIoThreadId && (mDirHandle != INVALID_HANDLE_VALUE))
+    if (mDirHandle != INVALID_HANDLE_VALUE)
     {
-        // APC completion routines are queued to the thread that issued the I/O
-        // this destructor must be called from that same thread or SleepEx will never wake
-        L_ASSERT(GetCurrentThreadId() == mIoThreadId);
+        // no I/O is pending when the watcher failed to arm
+        if (mIoThreadId)
+        {
+            // APC completion routines are queued to the thread that issued the I/O
+            // this destructor must be called from that same thread or SleepEx will never wake
+            L_ASSERT(GetCurrentThreadId() == mIoThreadId);
 
-        if (CancelIoEx(mDirHandle, nullptr))
-        {
-            // wait until the cancelled I/O finishes, the completion routine resets mIoThreadId when it sees ERROR_OPERATION_ABORTED
-            while (mIoThreadId)
+            if (CancelIoEx(mDirHandle, nullptr))
             {
-                SleepEx(INFINITE, TRUE);
+                // wait until the cancelled I/O finishes, the completion routine resets mIoThreadId when it sees ERROR_OPERATION_ABORTED
+                while (mIoThreadId)
+                {
+                    SleepEx(INFINITE, TRUE);
+                }
             }
-        }
-        else
-        {
-            // ERROR_NOT_FOUND means no I/O was pending, nothing to cancel
-            L_ASSERT(GetLastError() == ERROR_NOT_FOUND);
+            else
+            {
+                // ERROR_NOT_FOUND means no I/O was pending, nothing to cancel
+                L_ASSERT(GetLastError() == ERROR_NOT_FOUND);
+            }
         }
 
         // close the handle
@@ -181,7 +188,19 @@ void CALLBACK FolderFileSystemWindows::Impl::StaticFileChangeCallback(DWORD erro
 
     if (errorCode == ERROR_SUCCESS)
     {
-        self->FileChangeCallback();
+        // an overflow of the buffer completes with success and no bytes, the buffer then still holds the previous changes
+        if (bytesTransferred > 0)
+        {
+            self->FileChangeCallback();
+        }
+        else
+        {
+            self->ChangesLost();
+        }
+    }
+    else if (errorCode == ERROR_NOTIFY_ENUM_DIR)
+    {
+        self->ChangesLost();
     }
     else if (errorCode == ERROR_OPERATION_ABORTED)
     {
@@ -285,11 +304,32 @@ void FolderFileSystemWindows::Impl::FileChangeCallback()
     }
 }
 
+/// the changes of the folder were lost, asks for a rescan of the folder
+void FolderFileSystemWindows::Impl::ChangesLost()
+{
+    std::string name = mPath.generic_string();
+    if (name.ends_with('/'))
+    {
+        name.pop_back();
+    }
+    Lumen::DebugLog::Warning("File changes of {} were lost, the folder is scanned again", name);
+
+    FileSystem::FileAttributes attributes;
+    attributes.mFlags = FileSystem::Flag::Directory;
+    mFileBatch.push_back({ FileSystem::Change::Rescan, attributes, name, "" });
+    FileSystem::PushFileChangeBatch(std::move(mFileBatch));
+    mFileBatch.clear();
+
+    // the next change does not follow the last one seen
+    mLastFilename.clear();
+    mLastAction = -1;
+}
+
 /// arm the watcher
 void FolderFileSystemWindows::Impl::ArmWatcher()
 {
     mIoThreadId = GetCurrentThreadId();
-    ReadDirectoryChangesW(
+    if (!ReadDirectoryChangesW(
         mDirHandle,
         mBuffer,
         sizeof(mBuffer),
@@ -300,7 +340,13 @@ void FolderFileSystemWindows::Impl::ArmWatcher()
         NULL,
         &mOverlapped,
         StaticFileChangeCallback
-    );
+    ))
+    {
+        // nothing is pending and no completion routine will run, the folder is no longer watched
+        const DWORD error = GetLastError();
+        mIoThreadId = 0;
+        Lumen::DebugLog::Error("Unable to watch {} for file changes, error {}", mPath.generic_string(), error);
+    }
 }
 #endif
 

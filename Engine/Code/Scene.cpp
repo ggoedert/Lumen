@@ -47,38 +47,57 @@ public:
         return Expected<std::string_view>::Unexpected(std::format("Scene path for '{}' not found", name));
     }
 
+    /// create an entity owned by this scene
+    EntityWeakPtr CreateEntity(std::string_view name)
+    {
+        // entities unregistered at run time leave expired pointers behind, they are dropped each time the list doubles
+        if (mEntities.size() >= mEntitiesPruneSize)
+        {
+            std::erase_if(mEntities, [](const EntityWeakPtr &entity) { return entity.expired(); });
+            mEntitiesPruneSize = std::max<size_t>(cEntitiesPruneSize, mEntities.size() * 2);
+        }
+        return mEntities.emplace_back(Lumen::Entity::MakePtr(mApplication, name));
+    }
+
     /// serialize
     void Serialize(Serialized::Type &out, bool packed) const
     {
+        // the entities are an array, with the name inside each one, so that entities with the same name are all kept
+        out = Serialized::Type::array();
         for (auto &entity : mEntities)
         {
             if (auto entityLock = entity.lock())
             {
                 Serialized::Type entityData;
+                Serialized::SerializeValue(entityData, packed, Serialized::cNameToken, Serialized::cNameTokenPacked, std::string(entityLock->Name()));
                 entityLock->Serialize(entityData, packed);
-                out[entityLock->Name()] = entityData;
+                out.push_back(entityData);
             }
-        }
-
-        // if empty, set to object
-        if (out.empty())
-        {
-            out = Serialized::Type::object();
         }
     }
 
     /// deserialize
     void Deserialize(const Serialized::Type &in, bool packed)
     {
+        if (!in.is_array())
+        {
+            throw std::runtime_error("Unable to deserialize scene, the entities must be an array");
+        }
+
         // all or nothing: a failure part way (damaged Library entry, missing asset) must not leave a half built scene behind,
         // the caller falls back to the source and needs an empty scene to do so
         try
         {
-            for (auto &entity : in.items())
+            for (const Serialized::Type &entityData : in)
             {
-                if (auto entityLock = mEntities.emplace_back(Lumen::Entity::MakePtr(mApplication, entity.key())).lock())
+                Serialized::Type name;
+                if (!Serialized::DeserializeValue(entityData, packed, Serialized::cNameToken, Serialized::cNameTokenPacked, name) || !name.is_string())
                 {
-                    entityLock->Deserialize(entity.value(), packed);
+                    throw std::runtime_error("Unable to deserialize scene, an entity has no name");
+                }
+                if (auto entityLock = CreateEntity(name.get<std::string>()).lock())
+                {
+                    entityLock->Deserialize(entityData, packed);
                 }
             }
         }
@@ -135,8 +154,12 @@ public:
                 SceneManager::UnregisterEntity(entityWeakPtr);
             }
             mEntities.clear();
+            mEntitiesPruneSize = cEntitiesPruneSize;
         }
     }
+
+    /// smallest size of the entities at which the expired ones are dropped
+    static constexpr size_t cEntitiesPruneSize = 64;
 
     /// owner
     Scene &mOwner;
@@ -146,6 +169,9 @@ public:
 
     /// entities in the scene
     Entities mEntities;
+
+    /// size of the entities at which the expired ones are dropped next
+    size_t mEntitiesPruneSize = cEntitiesPruneSize;
 
     /// static map of asset names to paths
     static StringMap<std::string> mAssetPaths;
@@ -186,6 +212,12 @@ Expected<std::string_view> Scene::Find(std::string_view name)
 bool Scene::SupportsLibrary() const
 {
     return true;
+}
+
+/// create an entity owned by this scene
+EntityWeakPtr Scene::CreateEntity(std::string_view name)
+{
+    return mImpl->CreateEntity(name);
 }
 
 /// serialize

@@ -121,11 +121,12 @@ Math::Quaternion Math::Quaternion::FromYawPitchRoll(float yaw, float pitch, floa
     float cr = std::cos(ToRadians(roll * 0.5f));
     float sr = std::sin(ToRadians(roll * 0.5f));
 
+    // Y up: yaw about the y-axis, pitch about the x-axis, roll about the z-axis
     Math::Quaternion q;
-    q.w = cr * cp * cy + sr * sp * sy;
-    q.x = sr * cp * cy - cr * sp * sy;
-    q.y = cr * sp * cy + sr * cp * sy;
-    q.z = cr * cp * sy - sr * sp * cy;
+    q.w = cy * cp * cr + sy * sp * sr;
+    q.x = cy * sp * cr + sy * cp * sr;
+    q.y = sy * cp * cr - cy * sp * sr;
+    q.z = cy * cp * sr - sy * sp * cr;
     return q;
 }
 

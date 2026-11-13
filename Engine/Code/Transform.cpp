@@ -95,7 +95,15 @@ public:
     /// set parent
     void SetParent(const TransformWeakPtr &parent)
     {
-        L_ASSERT(parent.lock().get() != &mOwner);
+        // a transform can not be its own ancestor, its world matrix would never end
+        for (TransformPtr ancestor = parent.lock(); ancestor; ancestor = ancestor->GetParent().lock())
+        {
+            if (ancestor.get() == &mOwner)
+            {
+                DebugLog::Error("Unable to set the parent of a transform, the parent is the transform itself or one of its descendants");
+                return;
+            }
+        }
         mParent = parent;
     }
 
@@ -146,18 +154,17 @@ public:
     /// get world matrix
     void GetWorldMatrix(Math::Matrix44 &world) const
     {
-        world = Math::Matrix44::cIdentity;
+        // the matrices are for row vectors, the one on the left is applied first: the local scale, rotation and translation, then the parent
+        Math::Float44 translation = Math::Matrix44::Translation(mPosition);
+        Math::Float44 rotation = Math::Matrix44::FromQuaternion(mRotation);
+        Math::Float44 scale = Math::Matrix44::Scale(mScale);
+        world = scale * rotation * translation;
         if (auto parentLock = mParent.lock())
         {
             Math::Matrix44 parentWorld;
             parentLock->mImpl->GetWorldMatrix(parentWorld);
-            world = parentWorld;
+            world = world * parentWorld;
         }
-        Math::Float44 translation = Math::Matrix44::Translation(mPosition);
-        Math::Float44 rotation = Math::Matrix44::FromQuaternion(mRotation);
-        Math::Float44 scale = Math::Matrix44::Scale(mScale);
-        //world = world * translation * rotation * scale;
-        world = world * scale * rotation * translation;
     }
 
     /// owner

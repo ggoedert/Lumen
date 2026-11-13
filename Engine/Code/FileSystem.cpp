@@ -210,12 +210,9 @@ void FileSystem::ProcessFileChanges()
                 }
                 else
                 {
-                    // otherwise insert it with a delay, never before an earlier pending change of the same name
-                    steady_clock::time_point insertTime = now;
-                    if (addedOrModified)
-                    {
-                        insertTime += milliseconds(100);
-                    }
+                    // otherwise insert it with a delay, the same for every kind of change so that changes of different names keep their
+                    // order (a file created under a temporary name and then renamed), never before an earlier pending change of the same name
+                    steady_clock::time_point insertTime = now + milliseconds(100);
                     if (nameState.mCount > 0)
                     {
                         insertTime = std::max(nameState.mLastTime, insertTime);
@@ -276,6 +273,9 @@ void FileSystem::ProcessFileChanges()
             break;
         case Change::Removed:
             Lumen::DebugLog::Info("fileChange: Removed, {}", fileChange.mName);
+            break;
+        case Change::Rescan:
+            Lumen::DebugLog::Info("fileChange: Rescan, {}", fileChange.mName);
             break;
         }
     }
@@ -437,7 +437,8 @@ bool FileSystem::ReadAssetInfo(const std::filesystem::path &path, UUID &uuid, Se
             FileSystem::Close(file);
             return false;
         }
-        uuid = UUIDFromString(uuidText.substr(1, uuidText.length() - 6));
+        // the UUID has a fixed size, the rest of the line is "{}" for empty data and "{" for data that goes on in the next lines
+        uuid = UUIDFromString(uuidText.substr(1, UUID_STRING_SIZE));
         uuidText = uuidText.substr(UUID_STRING_SIZE + 4);
 
         if (data)

@@ -1,5 +1,6 @@
-{
-    "Camera": {
+[
+    {
+        "Name": "Camera",
         "Transform": {
             "Position": [
                 0.0,
@@ -18,7 +19,8 @@
             }
         }
     },
-    "Sphere": {
+    {
+        "Name": "Sphere",
         "Components": {
             "Lumen::Geometry": {
                 "Lumen::Mesh": "|Procedural|Sphere"
@@ -29,4 +31,4 @@
             "SphereScript": {}
         }
     }
-}
+]

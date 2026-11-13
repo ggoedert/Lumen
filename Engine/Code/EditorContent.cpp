@@ -513,6 +513,51 @@ public:
 
                 DebugLog::Info("Removed: {}", item.mName);
                 break;
+
+            case FileSystem::Change::Rescan:
+                // the changes of the folder were lost, its node is dropped with everything under it and rebuilt from the disk
+                key = mAssetTree.roots().front();
+                for (const auto &part : filePath.parent_path())
+                {
+                    auto partIt = mAssetTree.find_if([&](const auto &pair) { return pair.second.mParentKey == key && pair.second.mData.mFilename == part.generic_string(); });
+                    if (partIt != mAssetTree.end())
+                    {
+                        key = partIt->first;
+                    }
+                    else
+                    {
+                        key = mAssetTree.insert(key, AssetTreeNode { part.generic_string(), true })->first;
+                    }
+                }
+                eraseIt =
+                    mAssetTree.find_if([&](const auto &pair) { return pair.second.mParentKey == key && pair.second.mData.mFilename == filePath.filename().generic_string(); });
+                if (eraseIt != mAssetTree.end())
+                {
+                    mAssetTree.erase(eraseIt->first);
+                }
+                AddFolder(mAssetTree.insert(key, AssetTreeNode { filePath.filename().generic_string(), true })->first, filePath);
+
+                DebugLog::Info("Rescan: {}", item.mName);
+                break;
+            }
+        }
+    }
+
+    /// add the nodes of the content of a folder, read from the disk
+    void AddFolder(AssetTree::KeyType folderKey, const std::filesystem::path &folderPath)
+    {
+        for (const FileSystem::FileEntry &entry : FileSystem::ListFiles(folderPath))
+        {
+            // the asset info files are not shown
+            if (ToLower(std::filesystem::path(entry.mName).extension().generic_string()) == ".info")
+            {
+                continue;
+            }
+            const bool isFolder = entry.mAttributes.mFlags.Has(FileSystem::Flag::Directory);
+            const AssetTree::KeyType key = mAssetTree.insert(folderKey, AssetTreeNode { entry.mName, isFolder })->first;
+            if (isFolder)
+            {
+                AddFolder(key, folderPath / entry.mName);
             }
         }
     }
