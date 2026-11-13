@@ -843,7 +843,12 @@ namespace Lumen::Windows::NT10
         auto it = mTextureMap.find(texId);
         if (it != mTextureMap.end())
         {
-            mResourceDescriptors->Free(it->second.mIndex);
+            // a texture released before its device resources were created is still queued, and has no descriptor yet
+            RemoveFromVector(mNewDeviceTextureMap, it);
+            if (it->second.mIndex != DynamicDescriptorHeap::InvalidIndex)
+            {
+                mResourceDescriptors->Free(it->second.mIndex);
+            }
             mTextureMap.erase(it);
         }
     }
@@ -867,6 +872,9 @@ namespace Lumen::Windows::NT10
         auto it = mShaderMap.find(shaderID);
         if (it != mShaderMap.end())
         {
+            // a shader released before its device resources were created is still queued
+            RemoveFromVector(mNewDeviceShaderMap, it);
+            RemoveFromVector(mNewWindowShaderMap, it);
             mReleasedShaders.push_back(it->second.mEffect.release());
             mShaderMap.erase(it);
         }
@@ -888,6 +896,8 @@ namespace Lumen::Windows::NT10
         auto it = mMeshMap.find(meshId);
         if (it != mMeshMap.end())
         {
+            // a mesh released before its device resources were created is still queued
+            RemoveFromVector(mNewDeviceMeshMap, it);
             mReleasedShapes.push_back(it->second.mShape.release());
             mMeshMap.erase(it);
         }

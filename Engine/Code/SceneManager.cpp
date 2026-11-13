@@ -93,7 +93,6 @@ void SceneManager::Unload()
 ComponentWeakPtr SceneManager::CreateComponent(const EngineWeakPtr &engine, const EntityWeakPtr &entity, Hash type)
 {
     L_ASSERT(Hidden::gSceneManagerState);
-    L_ASSERT(Hidden::gSceneManagerState->mComponentMakers.contains(type));
 
     auto it = Hidden::gSceneManagerState->mComponentMakers.find(type);
     if (it == Hidden::gSceneManagerState->mComponentMakers.end())

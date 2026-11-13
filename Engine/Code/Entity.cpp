@@ -85,8 +85,8 @@ public:
 
                 for (std::size_t i = 0; i + 1 < inComponents.size(); i += 2)
                 {
-                    auto component = AddComponent(mOwner, inComponents[i].get<Hash>());
-                    component.lock()->Deserialize(inComponents[i + 1], packed);
+                    const Hash type = inComponents[i].get<Hash>();
+                    AddSerializedComponent(type, std::format("0x{:08X}", type))->Deserialize(inComponents[i + 1], packed);
                 }
             }
             else
@@ -98,8 +98,8 @@ public:
 
                 for (auto it = inComponents.begin(); it != inComponents.end(); ++it)
                 {
-                    auto component = AddComponent(mOwner, EncodeType(it.key().c_str()));
-                    component.lock()->Deserialize(it.value(), packed);
+                    const Hash type = EncodeType(it.key().c_str());
+                    AddSerializedComponent(type, it.key())->Deserialize(it.value(), packed);
                 }
             }
         }
@@ -119,6 +119,17 @@ public:
 
     /// add a component
     [[maybe_unused]] ComponentWeakPtr AddComponent(const EntityWeakPtr &entity, Hash type);
+
+    /// add the component of a serialized type, a type without a registered maker is a data error
+    ComponentPtr AddSerializedComponent(Hash type, const std::string &typeName)
+    {
+        ComponentPtr component = AddComponent(mOwner, type).lock();
+        if (!component)
+        {
+            throw std::runtime_error(std::format("Unable to deserialize components, unknown component type {}", typeName));
+        }
+        return component;
+    }
 
 protected:
     /// called on state change
@@ -177,7 +188,10 @@ ComponentWeakPtr Entity::Impl::Component(Hash type) const noexcept
 ComponentWeakPtr Entity::Impl::AddComponent(const EntityWeakPtr &entity, Hash type)
 {
     ComponentWeakPtr component = SceneManager::CreateComponent(mApplication.GetEngine(), entity, type);
-    mComponents.push_back(component);
+    if (!component.expired())
+    {
+        mComponents.push_back(component);
+    }
     return component;
 }
 
