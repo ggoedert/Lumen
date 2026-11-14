@@ -9,6 +9,7 @@
 #include "lImGuiLib.h"
 
 /// \cond
+#include <deque>
 #include <fstream>
 /// \endcond
 
@@ -107,7 +108,7 @@ public:
 
                 ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 0));
 
-                std::vector<AppLogMessage> *appLog = &mAppLog;
+                std::deque<AppLogMessage> *appLog = &mAppLog;
                 bool filterChanged = SetFilter(logLevel, inputFilter);
                 if (!mCurrentFilter.empty() || mCurrentLogLevel > 0)
                 {
@@ -179,6 +180,16 @@ public:
         }
         std::transform(message.begin(), message.end(), std::back_inserter(messageLower), [](char c) { return std::tolower(c); });
 
+        // the log keeps the most recent messages, the oldest one makes room for a new one, the log file has them all
+        if (mAppLog.size() >= cMaxMessages)
+        {
+            if (PassesFilter(mAppLog.front()) && !mFilteredAppLog.empty())
+            {
+                mFilteredAppLog.pop_front();
+            }
+            mAppLog.pop_front();
+        }
+
         // append to app log
         AppLogMessage appLogMessage = { level, std::string(message), messageLower };
         mAppLog.push_back(appLogMessage);
@@ -247,12 +258,18 @@ private:
         ImGui::TextUnformatted(appLogMessage.message.c_str());
     }
 
-    /// add message to filtered log if it passes the filter
-    void AddMessageFiltered(const AppLogMessage &message)
+    /// whether a message passes the current log level and filter
+    bool PassesFilter(const AppLogMessage &message) const
     {
         bool logLevel = (static_cast<int>(message.level) >= mCurrentLogLevel);
         bool filter = mCurrentFilter.empty() || (message.messageLower.find(mFilterLower) != std::string::npos);
-        if (logLevel && filter)
+        return logLevel && filter;
+    }
+
+    /// add message to filtered log if it passes the filter
+    void AddMessageFiltered(const AppLogMessage &message)
+    {
+        if (PassesFilter(message))
         {
             mFilteredAppLog.push_back(message);
         }
@@ -306,11 +323,14 @@ private:
     /// lowercase version of the current filter
     std::string mFilterLower;
 
-    /// app log messages
-    std::vector<AppLogMessage> mAppLog;
+    /// most messages the log keeps, the oldest are dropped
+    static constexpr size_t cMaxMessages = 10000;
 
-    /// filtered app log messages
-    std::vector<AppLogMessage> mFilteredAppLog;
+    /// app log messages, the most recent ones
+    std::deque<AppLogMessage> mAppLog;
+
+    /// app log messages that pass the current log level and filter, in the same order
+    std::deque<AppLogMessage> mFilteredAppLog;
 
     /// last status message
     AppLogMessage mStatus = { DebugLog::LogLevel::Count, std::string(), std::string() };

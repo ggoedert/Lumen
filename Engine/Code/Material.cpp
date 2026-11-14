@@ -116,23 +116,43 @@ public:
         Serialized::Type propertiesObj = Serialized::Type::object();
         if (Serialized::DeserializeValue(in, packed, Serialized::cPropertiesToken, Serialized::cPropertiesTokenPacked, propertiesObj))
         {
-            Serialized::Type path = {};
+            // the type of a property is the type of its value, the same way Serialize wrote it
             for (auto &inProperty : propertiesObj.items())
             {
-                if (inProperty.key() == "diffuseTex")
+                const Serialized::Type &value = inProperty.value();
+                if (value.is_number_integer())
                 {
-                    Serialized::DeserializeValue(inProperty.value(), packed, Serialized::cTextureTypeToken, Serialized::cTextureTypeTokenPacked, path);
+                    SetProperty(inProperty.key(), value.get<int>());
+                }
+                else if (value.is_number_float())
+                {
+                    SetProperty(inProperty.key(), value.get<float>());
+                }
+                else if (value.is_null() || value.is_structured())
+                {
+                    // a texture, referenced by its asset path, a texture property that was not set has no path
+                    Serialized::Type path = {};
+                    if (!Serialized::DeserializeValue(value, packed, Serialized::cTextureTypeToken, Serialized::cTextureTypeTokenPacked, path))
+                    {
+                        SetProperty(inProperty.key(), TexturePtr());
+                        continue;
+                    }
+                    if (!path.is_string())
+                    {
+                        throw std::runtime_error(std::format("Unable to read material property {}, the texture path is not a string", inProperty.key()));
+                    }
 
                     // load texture
-                    Expected<AssetPtr> textureExp = AssetManager::Load(Texture::Type(), path);
+                    Expected<AssetPtr> textureExp = AssetManager::Load(Texture::Type(), path.get<std::string>());
                     if (!textureExp.HasValue())
                     {
                         throw std::runtime_error(std::format("Unable to load texture resource {}, {}", path.get<std::string>(), textureExp.Error()));
                     }
-                    const TexturePtr texture = static_pointer_cast<Texture>(textureExp.Value());
-
-                    // set property
-                    SetProperty("diffuseTex", texture);
+                    SetProperty(inProperty.key(), static_pointer_cast<Texture>(textureExp.Value()));
+                }
+                else
+                {
+                    throw std::runtime_error(std::format("Unable to read material property {}, unknown value type", inProperty.key()));
                 }
             }
         }

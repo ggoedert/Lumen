@@ -24,6 +24,12 @@ public:
     /// serialize
     void Serialize(Serialized::Type &out, bool packed) const
     {
+        // a geometry has no mesh until one is set
+        if (!mMesh)
+        {
+            out = Serialized::Type::object();
+            return;
+        }
         Serialized::SerializeValue(out, packed, Serialized::cMeshTypeToken, Serialized::cMeshTypeTokenPacked, mMesh->Path().generic_string());
     }
 
@@ -32,9 +38,12 @@ public:
     {
         mMesh.reset();
 
-        // load mesh
+        // load mesh, a geometry serialized without a mesh has none
         Serialized::Type path = {};
-        Serialized::DeserializeValue(in, packed, Serialized::cMeshTypeToken, Serialized::cMeshTypeTokenPacked, path);
+        if (!Serialized::DeserializeValue(in, packed, Serialized::cMeshTypeToken, Serialized::cMeshTypeTokenPacked, path))
+        {
+            return;
+        }
         if (path.empty())
         {
             throw std::runtime_error(std::format("Unable to load mesh resource, no path in mesh asset"));

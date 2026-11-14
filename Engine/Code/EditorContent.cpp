@@ -28,6 +28,9 @@ public:
     {
         std::string mFilename;
         bool mIsFolder;
+
+        /// keys of the child nodes by file name
+        std::unordered_map<std::string, size_t> mChildren = {};
     };
 
     /// asset tree
@@ -398,49 +401,124 @@ public:
         ImGui::EndChild();
     }
 
+    /// find the child of a node by its name, NoKey when there is none
+    AssetTree::KeyType FindChild(AssetTree::KeyType parentKey, const std::string &name) const
+    {
+        auto parentIt = mAssetTree.find(parentKey);
+        if (parentIt != mAssetTree.end())
+        {
+            auto childIt = parentIt->second.mData.mChildren.find(name);
+            if (childIt != parentIt->second.mData.mChildren.end())
+            {
+                return childIt->second;
+            }
+        }
+        return AssetTree::NoKey;
+    }
+
+    /// add a child to a node, a child that already has the name is kept, with what is under it
+    AssetTree::KeyType AddChild(AssetTree::KeyType parentKey, const std::string &name, bool isFolder)
+    {
+        AssetTree::KeyType key = FindChild(parentKey, name);
+        if (key == AssetTree::NoKey)
+        {
+            key = mAssetTree.insert(parentKey, AssetTreeNode { name, isFolder })->first;
+            mAssetTree.find(parentKey)->second.mData.mChildren.emplace(name, key);
+        }
+        return key;
+    }
+
+    /// remove the child of a node by its name, with everything under it
+    void RemoveChild(AssetTree::KeyType parentKey, const std::string &name)
+    {
+        auto parentIt = mAssetTree.find(parentKey);
+        if (parentIt != mAssetTree.end())
+        {
+            auto childIt = parentIt->second.mData.mChildren.find(name);
+            if (childIt != parentIt->second.mData.mChildren.end())
+            {
+                const AssetTree::KeyType key = childIt->second;
+                parentIt->second.mData.mChildren.erase(childIt);
+                mAssetTree.erase(key);
+            }
+        }
+    }
+
+    /// get the node of a folder from its path, the missing folders of the path are added when asked, otherwise the result is NoKey
+    AssetTree::KeyType FolderKey(const std::filesystem::path &folderPath, bool add)
+    {
+        AssetTree::KeyType key = mAssetTree.roots().front();
+        for (const auto &part : folderPath)
+        {
+            key = add ? AddChild(key, part.generic_string(), true) : FindChild(key, part.generic_string());
+            if (key == AssetTree::NoKey)
+            {
+                break;
+            }
+        }
+        return key;
+    }
+
+    /// make the nodes under a folder match the content of the folder on the disk, the nodes of what is still there are kept
+    void SyncFolder(AssetTree::KeyType folderKey, const std::filesystem::path &folderPath)
+    {
+        // the asset info files are not shown
+        std::unordered_map<std::string, bool> entries;
+        for (const FileSystem::FileEntry &entry : FileSystem::ListFiles(folderPath))
+        {
+            if (ToLower(std::filesystem::path(entry.mName).extension().generic_string()) != ".info")
+            {
+                entries.emplace(entry.mName, entry.mAttributes.mFlags.Has(FileSystem::Flag::Directory));
+            }
+        }
+
+        std::vector<std::string> removed;
+        auto folderIt = mAssetTree.find(folderKey);
+        if (folderIt != mAssetTree.end())
+        {
+            for (const auto &[name, key] : folderIt->second.mData.mChildren)
+            {
+                if (!entries.contains(name))
+                {
+                    removed.push_back(name);
+                }
+            }
+        }
+        for (const std::string &name : removed)
+        {
+            RemoveChild(folderKey, name);
+        }
+
+        for (const auto &[name, isFolder] : entries)
+        {
+            const AssetTree::KeyType key = AddChild(folderKey, name, isFolder);
+            if (isFolder)
+            {
+                SyncFolder(key, folderPath / name);
+            }
+        }
+    }
+
     /// process asset changes
     void ProcessAssetChanges(std::vector<AssetManager::AssetChange> &&assetBatch)
     {
         // the visible folder may have changed
         mVisibleDirty = true;
 
-        for (auto item : assetBatch)
+        for (const auto &item : assetBatch)
         {
-            std::filesystem::path oldFilePath = item.mOldName;
-            std::filesystem::path filePath = item.mName;
-            bool isDirectory = item.mAttributes.mFlags.Has(FileSystem::Flag::Directory);
+            const std::filesystem::path oldFilePath = item.mOldName;
+            const std::filesystem::path filePath = item.mName;
+            const std::string oldFileName = oldFilePath.filename().generic_string();
+            const std::string fileName = filePath.filename().generic_string();
+            const bool isDirectory = item.mAttributes.mFlags.Has(FileSystem::Flag::Directory);
             AssetTree::KeyType key;
-            auto eraseIt = mAssetTree.end();
+            AssetTree::KeyType parentKey;
             switch (item.mChange)
             {
             case FileSystem::Change::Added:
-                key = mAssetTree.roots().front();
-                for (const auto &part : filePath.parent_path())
-                {
-                    auto partIt = mAssetTree.find_if([&](const auto &pair) { return pair.second.mParentKey == key && pair.second.mData.mFilename == part.generic_string(); });
-                    if (partIt != mAssetTree.end())
-                    {
-                        key = partIt->first;
-                    }
-                    else
-                    {
-                        key = mAssetTree.insert(key, AssetTreeNode { part.generic_string(), true })->first;
-                    }
-                }
-                if (!isDirectory)
-                {
-                    mAssetTree.insert(key, AssetTreeNode { filePath.filename().generic_string(), false });
-                }
-                else
-                {
-                    // some items might be added out of order, so directories might be added after their contents
-                    std::string fileName = filePath.filename().generic_string();
-                    auto partIt = mAssetTree.find_if([&](const auto &pair) { return pair.second.mParentKey == key && pair.second.mData.mFilename == fileName; });
-                    if (partIt == mAssetTree.end())
-                    {
-                        mAssetTree.insert(key, AssetTreeNode { fileName, true });
-                    }
-                }
+                // items can be added out of order (a directory after its content) and more than once, a node is added only when it is missing
+                AddChild(FolderKey(filePath.parent_path(), true), fileName, isDirectory);
 
                 DebugLog::Info("Added: {}", item.mName);
                 break;
@@ -450,114 +528,47 @@ public:
                 break;
 
             case FileSystem::Change::Renamed:
-                key = mAssetTree.roots().front();
-                for (const auto &part : oldFilePath.parent_path())
+                parentKey = FolderKey(filePath.parent_path(), true);
+                key = FindChild(FolderKey(oldFilePath.parent_path(), false), oldFileName);
+                if ((key != AssetTree::NoKey) && (oldFilePath.parent_path() == filePath.parent_path()))
                 {
-                    auto partIt = mAssetTree.find_if([&](const auto &pair) { return pair.second.mParentKey == key && pair.second.mData.mFilename == part.generic_string(); });
-                    if (partIt != mAssetTree.end())
+                    // the node is renamed in place, it keeps its key and what is under it: the rename of a directory is a single change,
+                    // no change follows for its content
+                    if (oldFileName != fileName)
                     {
-                        key = partIt->first;
-                    }
-                    else
-                    {
-                        key = mAssetTree.insert(key, AssetTreeNode { part.generic_string(), true })->first;
-                    }
-                }
-                eraseIt = mAssetTree.find_if([&](const auto &pair)
-                {
-                    return pair.second.mParentKey == key && pair.second.mData.mFilename == oldFilePath.filename().generic_string();
-                });
-                if (eraseIt != mAssetTree.end())
-                {
-                    mAssetTree.erase(eraseIt->first);
-                }
-
-                key = mAssetTree.roots().front();
-                for (const auto &part : filePath.parent_path())
-                {
-                    auto partIt = mAssetTree.find_if([&](const auto &pair) { return pair.second.mParentKey == key && pair.second.mData.mFilename == part.generic_string(); });
-                    if (partIt != mAssetTree.end())
-                    {
-                        key = partIt->first;
-                    }
-                    else
-                    {
-                        key = mAssetTree.insert(key, AssetTreeNode { part.generic_string(), true })->first;
+                        RemoveChild(parentKey, fileName);
+                        auto &parentData = mAssetTree.find(parentKey)->second.mData;
+                        parentData.mChildren.erase(oldFileName);
+                        parentData.mChildren.emplace(fileName, key);
+                        mAssetTree.find(key)->second.mData.mFilename = fileName;
                     }
                 }
-                mAssetTree.insert(key, AssetTreeNode { filePath.filename().generic_string(), isDirectory });
+                else
+                {
+                    // moved to another folder, or the old node is unknown: the content of a directory is read from the disk
+                    RemoveChild(FolderKey(oldFilePath.parent_path(), false), oldFileName);
+                    key = AddChild(parentKey, fileName, isDirectory);
+                    if (isDirectory)
+                    {
+                        SyncFolder(key, filePath);
+                    }
+                }
 
                 DebugLog::Info("Renamed: {} -> {}", item.mOldName, item.mName);
                 break;
 
             case FileSystem::Change::Removed:
-                key = mAssetTree.roots().front();
-                for (const auto &part : filePath.parent_path())
-                {
-                    auto partIt = mAssetTree.find_if([&](const auto &pair) { return pair.second.mParentKey == key && pair.second.mData.mFilename == part.generic_string(); });
-                    if (partIt != mAssetTree.end())
-                    {
-                        key = partIt->first;
-                    }
-                    else
-                    {
-                        key = mAssetTree.insert(key, AssetTreeNode { part.generic_string(), true })->first;
-                    }
-                }
-                eraseIt =
-                    mAssetTree.find_if([&](const auto &pair) { return pair.second.mParentKey == key && pair.second.mData.mFilename == filePath.filename().generic_string(); });
-                if (eraseIt != mAssetTree.end())
-                {
-                    mAssetTree.erase(eraseIt->first);
-                }
+                RemoveChild(FolderKey(filePath.parent_path(), false), fileName);
 
                 DebugLog::Info("Removed: {}", item.mName);
                 break;
 
             case FileSystem::Change::Rescan:
-                // the changes of the folder were lost, its node is dropped with everything under it and rebuilt from the disk
-                key = mAssetTree.roots().front();
-                for (const auto &part : filePath.parent_path())
-                {
-                    auto partIt = mAssetTree.find_if([&](const auto &pair) { return pair.second.mParentKey == key && pair.second.mData.mFilename == part.generic_string(); });
-                    if (partIt != mAssetTree.end())
-                    {
-                        key = partIt->first;
-                    }
-                    else
-                    {
-                        key = mAssetTree.insert(key, AssetTreeNode { part.generic_string(), true })->first;
-                    }
-                }
-                eraseIt =
-                    mAssetTree.find_if([&](const auto &pair) { return pair.second.mParentKey == key && pair.second.mData.mFilename == filePath.filename().generic_string(); });
-                if (eraseIt != mAssetTree.end())
-                {
-                    mAssetTree.erase(eraseIt->first);
-                }
-                AddFolder(mAssetTree.insert(key, AssetTreeNode { filePath.filename().generic_string(), true })->first, filePath);
+                // the changes of the folder were lost, its nodes are made to match the disk
+                SyncFolder(AddChild(FolderKey(filePath.parent_path(), true), fileName, true), filePath);
 
                 DebugLog::Info("Rescan: {}", item.mName);
                 break;
-            }
-        }
-    }
-
-    /// add the nodes of the content of a folder, read from the disk
-    void AddFolder(AssetTree::KeyType folderKey, const std::filesystem::path &folderPath)
-    {
-        for (const FileSystem::FileEntry &entry : FileSystem::ListFiles(folderPath))
-        {
-            // the asset info files are not shown
-            if (ToLower(std::filesystem::path(entry.mName).extension().generic_string()) == ".info")
-            {
-                continue;
-            }
-            const bool isFolder = entry.mAttributes.mFlags.Has(FileSystem::Flag::Directory);
-            const AssetTree::KeyType key = mAssetTree.insert(folderKey, AssetTreeNode { entry.mName, isFolder })->first;
-            if (isFolder)
-            {
-                AddFolder(key, folderPath / entry.mName);
             }
         }
     }

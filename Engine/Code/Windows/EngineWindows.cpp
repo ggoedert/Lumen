@@ -154,16 +154,25 @@ void EngineWindows::Impl::SetSettings(Engine::Settings &settings) noexcept
     WINDOWPLACEMENT wp;
     wp.length = sizeof(WINDOWPLACEMENT);
 
-    // get current placement first to preserve flags we aren't changing
-    GetWindowPlacement(GetActiveWindow(), &wp);
-
-    // set cached layout window settings
-    wp.rcNormalPosition.left = settings.mPosX;
-    wp.rcNormalPosition.top = settings.mPosY;
-    wp.rcNormalPosition.right = settings.mPosX + settings.mWidth;
-    wp.rcNormalPosition.bottom = settings.mPosY + settings.mHeight;
-    wp.showCmd = settings.mIsMaximized ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL;
-    SetWindowPlacement(GetActiveWindow(), &wp);
+    // get the current placement of the engine window first to preserve flags we aren't changing,
+    // the active window is not used, there is none when the application starts in the background
+    if (GetWindowPlacement(mWindow, &wp))
+    {
+        // set cached layout window settings
+        wp.rcNormalPosition.left = settings.mPosX;
+        wp.rcNormalPosition.top = settings.mPosY;
+        wp.rcNormalPosition.right = settings.mPosX + settings.mWidth;
+        wp.rcNormalPosition.bottom = settings.mPosY + settings.mHeight;
+        wp.showCmd = settings.mIsMaximized ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL;
+        if (!SetWindowPlacement(mWindow, &wp))
+        {
+            DebugLog::Warning("Unable to set the window placement, error {}", GetLastError());
+        }
+    }
+    else
+    {
+        DebugLog::Warning("Unable to get the window placement, the saved one is not applied, error {}", GetLastError());
+    }
 
     // update the layout cache
     mSettings = settings;

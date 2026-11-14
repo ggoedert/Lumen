@@ -30,6 +30,12 @@ public:
     /// serialize
     void Serialize(Serialized::Type &out, bool packed) const
     {
+        // a renderer has no material until one is set
+        if (!mMaterial)
+        {
+            out = Serialized::Type::object();
+            return;
+        }
         Serialized::SerializeValue(out, packed, Serialized::cMaterialTypeToken, Serialized::cMaterialTypeTokenPacked, mMaterial->Path().generic_string());
     }
 
@@ -38,9 +44,12 @@ public:
     {
         mMaterial.reset();
 
-        // load material
+        // load material, a renderer serialized without a material has none
         Serialized::Type path = {};
-        Serialized::DeserializeValue(in, packed, Serialized::cMaterialTypeToken, Serialized::cMaterialTypeTokenPacked, path);
+        if (!Serialized::DeserializeValue(in, packed, Serialized::cMaterialTypeToken, Serialized::cMaterialTypeTokenPacked, path))
+        {
+            return;
+        }
         if (path.empty())
         {
             throw std::runtime_error(std::format("Unable to load material resource, no path in material asset"));
@@ -62,6 +71,11 @@ public:
     /// render with a geometry
     void Render()
     {
+        // nothing is drawn until a material is set
+        if (!mMaterial)
+        {
+            return;
+        }
         if (auto engineLock = mEngine.lock())
         {
             if (auto entity = mOwner.Entity().lock())
