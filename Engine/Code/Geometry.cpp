@@ -83,6 +83,41 @@ public:
     /// set mesh
     void SetMesh(const MeshPtr &mesh) { mMesh = mesh; }
 
+#ifdef EDITOR
+    /// name of the mesh property
+    inline static const char *sMeshProperty = "Mesh";
+
+    /// get the properties the editor shows, the mesh by its path
+    void GetEditorProperties(EditorProperties &properties) const
+    {
+        properties.push_back({ sMeshProperty, EditorProperty::Type::Asset, mMesh ? mMesh->Path().generic_string() : std::string() });
+    }
+
+    /// apply a property that was changed in the editor, the mesh at the path is loaded, the one in use stays when it does not load,
+    /// an empty path leaves no mesh
+    bool SetEditorProperty(const EditorProperty &property)
+    {
+        const std::string *path = std::get_if<std::string>(&property.mValue);
+        if ((property.mName != sMeshProperty) || !path)
+        {
+            return false;
+        }
+        if (path->empty())
+        {
+            mMesh.reset();
+            return true;
+        }
+        Expected<AssetPtr> meshExp = AssetManager::Load(Mesh::Type(), *path);
+        if (!meshExp.HasValue())
+        {
+            DebugLog::Warning("Unable to load mesh {}, {}", *path, meshExp.Error());
+            return false;
+        }
+        mMesh = static_pointer_cast<Mesh>(meshExp.Value());
+        return true;
+    }
+#endif
+
 private:
     /// mesh
     MeshPtr mMesh;
@@ -123,3 +158,17 @@ const MeshPtr Geometry::GetMesh() const { return mImpl->GetMesh(); }
 
 /// set mesh
 void Geometry::SetMesh(const MeshPtr &mesh) { mImpl->SetMesh(mesh); }
+
+#ifdef EDITOR
+/// get the properties the editor shows
+void Geometry::GetEditorProperties(EditorProperties &properties) const
+{
+    mImpl->GetEditorProperties(properties);
+}
+
+/// apply a property that was changed in the editor
+bool Geometry::SetEditorProperty(const EditorProperty &property)
+{
+    return mImpl->SetEditorProperty(property);
+}
+#endif

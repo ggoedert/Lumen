@@ -10,6 +10,7 @@
 #include "lEditorScene.h"
 #include "lEditorSelection.h"
 #include "lEditorHierarchy.h"
+#include "lEditorInspector.h"
 #include "lEditorContent.h"
 #include "lEditorLog.h"
 #include "lImGuiLib.h"
@@ -33,7 +34,7 @@ class Editor::Impl
 
 public:
     /// settings version
-    inline static constexpr dword SettingsVersion = 0x0002;
+    inline static constexpr dword SettingsVersion = 0x0003;
 
     /// editor settings
     struct Settings
@@ -43,6 +44,9 @@ public:
 
         /// hierarchy window visibility
         bool hierarchy = true;
+
+        /// inspector window visibility
+        bool inspector = true;
 
         /// scene window visibility
         bool scene = true;
@@ -121,6 +125,9 @@ private:
     /// app hierarchy
     EditorHierarchyPtr mEditorHierarchy;
 
+    /// app inspector
+    EditorInspectorPtr mEditorInspector;
+
     /// app scene
     EditorScenePtr mEditorScene;
 
@@ -134,7 +141,8 @@ private:
 /// constructs editor
 Editor::Impl::Impl(const ApplicationWeakPtr &application) :
     mViewport(nullptr), mDockMainId(0), mApplication(application), mNeedLayoutSetup(true), mSelection(EditorSelection::MakePtr()),
-    mEditorPreferences(EditorPreferences::MakePtr()), mEditorHierarchy(EditorHierarchy::MakePtr(mSelection)), mEditorScene(EditorScene::MakePtr(mSelection))
+    mEditorPreferences(EditorPreferences::MakePtr()), mEditorHierarchy(EditorHierarchy::MakePtr(mSelection)), mEditorInspector(EditorInspector::MakePtr(mSelection)),
+    mEditorScene(EditorScene::MakePtr(mSelection))
 {
     Lumen::EnginePtr engine;
     if (Lumen::ApplicationPtr applicationLock = mApplication.lock())
@@ -200,6 +208,7 @@ void Editor::Impl::Initialize()
                     Serialized::Type inEditorSettings = in["Editor"];
                     mSettings.version = inEditorSettings.value("Version", mSettings.version);
                     mSettings.hierarchy = inEditorSettings.value(EditorHierarchy::Name(), mSettings.hierarchy);
+                    mSettings.inspector = inEditorSettings.value(EditorInspector::Name(), mSettings.inspector);
                     mSettings.scene = inEditorSettings.value(EditorScene::Name(), mSettings.scene);
                     mSettings.content = inEditorSettings.value(EditorContent::Name(), mSettings.content);
                     mSettings.log = inEditorSettings.value(EditorLog::Name(), mSettings.log);
@@ -246,6 +255,7 @@ void Editor::Impl::Shutdown()
             Serialized::Type outEditorSettings = {};
             outEditorSettings["Version"] = SettingsVersion;
             outEditorSettings[EditorHierarchy::Name()] = mEditorHierarchy->Visible();
+            outEditorSettings[EditorInspector::Name()] = mEditorInspector->Visible();
             outEditorSettings[EditorScene::Name()] = mEditorScene->Visible();
             outEditorSettings[EditorContent::Name()] = mEditorContent->Visible();
             outEditorSettings[EditorLog::Name()] = mEditorLog->Visible();
@@ -280,6 +290,7 @@ void Editor::Impl::FirstRun()
     // apply settings
     mEditorPreferences->Show(false);
     mEditorHierarchy->Show(mSettings.hierarchy);
+    mEditorInspector->Show(mSettings.inspector);
     mEditorScene->Show(mSettings.scene);
     mEditorContent->Show(mSettings.content);
     mEditorLog->Show(mSettings.log);
@@ -325,6 +336,7 @@ void Editor::Impl::Run()
     RunTopBar();
     mEditorPreferences->Run(engine);
     mEditorHierarchy->Run();
+    mEditorInspector->Run();
     mEditorScene->Run(engine);
     mEditorContent->Run();
     mEditorLog->Run();
@@ -336,6 +348,7 @@ void Editor::Impl::ResetLayout()
 {
     ImGuiID dockDownId;
     ImGuiID dockLeftId;
+    ImGuiID dockRightId;
 
     // clear existing layout
     ImGui::DockBuilderRemoveNode(mDockMainId);
@@ -344,12 +357,14 @@ void Editor::Impl::ResetLayout()
     ImGui::DockBuilderAddNode(mDockMainId, ImGuiDockNodeFlags_DockSpace | ImGuiDockNodeFlags_PassthruCentralNode);
     ImGui::DockBuilderSetNodeSize(mDockMainId, mViewport->Size);
 
-    // split the dockspace into 3 nodes: lower, then left and the rest, mDockMainId itself gets updated to represent the remaining (Central) area
+    // split the dockspace into 4 nodes: lower, then left, right and the rest, mDockMainId itself gets updated to represent the remaining (Central) area
     ImGui::DockBuilderSplitNode(mDockMainId, ImGuiDir_Down, 0.2f, &dockDownId, &mDockMainId);
     ImGui::DockBuilderSplitNode(mDockMainId, ImGuiDir_Left, 0.2f, &dockLeftId, &mDockMainId);
+    ImGui::DockBuilderSplitNode(mDockMainId, ImGuiDir_Right, 0.25f, &dockRightId, &mDockMainId);
 
     // dock the windows
     ImGui::DockBuilderDockWindow(EditorHierarchy::Name(), dockLeftId);
+    ImGui::DockBuilderDockWindow(EditorInspector::Name(), dockRightId);
     ImGui::DockBuilderDockWindow(EditorScene::Name(), mDockMainId);
     ImGui::DockBuilderDockWindow(EditorContent::Name(), dockDownId);
     ImGui::DockBuilderDockWindow(EditorLog::Name(), dockDownId);
@@ -358,6 +373,7 @@ void Editor::Impl::ResetLayout()
 
     mEditorPreferences->Show(false);
     mEditorHierarchy->Show(true);
+    mEditorInspector->Show(true);
     mEditorScene->Show(true);
     mEditorContent->Show(true);
     mEditorLog->Show(true);
@@ -436,6 +452,11 @@ void Editor::Impl::RunTopBar()
             {
                 mEditorHierarchy->Show(true);
                 ImGui::SetWindowFocus(EditorHierarchy::Name());
+            }
+            if (ImGui::MenuItem(EditorInspector::Name()))
+            {
+                mEditorInspector->Show(true);
+                ImGui::SetWindowFocus(EditorInspector::Name());
             }
             if (ImGui::MenuItem(EditorScene::Name()))
             {

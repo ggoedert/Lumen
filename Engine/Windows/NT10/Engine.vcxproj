@@ -319,6 +319,8 @@
     <ClInclude Include="..\..\Include\lEditor.h" />
     <ClInclude Include="..\..\Include\lEditorContent.h" />
     <ClInclude Include="..\..\Include\lEditorHierarchy.h" />
+    <ClInclude Include="..\..\Include\lEditorInspector.h" />
+    <ClInclude Include="..\..\Include\lEditorProperty.h" />
     <ClInclude Include="..\..\Include\lEditorLog.h" />
     <ClInclude Include="..\..\Include\lEditorPreferences.h" />
     <ClInclude Include="..\..\Include\lEditorScene.h" />
@@ -374,6 +376,7 @@
     <ClCompile Include="..\..\Code\Editor.cpp" />
     <ClCompile Include="..\..\Code\EditorContent.cpp" />
     <ClCompile Include="..\..\Code\EditorHierarchy.cpp" />
+    <ClCompile Include="..\..\Code\EditorInspector.cpp" />
     <ClCompile Include="..\..\Code\EditorLog.cpp" />
     <ClCompile Include="..\..\Code\EditorPreferences.cpp" />
     <ClCompile Include="..\..\Code\EditorScene.cpp" />

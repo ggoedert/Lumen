@@ -554,6 +554,9 @@ namespace Lumen::Math
 
         void RotateTowards(const Quaternion &target, float maxAngle) noexcept;
 
+        // Euler angles in degrees about the x-axis (pitch), the y-axis (yaw) and the z-axis (roll), FromYawPitchRoll(y, x, z) gives the rotation back
+        Vector3 ToEulerAngles() const noexcept;
+
         /// constants
         static const Quaternion cIdentity;
     };

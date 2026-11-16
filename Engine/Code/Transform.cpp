@@ -197,6 +197,63 @@ public:
         }
     }
 
+#ifdef EDITOR
+    /// name of the position property
+    inline static const char *sPositionProperty = "Position";
+
+    /// name of the rotation property
+    inline static const char *sRotationProperty = "Rotation";
+
+    /// name of the scale property
+    inline static const char *sScaleProperty = "Scale";
+
+    /// get the properties the editor shows, the local position, rotation and scale
+    void GetEditorProperties(EditorProperties &properties) const
+    {
+        // the angles set from the editor are shown while the rotation is still the one they gave, the angles read from a rotation
+        // are not always the ones that were typed
+        const Math::Vector3 angles = (mRotation == mEditorRotation) ? mEditorAngles : mRotation.ToEulerAngles();
+        properties.push_back({ sPositionProperty, EditorProperty::Type::Vector3, mPosition });
+        properties.push_back({ sRotationProperty, EditorProperty::Type::Angles, angles });
+        properties.push_back({ sScaleProperty, EditorProperty::Type::Vector3, mScale });
+    }
+
+    /// apply a property that was changed in the editor
+    bool SetEditorProperty(const EditorProperty &property)
+    {
+        const Math::Vector3 *value = std::get_if<Math::Vector3>(&property.mValue);
+        if (!value)
+        {
+            return false;
+        }
+        if (property.mName == sPositionProperty)
+        {
+            mPosition = *value;
+        }
+        else if (property.mName == sRotationProperty)
+        {
+            mRotation = Math::Quaternion::FromYawPitchRoll(value->y, value->x, value->z);
+            mEditorAngles = *value;
+            mEditorRotation = mRotation;
+        }
+        else if (property.mName == sScaleProperty)
+        {
+            mScale = *value;
+        }
+        else
+        {
+            return false;
+        }
+        return true;
+    }
+
+    /// Euler angles set from the editor
+    Math::Vector3 mEditorAngles;
+
+    /// rotation that the angles set from the editor gave
+    Math::Quaternion mEditorRotation;
+#endif
+
     /// owner
     Transform &mOwner;
 
@@ -328,3 +385,17 @@ void Transform::GetWorldMatrix(Math::Matrix44 &world) const
 {
     return mImpl->GetWorldMatrix(world);
 }
+
+#ifdef EDITOR
+/// get the properties the editor shows
+void Transform::GetEditorProperties(EditorProperties &properties) const
+{
+    mImpl->GetEditorProperties(properties);
+}
+
+/// apply a property that was changed in the editor
+bool Transform::SetEditorProperty(const EditorProperty &property)
+{
+    return mImpl->SetEditorProperty(property);
+}
+#endif

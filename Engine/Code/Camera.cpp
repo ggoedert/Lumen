@@ -117,6 +117,64 @@ public:
     /// set background color
     void SetBackgroundColor(const Math::Vector4 &backgroundColor) { mBackgroundColor = backgroundColor; }
 
+#ifdef EDITOR
+    /// name of the background color property
+    inline static const char *sBackgroundColorProperty = "Background Color";
+
+    /// name of the field of view property
+    inline static const char *sFieldOfViewProperty = "Field of View";
+
+    /// name of the near plane property
+    inline static const char *sNearPlaneProperty = "Near Plane";
+
+    /// name of the far plane property
+    inline static const char *sFarPlaneProperty = "Far Plane";
+
+    /// get the properties the editor shows, the planes limit each other
+    void GetEditorProperties(EditorProperties &properties) const
+    {
+        properties.push_back({ sBackgroundColorProperty, EditorProperty::Type::Color, mBackgroundColor });
+        properties.push_back({ sFieldOfViewProperty, EditorProperty::Type::Float, mFieldOfView, 1.f, 179.f });
+        properties.push_back({ sNearPlaneProperty, EditorProperty::Type::Float, mNearPlane, cPlaneGap, mFarPlane - cPlaneGap });
+        properties.push_back({ sFarPlaneProperty, EditorProperty::Type::Float, mFarPlane, mNearPlane + cPlaneGap, 1000000.f });
+    }
+
+    /// apply a property that was changed in the editor, a value that gives no projection is not taken
+    bool SetEditorProperty(const EditorProperty &property)
+    {
+        if (const Math::Vector4 *color = std::get_if<Math::Vector4>(&property.mValue))
+        {
+            if (property.mName == sBackgroundColorProperty)
+            {
+                mBackgroundColor = *color;
+                return true;
+            }
+        }
+        else if (const float *value = std::get_if<float>(&property.mValue))
+        {
+            if ((property.mName == sFieldOfViewProperty) && (*value > 0.f) && (*value < 180.f))
+            {
+                mFieldOfView = *value;
+                return true;
+            }
+            if ((property.mName == sNearPlaneProperty) && (*value > 0.f) && (*value < mFarPlane))
+            {
+                mNearPlane = *value;
+                return true;
+            }
+            if ((property.mName == sFarPlaneProperty) && (*value > mNearPlane))
+            {
+                mFarPlane = *value;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// smallest distance the editor leaves between the planes, and before the near one
+    static constexpr float cPlaneGap = 0.001f;
+#endif
+
 private:
     /// default vertical field of view, in degrees
     static constexpr float cDefaultFieldOfView = 45.f;
@@ -219,3 +277,17 @@ void Camera::Run()
 {
     mImpl->Run();
 }
+
+#ifdef EDITOR
+/// get the properties the editor shows
+void Camera::GetEditorProperties(EditorProperties &properties) const
+{
+    mImpl->GetEditorProperties(properties);
+}
+
+/// apply a property that was changed in the editor
+bool Camera::SetEditorProperty(const EditorProperty &property)
+{
+    return mImpl->SetEditorProperty(property);
+}
+#endif

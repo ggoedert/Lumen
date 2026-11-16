@@ -30,6 +30,14 @@ namespace Lumen
         /// render
         void Render();
 
+#ifdef EDITOR
+        /// get the properties the editor shows
+        void GetEditorProperties(EditorProperties &properties) const override;
+
+        /// apply a property that was changed in the editor
+        bool SetEditorProperty(const EditorProperty &property) override;
+#endif
+
     private:
         /// constructs a renderer with an material
         explicit Renderer(const EngineWeakPtr &engine, const EntityWeakPtr &entity);

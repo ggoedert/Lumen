@@ -139,6 +139,37 @@ public:
         return children;
     }
 
+#ifdef EDITOR
+    /// name of the name property
+    inline static const char *sNameProperty = "Name";
+
+    /// get the properties the editor shows, the name, then the transform and the components, objects with properties of their own
+    void GetEditorProperties(EditorProperties &properties) const
+    {
+        properties.push_back({ sNameProperty, EditorProperty::Type::String, mName });
+        properties.push_back({ "Transform", EditorProperty::Type::Object, ObjectWeakPtr(mTransform) });
+        for (const ComponentPtr &component : mComponents)
+        {
+            // a component is shown by the name of its class, without the namespaces
+            const std::string_view name = component->Name();
+            const size_t scope = name.rfind("::");
+            properties.push_back({ std::string((scope == std::string_view::npos) ? name : name.substr(scope + 2)), EditorProperty::Type::Object, ObjectWeakPtr(component) });
+        }
+    }
+
+    /// apply a property that was changed in the editor, an entity is not left without a name
+    bool SetEditorProperty(const EditorProperty &property)
+    {
+        const std::string *name = std::get_if<std::string>(&property.mValue);
+        if ((property.mName != sNameProperty) || !name || name->empty())
+        {
+            return false;
+        }
+        mName = *name;
+        return true;
+    }
+#endif
+
     /// get component
     [[nodiscard]] ComponentWeakPtr Component(Hash type) const noexcept;
 
@@ -364,3 +395,17 @@ void Entity::Run()
 {
     mImpl->Run();
 }
+
+#ifdef EDITOR
+/// get the properties the editor shows
+void Entity::GetEditorProperties(EditorProperties &properties) const
+{
+    mImpl->GetEditorProperties(properties);
+}
+
+/// apply a property that was changed in the editor
+bool Entity::SetEditorProperty(const EditorProperty &property)
+{
+    return mImpl->SetEditorProperty(property);
+}
+#endif

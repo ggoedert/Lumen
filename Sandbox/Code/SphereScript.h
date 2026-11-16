@@ -26,10 +26,21 @@ public:
     /// Update is called once per frame
     void Update() override;
 
+#ifdef EDITOR
+    /// get the properties the editor shows
+    void GetEditorProperties(Lumen::EditorProperties &properties) const override;
+
+    /// apply a property that was changed in the editor
+    bool SetEditorProperty(const Lumen::EditorProperty &property) override;
+#endif
+
 private:
     /// constructs a sphere script
     explicit SphereScript(const Lumen::EntityWeakPtr &entity);
 
     /// creates a smart pointer version of the sphere script component
     static Lumen::ComponentPtr MakePtr(const Lumen::EngineWeakPtr &engine, const Lumen::EntityWeakPtr &entity);
+
+    /// rotation speed, in degrees per second
+    float mSpeed;
 };

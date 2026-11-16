@@ -1,0 +1,72 @@
+//==============================================================================================================================================================================
+/// \file
+/// \brief     Editor Property interface
+/// \copyright Copyright (c) Gustavo Goedert. All rights reserved.
+//==============================================================================================================================================================================
+#pragma once
+#ifdef EDITOR
+
+#include "lDefs.h"
+#include "lMath.h"
+
+/// \cond
+#include <string>
+#include <variant>
+#include <vector>
+/// \endcond
+
+/// Lumen namespace
+namespace Lumen
+{
+    CLASS_PTR_DEF(Object);
+    CLASS_WEAK_PTR_DEF(Object);
+
+    /// EditorProperty struct, a named value of an object: the object lists the ones it has with Object::GetEditorProperties,
+    /// the editor shows them and sends the one that was changed back with Object::SetEditorProperty
+    struct EditorProperty
+    {
+        /// how the editor shows and edits the value, and the type the value holds
+        enum class Type
+        {
+            Bool,    ///< bool
+            Int,     ///< int
+            Float,   ///< float
+            String,  ///< std::string
+            Vector3, ///< Math::Vector3
+            Angles,  ///< Math::Vector3, the Euler angles about x, y and z, in degrees
+            Color,   ///< Math::Vector4, red, green, blue and alpha
+            Asset,   ///< std::string, the path of an asset
+            Object   ///< ObjectWeakPtr, an object that is shown under the name with the properties it has
+        };
+
+        /// value of a property
+        using Value = std::variant<bool, int, float, std::string, Math::Vector3, Math::Vector4, ObjectWeakPtr>;
+
+        /// constructs a property, the value is held as the type it is given with, one of the types of Value
+        template <typename T>
+        EditorProperty(std::string_view name, Type type, const T &value, float min = 0.f, float max = 0.f) :
+            mName(name), mType(type), mValue(std::in_place_type<T>, value), mMin(min), mMax(max) {}
+
+        /// name, shown next to the value, the object knows the property by it
+        std::string mName;
+
+        /// how the value is shown and edited
+        Type mType = Type::Bool;
+
+        /// value
+        Value mValue;
+
+        /// lowest value of an Int or a Float, there are no limits when it is not below the highest
+        float mMin = 0.f;
+
+        /// highest value of an Int or a Float
+        float mMax = 0.f;
+
+        /// whether the value is only shown
+        bool mReadOnly = false;
+    };
+
+    /// properties of an object
+    using EditorProperties = std::vector<EditorProperty>;
+}
+#endif

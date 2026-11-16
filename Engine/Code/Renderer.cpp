@@ -125,6 +125,41 @@ public:
         }
     }
 
+#ifdef EDITOR
+    /// name of the material property
+    inline static const char *sMaterialProperty = "Material";
+
+    /// get the properties the editor shows, the material by its path
+    void GetEditorProperties(EditorProperties &properties) const
+    {
+        properties.push_back({ sMaterialProperty, EditorProperty::Type::Asset, mMaterial ? mMaterial->Path().generic_string() : std::string() });
+    }
+
+    /// apply a property that was changed in the editor, the material at the path is loaded, the one in use stays when it does not load,
+    /// an empty path leaves no material
+    bool SetEditorProperty(const EditorProperty &property)
+    {
+        const std::string *path = std::get_if<std::string>(&property.mValue);
+        if ((property.mName != sMaterialProperty) || !path)
+        {
+            return false;
+        }
+        if (path->empty())
+        {
+            mMaterial.reset();
+            return true;
+        }
+        Expected<AssetPtr> materialExp = AssetManager::Load(Material::Type(), *path);
+        if (!materialExp.HasValue())
+        {
+            DebugLog::Warning("Unable to load material {}, {}", *path, materialExp.Error());
+            return false;
+        }
+        mMaterial = static_pointer_cast<Material>(materialExp.Value());
+        return true;
+    }
+#endif
+
     /// owner
     Renderer &mOwner;
 
@@ -170,3 +205,17 @@ void Renderer::Render()
 {
     mImpl->Render();
 }
+
+#ifdef EDITOR
+/// get the properties the editor shows
+void Renderer::GetEditorProperties(EditorProperties &properties) const
+{
+    mImpl->GetEditorProperties(properties);
+}
+
+/// apply a property that was changed in the editor
+bool Renderer::SetEditorProperty(const EditorProperty &property)
+{
+    return mImpl->SetEditorProperty(property);
+}
+#endif

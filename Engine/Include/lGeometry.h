@@ -34,6 +34,14 @@ namespace Lumen
         /// set mesh
         void SetMesh(const MeshPtr &mesh);
 
+#ifdef EDITOR
+        /// get the properties the editor shows
+        void GetEditorProperties(EditorProperties &properties) const override;
+
+        /// apply a property that was changed in the editor
+        bool SetEditorProperty(const EditorProperty &property) override;
+#endif
+
     private:
         /// constructs a geometry with a mesh
         explicit Geometry(const EntityWeakPtr &entity);

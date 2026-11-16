@@ -77,6 +77,14 @@ namespace Lumen
         /// get world matrix
         void GetWorldMatrix(Math::Matrix44 &world) const;
 
+#ifdef EDITOR
+        /// get the properties the editor shows
+        void GetEditorProperties(EditorProperties &properties) const override;
+
+        /// apply a property that was changed in the editor
+        bool SetEditorProperty(const EditorProperty &property) override;
+#endif
+
     private:
         /// constructor
         explicit Transform(const EntityWeakPtr &entity);

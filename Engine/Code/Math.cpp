@@ -156,6 +156,30 @@ void Math::Quaternion::Normalize() noexcept
     }
 }
 
+Math::Vector3 Math::Quaternion::ToEulerAngles() const noexcept
+{
+    // the terms of the rotation matrix that hold the angles
+    const float xx = x * x;
+    const float yy = y * y;
+    const float zz = z * z;
+    const float m31 = 2.f * x * z + 2.f * y * w;
+    const float m32 = 2.f * y * z - 2.f * x * w;
+    const float m33 = 1.f - 2.f * xx - 2.f * yy;
+    const float cosPitch = std::sqrt(m33 * m33 + m31 * m31);
+    const float pitch = std::atan2(-m32, cosPitch);
+    if (cosPitch > 1e-6f)
+    {
+        const float m12 = 2.f * x * y + 2.f * z * w;
+        const float m22 = 1.f - 2.f * xx - 2.f * zz;
+        return Vector3(ToDegrees(pitch), ToDegrees(std::atan2(m31, m33)), ToDegrees(std::atan2(m12, m22)));
+    }
+
+    // straight up or down, yaw and roll turn about the same axis, the roll takes both
+    const float m11 = 1.f - 2.f * yy - 2.f * zz;
+    const float m21 = 2.f * x * y - 2.f * z * w;
+    return Vector3(ToDegrees(pitch), 0.f, ToDegrees(std::atan2(-m21, m11)));
+}
+
 Math::Quaternion Math::operator*(const Math::Quaternion &q1, const Math::Quaternion &q2) noexcept
 {
     Math::Quaternion result;

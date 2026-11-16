@@ -48,6 +48,14 @@ namespace Lumen
         /// set the distances of the near and far planes
         void SetPlanes(float nearPlane, float farPlane);
 
+#ifdef EDITOR
+        /// get the properties the editor shows
+        void GetEditorProperties(EditorProperties &properties) const override;
+
+        /// apply a property that was changed in the editor
+        bool SetEditorProperty(const EditorProperty &property) override;
+#endif
+
     private:
         /// run component, posts the camera of the frame
         void Run() override;

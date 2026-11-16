@@ -63,6 +63,14 @@ namespace Lumen
         /// add a component
         [[maybe_unused]] ComponentWeakPtr AddComponent(Hash type);
 
+#ifdef EDITOR
+        /// get the properties the editor shows
+        void GetEditorProperties(EditorProperties &properties) const override;
+
+        /// apply a property that was changed in the editor
+        bool SetEditorProperty(const EditorProperty &property) override;
+#endif
+
     protected:
         /// called on state change
         void OnState(Lumen::Application::State newState);
