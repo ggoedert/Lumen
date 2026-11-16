@@ -200,4 +200,10 @@ void SceneManager::RestoreSnapshot()
         Hidden::gSceneManagerState->mSceneState.clear();
     }
 }
+
+/// whether a snapshot is held
+bool SceneManager::HasSnapshot()
+{
+    return !Hidden::gSceneManagerState->mSceneState.empty();
+}
 #endif

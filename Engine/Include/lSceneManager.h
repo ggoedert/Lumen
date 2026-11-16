@@ -63,6 +63,9 @@ namespace Lumen
 
         /// restore scene state from the last captured snapshot
         void RestoreSnapshot();
+
+        /// whether a snapshot is held, the scene then has the state of a run and Stop restores it
+        [[nodiscard]] bool HasSnapshot();
 #endif
     }
 }

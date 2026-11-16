@@ -15,6 +15,7 @@
 #include "lImGuiLib.h"
 #include "lEngine.h"
 #include "lAsset.h"
+#include "lSceneManager.h"
 
 /// \cond
 #include <fstream>
@@ -89,6 +90,12 @@ private:
 
     /// run status Bar
     void RunStatusBar();
+
+    /// whether the current scene can be saved
+    [[nodiscard]] bool CanSave() const;
+
+    /// save the current scene
+    void Save();
 
     /// current viewport
     ImGuiViewport *mViewport;
@@ -358,9 +365,36 @@ void Editor::Impl::ResetLayout()
     ImGui::SetWindowFocus(EditorScene::Name());
 }
 
+/// whether the current scene can be saved: there is one and the game is stopped, a scene that plays has the state of the run, and it keeps
+/// that state for one more frame after Stop, until its snapshot is restored
+bool Editor::Impl::CanSave() const
+{
+    Lumen::ApplicationPtr application = mApplication.lock();
+    return application && (application->GetState() == Application::State::Stopped) && !SceneManager::HasSnapshot() && SceneManager::CurrentScene();
+}
+
+/// save the current scene
+void Editor::Impl::Save()
+{
+    if (ScenePtr scene = SceneManager::CurrentScene())
+    {
+        if (!scene->Save())
+        {
+            Lumen::DebugLog::Error("Unable to save scene {}", scene->Path().generic_string());
+        }
+    }
+}
+
 /// run top bar
 void Editor::Impl::RunTopBar()
 {
+    // the shortcut of Project / Save, from any window
+    const bool canSave = CanSave();
+    if (canSave && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_S, ImGuiInputFlags_RouteGlobal))
+    {
+        Save();
+    }
+
     // main menu bar
     float menuBarHeight = 0.f;
     if (ImGui::BeginMainMenuBar())
@@ -368,7 +402,10 @@ void Editor::Impl::RunTopBar()
         if (ImGui::BeginMenu("Project"))
         {
             if (ImGui::MenuItem("Revert")) {}
-            if (ImGui::MenuItem("Save", "Ctrl+S")) {}
+            if (ImGui::MenuItem("Save", "Ctrl+S", false, canSave))
+            {
+                Save();
+            }
             ImGui::Separator();
             if (ImGui::MenuItem("Exit", "Alt+F4"))
             {
