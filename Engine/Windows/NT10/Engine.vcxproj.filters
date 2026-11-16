@@ -69,6 +69,9 @@
     <Filter Include="Header Files\System\Windows\Object">
       <UniqueIdentifier>{da100511-c0d9-4add-bd07-1040c3bff4ed}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Header Files\RenderCommands">
+      <UniqueIdentifier>{acaa07d4-da9f-4496-b4bf-6e4fbb96e9f4}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\Code\Windows\NT10\D3DX12.h">
@@ -221,9 +224,6 @@
     <ClInclude Include="..\..\Include\lRenderCommand.h">
       <Filter>Header Files\System</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\Include\lDrawPrimitive.h">
-      <Filter>Header Files\System</Filter>
-    </ClInclude>
     <ClInclude Include="..\..\Code\Windows\EngineWindows.h">
       <Filter>Source Files\Systems\Windows</Filter>
     </ClInclude>
@@ -256,6 +256,15 @@
     </ClInclude>
     <ClInclude Include="..\..\Include\lLibrary.h">
       <Filter>Header Files\Assets</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Include\lSetCamera.h">
+      <Filter>Header Files\RenderCommands</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Include\lDrawPrimitive.h">
+      <Filter>Header Files\RenderCommands</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Include\lHandleTable.h">
+      <Filter>Header Files\Utils</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

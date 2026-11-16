@@ -145,7 +145,10 @@ Expected<AssetPtr> Shader::MakePtr(EngineWeakPtr &engine, const std::filesystem:
     if (auto engineLock = engine.lock())
     {
         ptr->mImpl->mShaderId = engineLock->CreateShader(ptr);
-        L_ASSERT_MSG(ptr->mImpl->mShaderId != Id::Invalid, "Failed to create shader");
+        if (ptr->mImpl->mShaderId == Id::Invalid)
+        {
+            return Expected<AssetPtr>::Unexpected(std::format("Unable to create ({} - {}) shader resource", path.generic_string(), name));
+        }
     }
     return shaderPtr;
 }

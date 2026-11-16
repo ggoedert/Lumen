@@ -467,13 +467,15 @@ namespace Lumen::Hidden
     }
 
     /// hash (FNV-1a) name from current type, typeinfo version
+    /// the names are the ones of classes and of constants in the code, never data, so a collision is a programming error and is checked in every
+    /// build that has the names, a build without them has the same names as the debug and editor builds made from the same code
     void RegisterTypeHash(Hash hash, std::string_view name)
     {
         auto &registry = GetTypeHashRegistry();
         auto it = registry.find(hash);
         if (it != registry.end())
         {
-            L_ASSERT_MSG(it->second == name, "Hash collision detected for type names '{}' and '{}'", it->second, name);
+            L_CHECK_MSG(it->second == name, "Hash collision detected for type names '{}' and '{}'", it->second, name);
         }
         else
         {

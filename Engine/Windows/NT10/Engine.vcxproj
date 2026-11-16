@@ -314,6 +314,8 @@
     <ClInclude Include="..\..\Include\lDebugLog.h" />
     <ClInclude Include="..\..\Include\lDefs.h" />
     <ClInclude Include="..\..\Include\lDrawPrimitive.h" />
+    <ClInclude Include="..\..\Include\lHandleTable.h" />
+    <ClInclude Include="..\..\Include\lSetCamera.h" />
     <ClInclude Include="..\..\Include\lEditor.h" />
     <ClInclude Include="..\..\Include\lEditorContent.h" />
     <ClInclude Include="..\..\Include\lEditorLog.h" />

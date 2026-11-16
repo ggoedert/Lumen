@@ -11,6 +11,7 @@
 /// \cond
 #include <deque>
 #include <fstream>
+#include <mutex>
 /// \endcond
 
 using namespace Lumen;
@@ -44,6 +45,9 @@ public:
     /// run editor log
     void Run()
     {
+        // a message can be added from another thread while the log is drawn
+        std::lock_guard lock(mMutex);
+
         if (mWindowOpen)
         {
             if (!ImGui::Begin(sName, &mWindowOpen, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoFocusOnAppearing))
@@ -140,6 +144,8 @@ public:
     /// add message to editor log
     void AddMessage(DebugLog::LogLevel level, std::string_view message)
     {
+        std::lock_guard lock(mMutex);
+
         // create app log message
         auto time = system_clock::to_time_t(system_clock::now());
         std::tm timeInfo;
@@ -203,6 +209,7 @@ public:
     /// print status
     void PrintStatus()
     {
+        std::lock_guard lock(mMutex);
         PrintLog(mStatus);
     }
 
@@ -304,6 +311,9 @@ private:
 
     /// editor log dialog name
     inline static const char *sName = "Log";
+
+    /// guards the log file, the messages and the status, they are written by any thread that logs and read by the one that draws
+    std::mutex mMutex;
 
     /// log file
     std::ofstream mLogFile;

@@ -44,7 +44,7 @@ namespace Lumen
     {
         HashType(Hash hash, std::string_view name) : mHash(hash), mName(name) {}
         operator Hash() const { return mHash; }
-        bool operator==(HashType &other) const { return mHash == other.mHash; }
+        bool operator==(const HashType &other) const { return mHash == other.mHash; }
         Hash mHash;
         std::string_view mName;
     };

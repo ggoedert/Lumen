@@ -27,8 +27,8 @@ namespace Lumen
         /// destroys mesh
         ~Mesh() override;
 
-        /// creates a smart pointer version of the mesh asset
-        static AssetPtr MakePtr(EngineWeakPtr &engine, const std::filesystem::path &path);
+        /// creates a smart pointer version of the mesh asset, fails when the platform can not create the mesh
+        static Expected<AssetPtr> MakePtr(EngineWeakPtr &engine, const std::filesystem::path &path);
 
         /// register mesh name / path
         static void Register(std::string_view name, std::string_view path);

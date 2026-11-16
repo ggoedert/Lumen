@@ -55,7 +55,7 @@ public:
     explicit Impl(const ApplicationWeakPtr &application);
 
     /// destructor
-    ~Impl() = default;
+    ~Impl();
 
     /// initialize editor
     void Initialize();
@@ -125,6 +125,12 @@ Editor::Impl::Impl(const ApplicationWeakPtr &application) :
     }
     mEditorContent = EditorContent::MakePtr();
     mEditorLog = EditorLog::MakePtr(engine->GetExecutableName() + ".log");
+}
+
+/// destructor, the log callback captures this editor and must not outlive it, what is logged from here on is kept for the next callback
+Editor::Impl::~Impl()
+{
+    Lumen::DebugLog::SetCallback(nullptr);
 }
 
 /// initialize editor

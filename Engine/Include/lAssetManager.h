@@ -10,6 +10,7 @@
 #include "lAsset.h"
 #include "lFileSystem.h"
 #include "lAssetInfo.h"
+#include "lId.h"
 
 /// \cond
 #include <functional>
@@ -45,6 +46,29 @@ namespace Lumen
         float mPriority;
     };
 
+#ifdef EDITOR
+    /// ReloadSubscription class, a holder of assets keeps one to be told when to load them again, for as long as it lives
+    class ReloadSubscription
+    {
+        CLASS_NO_DEFAULT_CTOR(ReloadSubscription);
+        CLASS_NO_COPY_MOVE(ReloadSubscription);
+
+    public:
+        /// called when the source of an asset changed or moved, with the path it had and the path to load it from now
+        using ReloadCallback = std::function<void(const std::string &oldPath, const std::string &path)>;
+
+        /// subscribes the callback
+        explicit ReloadSubscription(ReloadCallback callback);
+
+        /// unsubscribes the callback
+        ~ReloadSubscription();
+
+    private:
+        /// id of the subscription
+        Id::Type mId;
+    };
+#endif
+
     /// AssetManager namespace
     namespace AssetManager
     {
@@ -60,11 +84,6 @@ namespace Lumen
         /// register the asset type stored in files with the given extension
         void RegisterType(std::string_view extension, HashType type);
 
-#ifdef EDITOR
-        /// register the asset info of a builtin asset (procedural, no source in a file system), defined in code, its UUID is in the reserved builtin range
-        void RegisterBuiltin(const AssetInfoPtr &assetInfo);
-#endif
-
         /// scan assets
         void Scan();
 
@@ -76,6 +95,12 @@ namespace Lumen
 
         /// load asset from asset info
         Expected<AssetPtr> Load(const AssetInfoPtr &assetInfo);
+
+        /// serialize a reference to an asset: its UUID, which follows the asset when it is renamed, and its path as a hint
+        void SerializeReference(Serialized::Type &out, bool packed, const Asset &asset);
+
+        /// load the asset of a serialized reference, by its UUID when an asset has it, otherwise by its path, a reference that is only a path is still read
+        Expected<AssetPtr> LoadReference(HashType type, const Serialized::Type &in, bool packed);
 
         /// load asset from its Library when there is no valid entry
         bool LoadFromLibrary(Asset &asset);
@@ -89,6 +114,12 @@ namespace Lumen
 #ifdef EDITOR
         /// custom Importer type
         using Importer = std::function<bool(const AssetInfoPtr &assetInfo)>;
+
+        /// register the asset info of a builtin asset (procedural, no source in a file system), defined in code, its UUID is in the reserved builtin range
+        void RegisterBuiltin(const AssetInfoPtr &assetInfo);
+
+        /// whether two paths name the same asset
+        [[nodiscard]] bool SamePath(const std::filesystem::path &path, const std::filesystem::path &otherPath);
 
         /// register an importer for a specific asset extension
         void RegisterImporter(std::string_view extension, Importer importer);

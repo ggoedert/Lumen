@@ -10,6 +10,7 @@
 #include "lEngine.h"
 
 /// \cond
+#include <map>
 #include <unordered_set>
 /// \endcond
 
@@ -108,62 +109,6 @@ namespace Lumen::Hidden
         {
             mAssetTypes.insert_or_assign(ToLower(std::string(extension)), type);
         }
-
-#ifdef EDITOR
-        /// register the asset info of a builtin asset, defined in code, its UUID is in the reserved builtin range
-        void RegisterBuiltin(const AssetInfoPtr &assetInfo)
-        {
-            const std::string key = Normalize(assetInfo->Path());
-            const Lumen::UUID uuid = assetInfo->UUID();
-            if (!assetInfo->Builtin())
-            {
-                Lumen::DebugLog::Error("Builtin asset {} has the UUID {}, outside of the reserved builtin range", key, UUIDToString(uuid));
-                return;
-            }
-            if (mAssetUUIDs.contains(key))
-            {
-                Lumen::DebugLog::Error("Builtin asset {} is already registered", key);
-                return;
-            }
-            auto owner = mAssetPaths.find(uuid);
-            if (owner != mAssetPaths.end())
-            {
-                // static UUIDs are written in the source code, a clash is a programming error
-                Lumen::DebugLog::Error("Builtin asset {} has the UUID {} of {}", key, UUIDToString(uuid), owner->second);
-                return;
-            }
-            PinInfo(key, assetInfo);
-        }
-#else
-        /// registers the asset infos stored in the Library entries, a FileInfo for each, including the ones of the builtin assets
-        void ScanLibrary()
-        {
-            for (Lumen::UUID uuid : Library::Entries())
-            {
-                Serialized::Type entry;
-                Serialized::Type infoData;
-                if (!Library::Read(uuid, entry) ||
-                    !Serialized::DeserializeValue(entry, true, Serialized::cAssetInfoToken, Serialized::cAssetInfoTokenPacked, infoData))
-                {
-                    Lumen::DebugLog::Warning("Library entry {} has no asset info, skipped", UUIDToString(uuid));
-                    continue;
-                }
-                auto fileInfoExpected = FileInfo::Deserialize(infoData, true, [](FileInfo *ptr) { delete ptr; });
-                if (!fileInfoExpected || (fileInfoExpected.Value()->UUID() != uuid))
-                {
-                    Lumen::DebugLog::Warning("Library entry {} has an unusable asset info, skipped", UUIDToString(uuid));
-                    continue;
-                }
-                const std::string key = Normalize(fileInfoExpected.Value()->Path());
-                if (mAssetUUIDs.contains(key) || mAssetPaths.contains(uuid))
-                {
-                    Lumen::DebugLog::Warning("Library entry {} duplicates the asset {}, skipped", UUIDToString(uuid), key);
-                    continue;
-                }
-                PinInfo(key, fileInfoExpected.Value());
-            }
-        }
-#endif
 
         /// generates a UUID that is not used by any known asset
         UUID NewUUID() const
@@ -429,6 +374,45 @@ namespace Lumen::Hidden
             return Load(assetInfo->Type(), assetInfo->Path());
         }
 
+        /// load the asset of a serialized reference, by its UUID when an asset has it, otherwise by its path
+        Expected<AssetPtr> LoadReference(HashType type, const Serialized::Type &in, bool packed)
+        {
+            // a reference written before the UUIDs is only the path
+            std::string path;
+            if (in.is_string())
+            {
+                path = in.get<std::string>();
+            }
+            else
+            {
+                Serialized::Type hint;
+                if (Serialized::DeserializeValue(in, packed, Serialized::cPathToken, Serialized::cPathTokenPacked, hint) && hint.is_string())
+                {
+                    path = hint.get<std::string>();
+                }
+
+                // the UUID decides, the asset may have been renamed since the reference was written
+                Lumen::UUID uuid = UUID_INVALID;
+                if (Serialized::DeserializeUUID(in, packed, Serialized::cUUIDToken, Serialized::cUUIDTokenPacked, uuid))
+                {
+                    auto pathIt = mAssetPaths.find(uuid);
+                    if (pathIt != mAssetPaths.end())
+                    {
+                        Expected<AssetPtr> assetExpected = Load(type, pathIt->second);
+                        if (assetExpected.HasValue() || path.empty() || (Normalize(path) == pathIt->second))
+                        {
+                            return assetExpected;
+                        }
+                    }
+                }
+            }
+            if (path.empty())
+            {
+                return Expected<AssetPtr>::Unexpected("Asset reference without a known UUID or a path");
+            }
+            return Load(type, path);
+        }
+
         /// load the state of an asset from its library entry
         bool LoadFromLibrary(Asset &asset)
         {
@@ -568,6 +552,69 @@ namespace Lumen::Hidden
         }
 
 #ifdef EDITOR
+        /// subscribe a callback to the reloads of assets
+        Id::Type SubscribeReload(ReloadSubscription::ReloadCallback callback)
+        {
+            const Id::Type id = mReloadIds.Next();
+            mReloadCallbacks.emplace(id, std::move(callback));
+            return id;
+        }
+
+        /// unsubscribe a callback from the reloads of assets
+        void UnsubscribeReload(Id::Type id)
+        {
+            mReloadCallbacks.erase(id);
+        }
+
+        /// tell the holders of assets that the source of an asset changed or moved
+        void NotifyReload(const std::string &oldPath, const std::string &path)
+        {
+            // a callback loads assets, and their holders subscribe and unsubscribe while it runs, so the loop goes over the subscriptions
+            // that were here when it began, and skips one that is gone
+            std::vector<Id::Type> ids;
+            ids.reserve(mReloadCallbacks.size());
+            for (const auto &entry : mReloadCallbacks)
+            {
+                ids.push_back(entry.first);
+            }
+            const std::string oldKey = Normalize(oldPath);
+            const std::string key = Normalize(path);
+            for (Id::Type id : ids)
+            {
+                auto callbackIt = mReloadCallbacks.find(id);
+                if (callbackIt != mReloadCallbacks.end())
+                {
+                    const ReloadSubscription::ReloadCallback callback = callbackIt->second;
+                    callback(oldKey, key);
+                }
+            }
+        }
+
+        /// register the asset info of a builtin asset, defined in code, its UUID is in the reserved builtin range
+        void RegisterBuiltin(const AssetInfoPtr &assetInfo)
+        {
+            const std::string key = Normalize(assetInfo->Path());
+            const Lumen::UUID uuid = assetInfo->UUID();
+            if (!assetInfo->Builtin())
+            {
+                Lumen::DebugLog::Error("Builtin asset {} has the UUID {}, outside of the reserved builtin range", key, UUIDToString(uuid));
+                return;
+            }
+            if (mAssetUUIDs.contains(key))
+            {
+                Lumen::DebugLog::Error("Builtin asset {} is already registered", key);
+                return;
+            }
+            auto owner = mAssetPaths.find(uuid);
+            if (owner != mAssetPaths.end())
+            {
+                // static UUIDs are written in the source code, a clash is a programming error
+                Lumen::DebugLog::Error("Builtin asset {} has the UUID {} of {}", key, UUIDToString(uuid), owner->second);
+                return;
+            }
+            PinInfo(key, assetInfo);
+        }
+
         /// register an importer
         void RegisterImporter(std::string_view extension, AssetManager::Importer importer)
         {
@@ -934,6 +981,19 @@ namespace Lumen::Hidden
                 }
             }
 
+            // the holders of an asset that changed or moved load it again
+            for (const auto &assetChange : assetBatch)
+            {
+                if (assetChange.mChange == FileSystem::Change::Modified)
+                {
+                    NotifyReload(assetChange.mName, assetChange.mName);
+                }
+                else if (assetChange.mChange == FileSystem::Change::Renamed)
+                {
+                    NotifyReload(assetChange.mOldName, assetChange.mName);
+                }
+            }
+
             // final processing of asset changes
             if (!assetBatch.empty())
             {
@@ -945,6 +1005,35 @@ namespace Lumen::Hidden
 
             // a change that did not arrive in time is no longer waited for
             std::erase_if(mSkipChanges, [nowTime](const auto &entry) { return entry.second <= nowTime; });
+        }
+#else
+        /// registers the asset infos stored in the Library entries, a FileInfo for each, including the ones of the builtin assets
+        void ScanLibrary()
+        {
+            for (Lumen::UUID uuid : Library::Entries())
+            {
+                Serialized::Type entry;
+                Serialized::Type infoData;
+                if (!Library::Read(uuid, entry) ||
+                    !Serialized::DeserializeValue(entry, true, Serialized::cAssetInfoToken, Serialized::cAssetInfoTokenPacked, infoData))
+                {
+                    Lumen::DebugLog::Warning("Library entry {} has no asset info, skipped", UUIDToString(uuid));
+                    continue;
+                }
+                auto fileInfoExpected = FileInfo::Deserialize(infoData, true, [](FileInfo *ptr) { delete ptr; });
+                if (!fileInfoExpected || (fileInfoExpected.Value()->UUID() != uuid))
+                {
+                    Lumen::DebugLog::Warning("Library entry {} has an unusable asset info, skipped", UUIDToString(uuid));
+                    continue;
+                }
+                const std::string key = Normalize(fileInfoExpected.Value()->Path());
+                if (mAssetUUIDs.contains(key) || mAssetPaths.contains(uuid))
+                {
+                    Lumen::DebugLog::Warning("Library entry {} duplicates the asset {}, skipped", UUIDToString(uuid), key);
+                    continue;
+                }
+                PinInfo(key, fileInfoExpected.Value());
+            }
         }
 #endif
 
@@ -1047,6 +1136,12 @@ namespace Lumen::Hidden
         std::vector<AssetInfoPtr> mPinnedInfos;
 
 #ifdef EDITOR
+        /// callbacks of the holders of assets, by subscription id
+        std::map<Id::Type, ReloadSubscription::ReloadCallback> mReloadCallbacks;
+
+        /// subscription id generator
+        Id::Generator mReloadIds;
+
         /// importers by (lower case) extension
         std::unordered_map<std::string, AssetManager::Importer> mImporters;
 
@@ -1082,6 +1177,22 @@ namespace Lumen::Hidden
 }
 
 //==============================================================================================================================================================================
+
+#ifdef EDITOR
+/// subscribes the callback
+ReloadSubscription::ReloadSubscription(ReloadCallback callback) :
+    mId(Hidden::gAssetManagerImpl ? Hidden::gAssetManagerImpl->SubscribeReload(std::move(callback)) : Id::Invalid)
+{}
+
+/// unsubscribes the callback, the asset manager may already be shut down
+ReloadSubscription::~ReloadSubscription()
+{
+    if (Hidden::gAssetManagerImpl)
+    {
+        Hidden::gAssetManagerImpl->UnsubscribeReload(mId);
+    }
+}
+#endif
 
 /// initialize asset manager namespace, also initializes the Library namespace
 void Lumen::AssetManager::Initialize(const EngineWeakPtr &engine)
@@ -1143,6 +1254,23 @@ Expected<AssetPtr> AssetManager::Load(const AssetInfoPtr &assetInfo)
     return Hidden::gAssetManagerImpl->Load(assetInfo);
 }
 
+/// serialize a reference to an asset: its UUID, which follows the asset when it is renamed, and its path as a hint
+void AssetManager::SerializeReference(Serialized::Type &out, bool packed, const Asset &asset)
+{
+    out = packed ? Serialized::Type::array() : Serialized::Type::object();
+    if (asset.GetUUID() != UUID_INVALID)
+    {
+        Serialized::SerializeUUID(out, packed, Serialized::cUUIDToken, Serialized::cUUIDTokenPacked, asset.GetUUID());
+    }
+    Serialized::SerializeValue(out, packed, Serialized::cPathToken, Serialized::cPathTokenPacked, asset.Path().generic_string());
+}
+
+/// load the asset of a serialized reference, by its UUID when an asset has it, otherwise by its path
+Expected<AssetPtr> AssetManager::LoadReference(HashType type, const Serialized::Type &in, bool packed)
+{
+    return Hidden::gAssetManagerImpl->LoadReference(type, in, packed);
+}
+
 /// load asset from its Library when there is no valid entry
 bool AssetManager::LoadFromLibrary(Asset &asset)
 {
@@ -1162,6 +1290,12 @@ bool AssetManager::UpdateLibrary(const Asset &asset)
 }
 
 #ifdef EDITOR
+/// whether two paths name the same asset
+bool AssetManager::SamePath(const std::filesystem::path &path, const std::filesystem::path &otherPath)
+{
+    return Hidden::Normalize(path) == Hidden::Normalize(otherPath);
+}
+
 /// register an importer for a specific asset extension
 void AssetManager::RegisterImporter(std::string_view extension, Importer importer)
 {

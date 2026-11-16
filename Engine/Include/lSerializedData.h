@@ -69,6 +69,24 @@ namespace Lumen
         /// background color token packed
         extern const Hash cBackgroundColorTokenPacked;
 
+        /// field of view token
+        extern const std::string cFieldOfViewToken;
+
+        /// field of view token packed
+        extern const Hash cFieldOfViewTokenPacked;
+
+        /// near plane token
+        extern const std::string cNearPlaneToken;
+
+        /// near plane token packed
+        extern const Hash cNearPlaneTokenPacked;
+
+        /// far plane token
+        extern const std::string cFarPlaneToken;
+
+        /// far plane token packed
+        extern const Hash cFarPlaneTokenPacked;
+
         /// mesh type token
         extern const std::string cMeshTypeToken;
 

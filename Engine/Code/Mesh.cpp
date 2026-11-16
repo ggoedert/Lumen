@@ -99,16 +99,19 @@ Mesh::~Mesh()
     Release();
 }
 
-/// creates a smart pointer version of the mesh asset
-AssetPtr Mesh::MakePtr(EngineWeakPtr &engine, const std::filesystem::path &path)
+/// creates a smart pointer version of the mesh asset, fails when the platform can not create the mesh
+Expected<AssetPtr> Mesh::MakePtr(EngineWeakPtr &engine, const std::filesystem::path &path)
 {
     auto ptr = MeshPtr(new Mesh(engine, path));
     if (auto engineLock = engine.lock())
     {
         ptr->mImpl->mMeshId = engineLock->CreateMesh(ptr);
-        L_ASSERT_MSG(ptr->mImpl->mMeshId != Id::Invalid, "Failed to create mesh");
+        if (ptr->mImpl->mMeshId == Id::Invalid)
+        {
+            return Expected<AssetPtr>::Unexpected(std::format("Unable to create mesh resource, {}", path.generic_string()));
+        }
     }
-    return ptr;
+    return AssetPtr(ptr);
 }
 
 /// register mesh name / path

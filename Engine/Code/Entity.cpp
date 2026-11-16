@@ -27,9 +27,6 @@ public:
     /// destroys entity
     ~Impl();
 
-    /// unregister entity from scene manager
-    void Unregister() { SceneManager::UnregisterEntity(mOwner); }
-
     /// serialize
     void Serialize(Serialized::Type &out, bool packed) const
     {
@@ -43,10 +40,8 @@ public:
 
         // get components
         Serialized::Type outComponents = {};
-        for (const ComponentWeakPtr &component : mComponents)
+        for (const ComponentPtr &componentPtr : mComponents)
         {
-            auto componentPtr = component.lock();
-            L_ASSERT(componentPtr);
             Serialized::Type outComponent = {};
             componentPtr->Serialize(outComponent, packed);
             Serialized::SerializeValue(outComponents, packed, std::string(componentPtr->Name()), componentPtr->Type(), outComponent);
@@ -86,7 +81,7 @@ public:
                 for (std::size_t i = 0; i + 1 < inComponents.size(); i += 2)
                 {
                     const Hash type = inComponents[i].get<Hash>();
-                    AddSerializedComponent(type, std::format("0x{:08X}", type))->Deserialize(inComponents[i + 1], packed);
+                    AddSerializedComponent(type, std::format("0x{:08X}", type), false)->Deserialize(inComponents[i + 1], packed);
                 }
             }
             else
@@ -98,8 +93,10 @@ public:
 
                 for (auto it = inComponents.begin(); it != inComponents.end(); ++it)
                 {
-                    const Hash type = EncodeType(it.key().c_str());
-                    AddSerializedComponent(type, it.key())->Deserialize(it.value(), packed);
+                    // the name comes from a file, it is hashed without being registered as a type name, and the component made for the hash
+                    // must have that name: another name with the same hash is not this component
+                    const Hash type = HashString(it.key().c_str());
+                    AddSerializedComponent(type, it.key(), true)->Deserialize(it.value(), packed);
                 }
             }
         }
@@ -117,14 +114,17 @@ public:
     /// get component
     [[nodiscard]] ComponentWeakPtr Component(Hash type) const noexcept;
 
+    /// get all the components of a type
+    [[nodiscard]] Components GetComponents(Hash type) const;
+
     /// add a component
     [[maybe_unused]] ComponentWeakPtr AddComponent(const EntityWeakPtr &entity, Hash type);
 
-    /// add the component of a serialized type, a type without a registered maker is a data error
-    ComponentPtr AddSerializedComponent(Hash type, const std::string &typeName)
+    /// add the component of a serialized type, a type without a registered maker is a data error, so is a name that only shares the hash of a type
+    ComponentPtr AddSerializedComponent(Hash type, const std::string &typeName, bool checkName)
     {
         ComponentPtr component = AddComponent(mOwner, type).lock();
-        if (!component)
+        if (!component || (checkName && (component->Name() != typeName)))
         {
             throw std::runtime_error(std::format("Unable to deserialize components, unknown component type {}", typeName));
         }
@@ -151,32 +151,23 @@ private:
     /// transform
     TransformPtr mTransform;
 
-    /// components
-    std::vector<ComponentWeakPtr> mComponents;
+    /// components, the entity owns them
+    std::vector<ComponentPtr> mComponents;
 };
 
 /// constructs a entity
 Entity::Impl::Impl(EntityWeakPtr &entity, Lumen::Application &application, std::string_view name) :
     mOwner(entity), mApplication(application), mName(name), mTransform(Transform::MakePtr(entity)) {}
 
-/// destroys entity
-Entity::Impl::~Impl()
-{
-    for (const ComponentWeakPtr &component : mComponents)
-    {
-        SceneManager::UnregisterComponent(component);
-    }
-    SceneManager::UnregisterEntity(mOwner);
-}
+/// destroys entity, with its components
+Entity::Impl::~Impl() = default;
 
 /// get component
 ComponentWeakPtr Entity::Impl::Component(Hash type) const noexcept
 {
-    for (const ComponentWeakPtr &component : mComponents)
+    for (const ComponentPtr &component : mComponents)
     {
-        // a component is gone when the scene was unloaded while this entity runs
-        auto componentPtr = component.lock();
-        if (componentPtr && (componentPtr->Type() == type))
+        if (component->Type() == type)
         {
             return component;
         }
@@ -184,11 +175,32 @@ ComponentWeakPtr Entity::Impl::Component(Hash type) const noexcept
     return {};
 }
 
+/// get all the components of a type
+Components Entity::Impl::GetComponents(Hash type) const
+{
+    Components result;
+    for (const ComponentPtr &component : mComponents)
+    {
+        if (component->Type() == type)
+        {
+            result.push_back(component);
+        }
+    }
+    return result;
+}
+
 /// add a component
 ComponentWeakPtr Entity::Impl::AddComponent(const EntityWeakPtr &entity, Hash type)
 {
-    ComponentWeakPtr component = SceneManager::CreateComponent(mApplication.GetEngine(), entity, type);
-    if (!component.expired())
+    // an entity draws with one renderer, a second one is refused here, where the caller can handle it
+    if ((type == static_cast<Hash>(Renderer::Type())) && !Component(type).expired())
+    {
+        DebugLog::Error("Entity {} already has a renderer, the second one is not added", mName);
+        return {};
+    }
+
+    ComponentPtr component = SceneManager::CreateComponent(mApplication.GetEngine(), entity, type);
+    if (component)
     {
         mComponents.push_back(component);
     }
@@ -198,35 +210,31 @@ ComponentWeakPtr Entity::Impl::AddComponent(const EntityWeakPtr &entity, Hash ty
 /// called on state change
 void Entity::Impl::OnState(Lumen::Application::State newState)
 {
-    // a component may add components to this entity or unload the scene from its call, so the loop goes by index over the components
-    // that were here when it began, and skips one that is gone
+    // a component may add components to this entity from its call, so the loop goes by index over the components that were here
+    // when it began, and the copy leaves the vector free to grow
     const size_t count = mComponents.size();
     for (size_t i = 0; (i < count) && (i < mComponents.size()); i++)
     {
-        if (ComponentPtr componentPtr = mComponents[i].lock())
-        {
-            componentPtr->OnState(newState);
-        }
+        ComponentPtr componentPtr = mComponents[i];
+        componentPtr->OnState(newState);
     }
 }
 
 /// run entity
 void Entity::Impl::Run()
 {
-    // same loop as OnState, a component may add components to this entity or unload the scene from its call
+    // same loop as OnState, a component may add components to this entity from its call
     RendererPtr rendererPtr;
     const size_t count = mComponents.size();
     for (size_t i = 0; (i < count) && (i < mComponents.size()); i++)
     {
-        if (ComponentPtr componentPtr = mComponents[i].lock())
+        ComponentPtr componentPtr = mComponents[i];
+        if (componentPtr->Type() == Renderer::Type())
         {
-            if (componentPtr->Type() == Renderer::Type())
-            {
-                L_ASSERT(rendererPtr == nullptr);
-                rendererPtr = static_pointer_cast<Renderer>(componentPtr);
-            }
-            componentPtr->Run();
+            L_ASSERT(rendererPtr == nullptr);
+            rendererPtr = static_pointer_cast<Renderer>(componentPtr);
         }
+        componentPtr->Run();
     }
     if (rendererPtr)
     {
@@ -242,13 +250,13 @@ Entity::Entity() : Object(Type()) {}
 /// destroys entity
 Entity::~Entity() = default;
 
-/// custom smart pointer maker, self registers into scene manager
-EntityWeakPtr Entity::MakePtr(Lumen::Application &application, std::string_view name)
+/// custom smart pointer maker, the scene that asks for the entity owns it
+EntityPtr Entity::MakePtr(Lumen::Application &application, std::string_view name)
 {
     EntityPtr entity = EntityPtr(new Entity());
-    EntityWeakPtr entityWeak = SceneManager::RegisterEntity(entity);
+    EntityWeakPtr entityWeak = entity;
     entity->mImpl = std::make_unique<Entity::Impl>(entityWeak, application, name);
-    return entityWeak;
+    return entity;
 }
 
 /// serialize
@@ -285,6 +293,12 @@ TransformWeakPtr Entity::Transform() const
 ComponentWeakPtr Entity::Component(Hash type) const
 {
     return mImpl->Component(type);
+}
+
+/// get all the components of a type
+Components Entity::GetComponents(Hash type) const
+{
+    return mImpl->GetComponents(type);
 }
 
 /// add a component

@@ -5,6 +5,9 @@
 //==============================================================================================================================================================================
 
 #include "lCamera.h"
+#include "lEngine.h"
+#include "lSetCamera.h"
+#include "lTransform.h"
 #include "lSceneManager.h"
 
 using namespace Lumen;
@@ -18,7 +21,7 @@ class Camera::Impl
 
 public:
     /// constructs a camera
-    explicit Impl() = default;
+    explicit Impl(Camera &owner, const EngineWeakPtr &engine) : mOwner(owner), mEngine(engine) {}
 
     /// serialize
     void Serialize(Serialized::Type &out, bool packed) const
@@ -28,6 +31,20 @@ public:
         {
             Serialized::SerializeValue(out, packed, Serialized::cBackgroundColorToken, Serialized::cBackgroundColorTokenPacked,
                 std::array { mBackgroundColor.x, mBackgroundColor.y, mBackgroundColor.z, mBackgroundColor.w });
+        }
+
+        // set the projection, only what differs from the defaults
+        if (mFieldOfView != cDefaultFieldOfView)
+        {
+            Serialized::SerializeValue(out, packed, Serialized::cFieldOfViewToken, Serialized::cFieldOfViewTokenPacked, mFieldOfView);
+        }
+        if (mNearPlane != cDefaultNearPlane)
+        {
+            Serialized::SerializeValue(out, packed, Serialized::cNearPlaneToken, Serialized::cNearPlaneTokenPacked, mNearPlane);
+        }
+        if (mFarPlane != cDefaultFarPlane)
+        {
+            Serialized::SerializeValue(out, packed, Serialized::cFarPlaneToken, Serialized::cFarPlaneTokenPacked, mFarPlane);
         }
 
         // if empty, set to object
@@ -52,6 +69,46 @@ public:
             }
             mBackgroundColor = Math::Vector4 { value.get<std::vector<float>>().data() };
         }
+
+        // get the projection
+        float fieldOfView = cDefaultFieldOfView;
+        float nearPlane = cDefaultNearPlane;
+        float farPlane = cDefaultFarPlane;
+        if (Serialized::DeserializeValue(in, packed, Serialized::cFieldOfViewToken, Serialized::cFieldOfViewTokenPacked, value) && value.is_number())
+        {
+            fieldOfView = value.get<float>();
+        }
+        if (Serialized::DeserializeValue(in, packed, Serialized::cNearPlaneToken, Serialized::cNearPlaneTokenPacked, value) && value.is_number())
+        {
+            nearPlane = value.get<float>();
+        }
+        if (Serialized::DeserializeValue(in, packed, Serialized::cFarPlaneToken, Serialized::cFarPlaneTokenPacked, value) && value.is_number())
+        {
+            farPlane = value.get<float>();
+        }
+        if ((fieldOfView <= 0.f) || (fieldOfView >= 180.f) || (nearPlane <= 0.f) || (farPlane <= nearPlane))
+        {
+            throw std::runtime_error(std::format("Unable to read the projection of a Camera"));
+        }
+        mFieldOfView = fieldOfView;
+        mNearPlane = nearPlane;
+        mFarPlane = farPlane;
+    }
+
+    /// post the camera of the frame, with the world matrix of its entity
+    void Run()
+    {
+        auto engine = mEngine.lock();
+        auto entity = mOwner.Entity().lock();
+        if (engine && entity)
+        {
+            if (auto transform = entity->Transform().lock())
+            {
+                Math::Matrix44 world;
+                transform->GetWorldMatrix(world);
+                engine->PostRenderCommand(SetCamera::MakeUniquePtr(world, mFieldOfView, mNearPlane, mFarPlane, mBackgroundColor));
+            }
+        }
     }
 
     /// get background color
@@ -61,9 +118,32 @@ public:
     void SetBackgroundColor(const Math::Vector4 &backgroundColor) { mBackgroundColor = backgroundColor; }
 
 private:
+    /// default vertical field of view, in degrees
+    static constexpr float cDefaultFieldOfView = 45.f;
+
+    /// default distance of the near plane
+    static constexpr float cDefaultNearPlane = 0.1f;
+
+    /// default distance of the far plane
+    static constexpr float cDefaultFarPlane = 1000.f;
+
+    /// owner
+    Camera &mOwner;
+
+    /// engine pointer
+    EngineWeakPtr mEngine;
 
     /// background color
     Math::Vector4 mBackgroundColor;
+
+    /// vertical field of view, in degrees
+    float mFieldOfView = cDefaultFieldOfView;
+
+    /// distance of the near plane
+    float mNearPlane = cDefaultNearPlane;
+
+    /// distance of the far plane
+    float mFarPlane = cDefaultFarPlane;
 };
 
 //==============================================================================================================================================================================
@@ -71,12 +151,12 @@ private:
 DEFINE_COMPONENT_TYPEINFO(Camera);
 
 /// constructs a camera with a background color
-Camera::Camera(const EntityWeakPtr &entity) : Component(Type(), Name(), entity), mImpl(Camera::Impl::MakeUniquePtr()) {}
+Camera::Camera(const EngineWeakPtr &engine, const EntityWeakPtr &entity) : Component(Type(), Name(), entity), mImpl(Camera::Impl::MakeUniquePtr(*this, engine)) {}
 
 /// creates a smart pointer version of the camera component
 ComponentPtr Camera::MakePtr(const EngineWeakPtr &engine, const EntityWeakPtr &entity)
 {
-    return ComponentPtr(new Camera(entity));
+    return ComponentPtr(new Camera(engine, entity));
 }
 
 /// serialize
@@ -101,4 +181,41 @@ const Math::Vector4 &Camera::GetBackgroundColor() const
 void Camera::SetBackgroundColor(const Math::Vector4 &backgroundColor)
 {
     mImpl->SetBackgroundColor(backgroundColor);
+}
+
+/// get the vertical field of view, in degrees
+float Camera::GetFieldOfView() const
+{
+    return mImpl->mFieldOfView;
+}
+
+/// set the vertical field of view, in degrees
+void Camera::SetFieldOfView(float fieldOfView)
+{
+    mImpl->mFieldOfView = fieldOfView;
+}
+
+/// get the distance of the near plane
+float Camera::GetNearPlane() const
+{
+    return mImpl->mNearPlane;
+}
+
+/// get the distance of the far plane
+float Camera::GetFarPlane() const
+{
+    return mImpl->mFarPlane;
+}
+
+/// set the distances of the near and far planes
+void Camera::SetPlanes(float nearPlane, float farPlane)
+{
+    mImpl->mNearPlane = nearPlane;
+    mImpl->mFarPlane = farPlane;
+}
+
+/// run component, posts the camera of the frame
+void Camera::Run()
+{
+    mImpl->Run();
 }

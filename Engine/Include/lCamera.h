@@ -33,9 +33,27 @@ namespace Lumen
         /// set the camera's background color
         void SetBackgroundColor(const Math::Vector4 &backgroundColor);
 
+        /// get the vertical field of view, in degrees
+        [[nodiscard]] float GetFieldOfView() const;
+
+        /// set the vertical field of view, in degrees
+        void SetFieldOfView(float fieldOfView);
+
+        /// get the distance of the near plane
+        [[nodiscard]] float GetNearPlane() const;
+
+        /// get the distance of the far plane
+        [[nodiscard]] float GetFarPlane() const;
+
+        /// set the distances of the near and far planes
+        void SetPlanes(float nearPlane, float farPlane);
+
     private:
+        /// run component, posts the camera of the frame
+        void Run() override;
+
         /// constructs a camera with a background color
-        explicit Camera(const EntityWeakPtr &entity);
+        explicit Camera(const EngineWeakPtr &engine, const EntityWeakPtr &entity);
 
         /// creates a smart pointer version of the camera component
         static ComponentPtr MakePtr(const EngineWeakPtr &engine, const EntityWeakPtr &entity);

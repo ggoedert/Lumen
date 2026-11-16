@@ -100,12 +100,16 @@ public:
         else if (type == Mesh::Type())
         {
             // there is no mesh source format yet, a mesh comes from its Library entry
-            AssetPtr mesh = Mesh::MakePtr(engine, path);
-            if (!AssetManager::LoadFromLibrary(*mesh))
+            auto meshExpected = Mesh::MakePtr(engine, path);
+            if (!meshExpected)
+            {
+                return meshExpected;
+            }
+            if (!AssetManager::LoadFromLibrary(*meshExpected.Value()))
             {
                 return Expected<AssetPtr>::Unexpected(std::format("No valid Library entry for mesh resource, {}", path.generic_string()));
             }
-            return mesh;
+            return meshExpected;
         }
         else if (type == Shader::Type())
         {

@@ -134,7 +134,11 @@ void FolderFileSystemWindows::Impl::StopWatching()
             else
             {
                 // ERROR_NOT_FOUND means no I/O was pending, nothing to cancel
-                L_ASSERT(GetLastError() == ERROR_NOT_FOUND);
+                const DWORD error = GetLastError();
+                if (error != ERROR_NOT_FOUND)
+                {
+                    DebugLog::Error("Unable to cancel the folder watcher, error {}", error);
+                }
             }
         }
 

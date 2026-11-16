@@ -46,6 +46,10 @@ namespace DX
                      D3D12_RESOURCE_STATES afterState = D3D12_RESOURCE_STATE_RENDER_TARGET);
         void Present(D3D12_RESOURCE_STATES beforeState = D3D12_RESOURCE_STATE_RENDER_TARGET);
         void WaitForGpu() noexcept;
+
+        // Fence value the frame in progress signals when it is presented, and the last value the GPU has reached.
+        UINT64 GetCurrentFenceValue() const noexcept { return m_fenceValues[m_backBufferIndex]; }
+        UINT64 GetCompletedFenceValue() const noexcept { return m_fence ? m_fence->GetCompletedValue() : UINT64_MAX; }
         void UpdateColorSpace();
 
         // Device Accessors.

@@ -24,8 +24,6 @@ namespace Lumen
     {
         CLASS_NO_COPY_MOVE(Entity);
         OBJECT_TYPEINFO;
-        friend void SceneManager::OnState(Application::State newState);
-        friend void SceneManager::Run();
         friend class Scene;
 
     public:
@@ -50,6 +48,9 @@ namespace Lumen
         /// get component
         [[nodiscard]] ComponentWeakPtr Component(Hash type) const;
 
+        /// get all the components of a type
+        [[nodiscard]] Components GetComponents(Hash type) const;
+
         /// add a component
         [[maybe_unused]] ComponentWeakPtr AddComponent(Hash type);
 
@@ -64,8 +65,8 @@ namespace Lumen
         /// constructs a entity
         explicit Entity();
 
-        /// custom smart pointer maker, self registers into scene manager, entities are created with Scene::CreateEntity
-        static EntityWeakPtr MakePtr(Lumen::Application &application, std::string_view name);
+        /// custom smart pointer maker, entities are created with Scene::CreateEntity and owned by their scene
+        static EntityPtr MakePtr(Lumen::Application &application, std::string_view name);
 
         /// private implementation
         CLASS_PIMPL_DEF(Impl);

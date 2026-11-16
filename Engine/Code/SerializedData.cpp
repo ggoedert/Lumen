@@ -6,49 +6,71 @@
 
 #include "lSerializedData.h"
 
+/// \cond
+#include <unordered_map>
+/// \endcond
+
 using namespace Lumen;
 
+/// hash of a token, the key of its value in packed data, checked in every build: two tokens with the same hash would read each other's values
+static Hash PackToken(const std::string &token)
+{
+    // function local, the tokens are hashed during static initialization
+    static std::unordered_map<Hash, std::string> tokens;
+    const Hash hash = HashString(token.c_str());
+    auto [tokenIt, added] = tokens.emplace(hash, token);
+    L_CHECK_MSG(added || (tokenIt->second == token), "Hash collision detected for the serialization tokens '{}' and '{}'", tokenIt->second, token);
+    return hash;
+}
+
 const std::string Serialized::cUUIDToken = std::string("UUID");
-const Hash        Serialized::cUUIDTokenPacked = HashString(Serialized::cUUIDToken.c_str());
+const Hash        Serialized::cUUIDTokenPacked = PackToken(Serialized::cUUIDToken);
 
 const std::string Serialized::cTypeToken = std::string("Type");
-const Hash        Serialized::cTypeTokenPacked = HashString(Serialized::cTypeToken.c_str());
+const Hash        Serialized::cTypeTokenPacked = PackToken(Serialized::cTypeToken);
 
 const std::string Serialized::cTransformToken = std::string("Transform");
-const Hash        Serialized::cTransformTokenPacked = HashString(Serialized::cTransformToken.c_str());
+const Hash        Serialized::cTransformTokenPacked = PackToken(Serialized::cTransformToken);
 
 const std::string Serialized::cComponentsToken = std::string("Components");
-const Hash        Serialized::cComponentsTokenPacked = HashString(Serialized::cComponentsToken.c_str());
+const Hash        Serialized::cComponentsTokenPacked = PackToken(Serialized::cComponentsToken);
 
 const std::string Serialized::cPositionToken = std::string("Position");
-const Hash        Serialized::cPositionTokenPacked = HashString(Serialized::cPositionToken.c_str());
+const Hash        Serialized::cPositionTokenPacked = PackToken(Serialized::cPositionToken);
 const std::string Serialized::cRotationToken = std::string("Rotation");
-const Hash        Serialized::cRotationTokenPacked = HashString(Serialized::cRotationToken.c_str());
+const Hash        Serialized::cRotationTokenPacked = PackToken(Serialized::cRotationToken);
 const std::string Serialized::cScaleToken = std::string("Scale");
-const Hash        Serialized::cScaleTokenPacked = HashString(Serialized::cScaleToken.c_str());
+const Hash        Serialized::cScaleTokenPacked = PackToken(Serialized::cScaleToken);
 
 const std::string Serialized::cBackgroundColorToken = std::string("BackgroundColor");
-const Hash        Serialized::cBackgroundColorTokenPacked = HashString(Serialized::cBackgroundColorToken.c_str());
+const Hash        Serialized::cBackgroundColorTokenPacked = PackToken(Serialized::cBackgroundColorToken);
+
+const std::string Serialized::cFieldOfViewToken = std::string("FieldOfView");
+const Hash        Serialized::cFieldOfViewTokenPacked = PackToken(Serialized::cFieldOfViewToken);
+const std::string Serialized::cNearPlaneToken = std::string("NearPlane");
+const Hash        Serialized::cNearPlaneTokenPacked = PackToken(Serialized::cNearPlaneToken);
+const std::string Serialized::cFarPlaneToken = std::string("FarPlane");
+const Hash        Serialized::cFarPlaneTokenPacked = PackToken(Serialized::cFarPlaneToken);
 
 const std::string Serialized::cMeshTypeToken = std::string("Lumen::Mesh");
-const Hash        Serialized::cMeshTypeTokenPacked = HashString(Serialized::cMeshTypeToken.c_str());
+const Hash        Serialized::cMeshTypeTokenPacked = PackToken(Serialized::cMeshTypeToken);
 
 const std::string Serialized::cMaterialTypeToken = std::string("Lumen::Material");
-const Hash        Serialized::cMaterialTypeTokenPacked = HashString(Serialized::cMaterialTypeToken.c_str());
+const Hash        Serialized::cMaterialTypeTokenPacked = PackToken(Serialized::cMaterialTypeToken);
 const std::string Serialized::cPropertiesToken = std::string("Properties");
-const Hash        Serialized::cPropertiesTokenPacked = HashString(Serialized::cPropertiesToken.c_str());
+const Hash        Serialized::cPropertiesTokenPacked = PackToken(Serialized::cPropertiesToken);
 const std::string Serialized::cTextureTypeToken = std::string("Lumen::Texture");
-const Hash        Serialized::cTextureTypeTokenPacked = HashString(Serialized::cTextureTypeToken.c_str());
+const Hash        Serialized::cTextureTypeTokenPacked = PackToken(Serialized::cTextureTypeToken);
 
 const std::string Serialized::cShaderTypeToken = std::string("Lumen::Shader");
-const Hash        Serialized::cShaderTypeTokenPacked = HashString(Serialized::cShaderTypeToken.c_str());
+const Hash        Serialized::cShaderTypeTokenPacked = PackToken(Serialized::cShaderTypeToken);
 const std::string Serialized::cNameToken = std::string("Name");
-const Hash        Serialized::cNameTokenPacked = HashString(Serialized::cNameToken.c_str());
+const Hash        Serialized::cNameTokenPacked = PackToken(Serialized::cNameToken);
 
 const std::string Serialized::cAssetInfoToken = std::string("AssetInfo");
-const Hash        Serialized::cAssetInfoTokenPacked = HashString(Serialized::cAssetInfoToken.c_str());
+const Hash        Serialized::cAssetInfoTokenPacked = PackToken(Serialized::cAssetInfoToken);
 const std::string Serialized::cPathToken = std::string("Path");
-const Hash        Serialized::cPathTokenPacked = HashString(Serialized::cPathToken.c_str());
+const Hash        Serialized::cPathTokenPacked = PackToken(Serialized::cPathToken);
 
 const std::string Serialized::cAssetToken = std::string("Asset");
-const Hash        Serialized::cAssetTokenPacked = HashString(Serialized::cAssetToken.c_str());
+const Hash        Serialized::cAssetTokenPacked = PackToken(Serialized::cAssetToken);

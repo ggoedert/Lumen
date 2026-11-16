@@ -24,7 +24,11 @@ class Material::Impl
 
 public:
     /// constructs a material
-    explicit Impl(Material &owner) : mOwner(owner) {}
+    explicit Impl(Material &owner) : mOwner(owner)
+#ifdef EDITOR
+        , mReload([this](const std::string &oldPath, const std::string &path) { Reload(oldPath, path); })
+#endif
+    {}
 
     /// destructor
     ~Impl() { Release(); }
@@ -53,8 +57,10 @@ public:
     /// serialize
     void Serialize(Serialized::Type &out, bool packed) const
     {
-        // the shader is referenced by its asset path, like textures, so it loads without the name registry of the builtin assets
-        Serialized::SerializeValue(out, packed, Serialized::cShaderTypeToken, Serialized::cShaderTypeTokenPacked, mShader->Path().generic_string());
+        // the shader is referenced like a texture, by its UUID with its asset path as a hint
+        Serialized::Type shaderReference;
+        AssetManager::SerializeReference(shaderReference, packed, *mShader);
+        Serialized::SerializeValue(out, packed, Serialized::cShaderTypeToken, Serialized::cShaderTypeTokenPacked, shaderReference);
 
         Serialized::Type propertiesObj = Serialized::Type::object();
         for (const auto &[key, value] : mProperties)
@@ -73,7 +79,9 @@ public:
                 auto tex = std::get<Lumen::TexturePtr>(value);
                 if (tex)
                 {
-                    Serialized::SerializeValue(textureValue, packed, Serialized::cTextureTypeToken, Serialized::cTextureTypeTokenPacked, tex->Path().generic_string());
+                    Serialized::Type reference;
+                    AssetManager::SerializeReference(reference, packed, *tex);
+                    Serialized::SerializeValue(textureValue, packed, Serialized::cTextureTypeToken, Serialized::cTextureTypeTokenPacked, reference);
                 }
                 propertiesObj[key] = textureValue;
             }
@@ -90,25 +98,25 @@ public:
         // load shader
         Serialized::Type shaderRef = {};
         Serialized::DeserializeValue(in, packed, Serialized::cShaderTypeToken, Serialized::cShaderTypeTokenPacked, shaderRef);
-        if (!shaderRef.is_string() || shaderRef.get<std::string>().empty())
+        if (shaderRef.empty())
         {
             throw std::runtime_error(std::format("Unable to load material resource, no shader in material asset"));
         }
-        const std::string shaderPath = shaderRef.get<std::string>();
-        Expected<AssetPtr> shaderExp = AssetManager::Load(Shader::Type(), shaderPath);
-        if (!shaderExp.HasValue())
+        Expected<AssetPtr> shaderExp = AssetManager::LoadReference(Shader::Type(), shaderRef, packed);
+        if (!shaderExp.HasValue() && shaderRef.is_string())
         {
             // older materials reference the shader by its registered name
-            Expected<std::string_view> shaderPathExp = Shader::Find(shaderPath);
+            const std::string shaderName = shaderRef.get<std::string>();
+            Expected<std::string_view> shaderPathExp = Shader::Find(shaderName);
             if (!shaderPathExp.HasValue())
             {
-                throw std::runtime_error(std::format("Unable to load {} shader resource, {}", shaderPath, shaderExp.Error()));
+                throw std::runtime_error(std::format("Unable to load {} shader resource, {}", shaderName, shaderExp.Error()));
             }
             shaderExp = AssetManager::Load(Shader::Type(), shaderPathExp.Value());
-            if (!shaderExp.HasValue())
-            {
-                throw std::runtime_error(shaderExp.Error());
-            }
+        }
+        if (!shaderExp.HasValue())
+        {
+            throw std::runtime_error(std::format("Unable to load shader resource, {}", shaderExp.Error()));
         }
         mShader = static_pointer_cast<Shader>(shaderExp.Value());
 
@@ -130,23 +138,19 @@ public:
                 }
                 else if (value.is_null() || value.is_structured())
                 {
-                    // a texture, referenced by its asset path, a texture property that was not set has no path
-                    Serialized::Type path = {};
-                    if (!Serialized::DeserializeValue(value, packed, Serialized::cTextureTypeToken, Serialized::cTextureTypeTokenPacked, path))
+                    // a texture, referenced by its UUID with its asset path as a hint, a texture property that was not set has no reference
+                    Serialized::Type reference = {};
+                    if (!Serialized::DeserializeValue(value, packed, Serialized::cTextureTypeToken, Serialized::cTextureTypeTokenPacked, reference))
                     {
                         SetProperty(inProperty.key(), TexturePtr());
                         continue;
                     }
-                    if (!path.is_string())
-                    {
-                        throw std::runtime_error(std::format("Unable to read material property {}, the texture path is not a string", inProperty.key()));
-                    }
 
                     // load texture
-                    Expected<AssetPtr> textureExp = AssetManager::Load(Texture::Type(), path.get<std::string>());
+                    Expected<AssetPtr> textureExp = AssetManager::LoadReference(Texture::Type(), reference, packed);
                     if (!textureExp.HasValue())
                     {
-                        throw std::runtime_error(std::format("Unable to load texture resource {}, {}", path.get<std::string>(), textureExp.Error()));
+                        throw std::runtime_error(std::format("Unable to load the texture of material property {}, {}", inProperty.key(), textureExp.Error()));
                     }
                     SetProperty(inProperty.key(), static_pointer_cast<Texture>(textureExp.Value()));
                 }
@@ -157,6 +161,41 @@ public:
             }
         }
     }
+
+#ifdef EDITOR
+    /// load the shader and the textures again when their source changed or moved, what is in use stays when the new one does not load
+    void Reload(const std::string &oldPath, const std::string &path)
+    {
+        if (mShader && AssetManager::SamePath(mShader->Path(), oldPath))
+        {
+            Expected<AssetPtr> shaderExp = AssetManager::Load(Shader::Type(), path);
+            if (shaderExp.HasValue())
+            {
+                mShader = static_pointer_cast<Shader>(shaderExp.Value());
+            }
+            else
+            {
+                DebugLog::Warning("Unable to reload shader {}, {}", path, shaderExp.Error());
+            }
+        }
+        for (auto &[name, value] : mProperties)
+        {
+            TexturePtr *texture = std::get_if<TexturePtr>(&value);
+            if (texture && *texture && AssetManager::SamePath((*texture)->Path(), oldPath))
+            {
+                Expected<AssetPtr> textureExp = AssetManager::Load(Texture::Type(), path);
+                if (textureExp.HasValue())
+                {
+                    *texture = static_pointer_cast<Texture>(textureExp.Value());
+                }
+                else
+                {
+                    DebugLog::Warning("Unable to reload texture {}, {}", path, textureExp.Error());
+                }
+            }
+        }
+    }
+#endif
 
     /// set property
     void SetProperty(std::string_view name, const PropertyValue &property)
@@ -228,6 +267,11 @@ private:
 
     /// map of properties
     StringMap<PropertyValue> mProperties;
+
+#ifdef EDITOR
+    /// subscription to the reloads of assets
+    ReloadSubscription mReload;
+#endif
 
     /// static map of asset names to paths
     static StringMap<std::string> mAssetPaths;

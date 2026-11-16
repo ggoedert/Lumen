@@ -8,6 +8,7 @@
 #include "lDefs.h"
 #include "lExpected.h"
 #include "lAsset.h"
+#include "lApplication.h"
 
 /// Lumen namespace
 namespace Lumen
@@ -15,7 +16,16 @@ namespace Lumen
     CLASS_PTR_DEF(Scene);
     CLASS_WEAK_PTR_DEF(Scene);
     CLASS_PTR_DEF(Application);
+    CLASS_PTR_DEF(Entity);
     CLASS_WEAK_PTR_DEF(Entity);
+    CLASS_PTR_DEF(Component);
+    CLASS_WEAK_PTR_DEF(Component);
+
+    /// alias for collection of components
+    using Components = std::vector<ComponentWeakPtr>;
+
+    /// alias for collection of entities
+    using Entities = std::vector<EntityWeakPtr>;
 
     /// Scene class
     class Scene : public Asset
@@ -42,6 +52,18 @@ namespace Lumen
 
         /// create an entity owned by this scene, the scene saves it and releases it with its other entities
         EntityWeakPtr CreateEntity(std::string_view name);
+
+        /// destroy an entity of this scene, with its components, an entity that is running stays alive until its run returns
+        bool DestroyEntity(const EntityWeakPtr &entity);
+
+        /// get the components of a type from all the entities
+        [[nodiscard]] Components GetComponents(Hash type) const;
+
+        /// called on state change, the scene manager calls it for the current scene
+        void OnState(Application::State newState);
+
+        /// run the entities, the scene manager calls it for the current scene
+        void Run();
 
         /// serialize
         void Serialize(Serialized::Type &out, bool packed) const override;

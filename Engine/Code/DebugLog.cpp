@@ -9,6 +9,7 @@
 
 /// \cond
 #include <deque>
+#include <mutex>
 /// \endcond
 
 using namespace Lumen;
@@ -19,24 +20,45 @@ namespace Lumen::Hidden
     /// maximum callback log size
     constexpr size_t MaxCallbackLogSize = 256;
 
-    /// log callback
-    DebugLog::LogCallback gLogCallback = nullptr;
+    /// state of the log
+    struct DebugLogState
+    {
+        /// guards the state and the calls of the callback, recursive because a callback may log
+        std::recursive_mutex mMutex;
 
-    /// keep recent log messages waiting for callback to be set
-    std::deque<std::pair<DebugLog::LogLevel, std::string>> gCallbackLog;
+        /// log callback
+        DebugLog::LogCallback mCallback;
+
+        /// recent log messages waiting for a callback to be set
+        std::deque<std::pair<DebugLog::LogLevel, std::string>> mCallbackLog;
+    };
+
+    /// get the state of the log, function local so that a message logged during the static initialization of another file finds it constructed
+    static DebugLogState &GetDebugLogState()
+    {
+        static DebugLogState state;
+        return state;
+    }
 }
 
-/// set log callback
+/// set log callback, null removes it, the messages logged without a callback are kept for the next one
 void DebugLog::SetCallback(LogCallback callback)
 {
-    Hidden::gLogCallback = callback;
+    Hidden::DebugLogState &state = Hidden::GetDebugLogState();
+    std::lock_guard lock(state.mMutex);
+    state.mCallback = std::move(callback);
+    if (!state.mCallback)
+    {
+        return;
+    }
 
     // sent stored callback log messages to callback
-    for (auto &[level, message] : Hidden::gCallbackLog)
+    std::deque<std::pair<DebugLog::LogLevel, std::string>> callbackLog;
+    callbackLog.swap(state.mCallbackLog);
+    for (auto &[level, message] : callbackLog)
     {
-        Hidden::gLogCallback(level, message);
+        state.mCallback(level, message);
     }
-    Hidden::gCallbackLog.clear();
 }
 
 void DebugLog::LogImpl(LogLevel level, std::string_view format, std::format_args args)
@@ -60,21 +82,25 @@ void DebugLog::LogImpl(LogLevel level, std::string_view format, std::format_args
 
     std::string fullMessage(prefix);
     fullMessage += std::vformat(format, args);
+
+    // one message at a time, the log is called from any thread
+    Hidden::DebugLogState &state = Hidden::GetDebugLogState();
+    std::lock_guard lock(state.mMutex);
     Engine::DebugOutput(fullMessage);
 
     // either callback log message, or store to callback later
     std::string_view message(fullMessage);
     message.remove_prefix(prefix.size());
-    if (Hidden::gLogCallback)
+    if (state.mCallback)
     {
-        Hidden::gLogCallback(level, message);
+        state.mCallback(level, message);
     }
     else
     {
-        if (Hidden::gCallbackLog.size() >= Hidden::MaxCallbackLogSize)
+        if (state.mCallbackLog.size() >= Hidden::MaxCallbackLogSize)
         {
-            Hidden::gCallbackLog.pop_front();
+            state.mCallbackLog.pop_front();
         }
-        Hidden::gCallbackLog.emplace_back(level, message);
+        state.mCallbackLog.emplace_back(level, message);
     }
 }

@@ -25,7 +25,11 @@ class Renderer::Impl
 
 public:
     /// constructs a renderer
-    explicit Impl(Renderer &owner, const EngineWeakPtr &engine) : mOwner(owner), mEngine(engine) {}
+    explicit Impl(Renderer &owner, const EngineWeakPtr &engine) : mOwner(owner), mEngine(engine)
+#ifdef EDITOR
+        , mReload([this](const std::string &oldPath, const std::string &path) { Reload(oldPath, path); })
+#endif
+    {}
 
     /// serialize
     void Serialize(Serialized::Type &out, bool packed) const
@@ -36,7 +40,9 @@ public:
             out = Serialized::Type::object();
             return;
         }
-        Serialized::SerializeValue(out, packed, Serialized::cMaterialTypeToken, Serialized::cMaterialTypeTokenPacked, mMaterial->Path().generic_string());
+        Serialized::Type reference;
+        AssetManager::SerializeReference(reference, packed, *mMaterial);
+        Serialized::SerializeValue(out, packed, Serialized::cMaterialTypeToken, Serialized::cMaterialTypeTokenPacked, reference);
     }
 
     /// deserialize
@@ -45,22 +51,37 @@ public:
         mMaterial.reset();
 
         // load material, a renderer serialized without a material has none
-        Serialized::Type path = {};
-        if (!Serialized::DeserializeValue(in, packed, Serialized::cMaterialTypeToken, Serialized::cMaterialTypeTokenPacked, path))
+        Serialized::Type reference = {};
+        if (!Serialized::DeserializeValue(in, packed, Serialized::cMaterialTypeToken, Serialized::cMaterialTypeTokenPacked, reference))
         {
             return;
         }
-        if (path.empty())
-        {
-            throw std::runtime_error(std::format("Unable to load material resource, no path in material asset"));
-        }
-        Expected<AssetPtr> materialExp = AssetManager::Load(Material::Type(), path);
+        Expected<AssetPtr> materialExp = AssetManager::LoadReference(Material::Type(), reference, packed);
         if (!materialExp.HasValue())
         {
             throw std::runtime_error(std::format("Unable to load material resource, {}", materialExp.Error()));
         }
         mMaterial = static_pointer_cast<Material>(materialExp.Value());
     }
+
+#ifdef EDITOR
+    /// load the material again when its source changed or moved, the one in use stays when the new one does not load
+    void Reload(const std::string &oldPath, const std::string &path)
+    {
+        if (mMaterial && AssetManager::SamePath(mMaterial->Path(), oldPath))
+        {
+            Expected<AssetPtr> materialExp = AssetManager::Load(Material::Type(), path);
+            if (materialExp.HasValue())
+            {
+                mMaterial = static_pointer_cast<Material>(materialExp.Value());
+            }
+            else
+            {
+                DebugLog::Warning("Unable to reload material {}, {}", path, materialExp.Error());
+            }
+        }
+    }
+#endif
 
     /// get material
     [[nodiscard]] MaterialPtr GetMaterial() const { return mMaterial; }
@@ -112,6 +133,11 @@ public:
 
     /// material
     MaterialPtr mMaterial;
+
+#ifdef EDITOR
+    /// subscription to the reloads of assets
+    ReloadSubscription mReload;
+#endif
 };
 
 //==============================================================================================================================================================================

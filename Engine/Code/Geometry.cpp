@@ -19,7 +19,11 @@ class Geometry::Impl
 
 public:
     /// constructs a geometry
-    explicit Impl() = default;
+    explicit Impl()
+#ifdef EDITOR
+        : mReload([this](const std::string &oldPath, const std::string &path) { Reload(oldPath, path); })
+#endif
+    {}
 
     /// serialize
     void Serialize(Serialized::Type &out, bool packed) const
@@ -30,7 +34,9 @@ public:
             out = Serialized::Type::object();
             return;
         }
-        Serialized::SerializeValue(out, packed, Serialized::cMeshTypeToken, Serialized::cMeshTypeTokenPacked, mMesh->Path().generic_string());
+        Serialized::Type reference;
+        AssetManager::SerializeReference(reference, packed, *mMesh);
+        Serialized::SerializeValue(out, packed, Serialized::cMeshTypeToken, Serialized::cMeshTypeTokenPacked, reference);
     }
 
     /// deserialize
@@ -39,22 +45,37 @@ public:
         mMesh.reset();
 
         // load mesh, a geometry serialized without a mesh has none
-        Serialized::Type path = {};
-        if (!Serialized::DeserializeValue(in, packed, Serialized::cMeshTypeToken, Serialized::cMeshTypeTokenPacked, path))
+        Serialized::Type reference = {};
+        if (!Serialized::DeserializeValue(in, packed, Serialized::cMeshTypeToken, Serialized::cMeshTypeTokenPacked, reference))
         {
             return;
         }
-        if (path.empty())
-        {
-            throw std::runtime_error(std::format("Unable to load mesh resource, no path in mesh asset"));
-        }
-        Expected<AssetPtr> meshExp = AssetManager::Load(Mesh::Type(), path);
+        Expected<AssetPtr> meshExp = AssetManager::LoadReference(Mesh::Type(), reference, packed);
         if (!meshExp.HasValue())
         {
             throw std::runtime_error(std::format("Unable to load mesh resource, {}", meshExp.Error()));
         }
         mMesh = static_pointer_cast<Mesh>(meshExp.Value());
     }
+
+#ifdef EDITOR
+    /// load the mesh again when its source changed or moved, the one in use stays when the new one does not load
+    void Reload(const std::string &oldPath, const std::string &path)
+    {
+        if (mMesh && AssetManager::SamePath(mMesh->Path(), oldPath))
+        {
+            Expected<AssetPtr> meshExp = AssetManager::Load(Mesh::Type(), path);
+            if (meshExp.HasValue())
+            {
+                mMesh = static_pointer_cast<Mesh>(meshExp.Value());
+            }
+            else
+            {
+                DebugLog::Warning("Unable to reload mesh {}, {}", path, meshExp.Error());
+            }
+        }
+    }
+#endif
 
     /// get mesh
     [[nodiscard]] const MeshPtr GetMesh() const { return mMesh;  }
@@ -65,6 +86,11 @@ public:
 private:
     /// mesh
     MeshPtr mMesh;
+
+#ifdef EDITOR
+    /// subscription to the reloads of assets
+    ReloadSubscription mReload;
+#endif
 };
 
 //==============================================================================================================================================================================

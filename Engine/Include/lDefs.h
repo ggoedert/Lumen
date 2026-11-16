@@ -204,6 +204,12 @@ do                                                          \
 #define L_STRINGIZE_HELP(EXPR) #EXPR
 #define L_STRINGIZE(EXPR) L_STRINGIZE_HELP(EXPR)
 
+// error handling, each kind of failure has one way out:
+// - L_ASSERT, a programming error: an invariant of the code itself, never a condition that data or the system decides, debug builds only
+// - L_CHECK, a failure no build can continue from: a programming error that would corrupt data, or a resource the engine can not run without
+// - L_VERIFY, reported and ignored
+// - Expected<T>, a failure the caller handles: a missing asset, a file that can not be read, a resource the platform can not create
+// - exceptions, only from Serialize and Deserialize (std::runtime_error on bad data), the loading code catches them, Engine::Run catches the rest
 #ifdef NDEBUG
 #define L_ASSERT(...) ((void)0)
 #define L_ASSERT_MSG(...) ((void)0)
@@ -323,4 +329,4 @@ static const bool mRegistered
 #define DEFINE_COMPONENT_TYPEINFO(TYPE)                                                                          \
 const std::string TYPE::mName = std::string(TYPE::CacheName());                                                  \
 const bool TYPE::mRegistered = TYPE::Register();                                                                 \
-bool TYPE::Register() { Lumen::SceneManager::RegisterComponentMaker(TYPE::Type(), TYPE::MakePtr); return true; }
+bool TYPE::Register() { Lumen::SceneManager::RegisterComponentMaker(TYPE::Type(), TYPE::Name(), TYPE::MakePtr); return true; }

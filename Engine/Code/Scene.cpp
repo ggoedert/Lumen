@@ -47,16 +47,100 @@ public:
         return Expected<std::string_view>::Unexpected(std::format("Scene path for '{}' not found", name));
     }
 
+    /// a loop over the entities in progress, the last one to end removes the slots emptied meanwhile
+    struct EntityLoop
+    {
+        CLASS_NO_COPY_MOVE(EntityLoop);
+
+        /// begins the loop
+        explicit EntityLoop(Impl &scene) : mScene(scene) { mScene.mEntityLoops++; }
+
+        /// ends the loop
+        ~EntityLoop()
+        {
+            if ((--mScene.mEntityLoops == 0) && mScene.mEntitySlotsEmptied)
+            {
+                RemoveFromVector(mScene.mEntities, nullptr);
+                mScene.mEntitySlotsEmptied = false;
+            }
+        }
+
+        /// scene of the loop
+        Impl &mScene;
+    };
+
+    /// call a function with each entity, the function may create and destroy entities, and release the scene
+    template<typename Function>
+    void ForEachEntity(Function function)
+    {
+        EntityLoop loop(*this);
+
+        // the loop goes by index, the vector only grows while it runs, an entity created by the function is called from the next loop on
+        const size_t count = mEntities.size();
+        for (size_t i = 0; i < count; i++)
+        {
+            // the copy keeps the entity alive until its call returns, a destroyed entity left its slot empty
+            if (EntityPtr entity = mEntities[i])
+            {
+                function(*entity);
+            }
+        }
+    }
+
     /// create an entity owned by this scene
     EntityWeakPtr CreateEntity(std::string_view name)
     {
-        // entities unregistered at run time leave expired pointers behind, they are dropped each time the list doubles
-        if (mEntities.size() >= mEntitiesPruneSize)
-        {
-            std::erase_if(mEntities, [](const EntityWeakPtr &entity) { return entity.expired(); });
-            mEntitiesPruneSize = std::max<size_t>(cEntitiesPruneSize, mEntities.size() * 2);
-        }
         return mEntities.emplace_back(Lumen::Entity::MakePtr(mApplication, name));
+    }
+
+    /// destroy an entity of this scene, with its components
+    bool DestroyEntity(const EntityWeakPtr &entity)
+    {
+        EntityPtr entityPtr = entity.lock();
+        auto it = entityPtr ? std::find(mEntities.begin(), mEntities.end(), entityPtr) : mEntities.end();
+        if (it == mEntities.end())
+        {
+            return false;
+        }
+
+        // inside a loop over the entities the slot is emptied, removing it would move the entities the loop has not reached yet
+        if (mEntityLoops > 0)
+        {
+            it->reset();
+            mEntitySlotsEmptied = true;
+        }
+        else
+        {
+            mEntities.erase(it);
+        }
+        return true;
+    }
+
+    /// get the components of a type from all the entities
+    Components GetComponents(Hash type) const
+    {
+        Components result;
+        for (const EntityPtr &entity : mEntities)
+        {
+            if (entity)
+            {
+                Components components = entity->GetComponents(type);
+                result.insert(result.end(), components.begin(), components.end());
+            }
+        }
+        return result;
+    }
+
+    /// called on state change
+    void OnState(Lumen::Application::State newState)
+    {
+        ForEachEntity([newState](Lumen::Entity &entity) { entity.OnState(newState); });
+    }
+
+    /// run the entities
+    void Run()
+    {
+        ForEachEntity([](Lumen::Entity &entity) { entity.Run(); });
     }
 
     /// serialize
@@ -64,13 +148,13 @@ public:
     {
         // the entities are an array, with the name inside each one, so that entities with the same name are all kept
         out = Serialized::Type::array();
-        for (auto &entity : mEntities)
+        for (const EntityPtr &entity : mEntities)
         {
-            if (auto entityLock = entity.lock())
+            if (entity)
             {
                 Serialized::Type entityData;
-                Serialized::SerializeValue(entityData, packed, Serialized::cNameToken, Serialized::cNameTokenPacked, std::string(entityLock->Name()));
-                entityLock->Serialize(entityData, packed);
+                Serialized::SerializeValue(entityData, packed, Serialized::cNameToken, Serialized::cNameTokenPacked, std::string(entity->Name()));
+                entity->Serialize(entityData, packed);
                 out.push_back(entityData);
             }
         }
@@ -149,17 +233,21 @@ public:
         if (!mEntities.empty())
         {
             Lumen::DebugLog::Info("Scene::Release");
-            for (auto entityWeakPtr : mEntities)
+
+            // the entities are destroyed once the list is empty, inside a loop over them the slots are emptied and the loop removes them
+            std::vector<EntityPtr> released;
+            if (mEntityLoops > 0)
             {
-                SceneManager::UnregisterEntity(entityWeakPtr);
+                released = mEntities;
+                std::fill(mEntities.begin(), mEntities.end(), nullptr);
+                mEntitySlotsEmptied = true;
             }
-            mEntities.clear();
-            mEntitiesPruneSize = cEntitiesPruneSize;
+            else
+            {
+                released.swap(mEntities);
+            }
         }
     }
-
-    /// smallest size of the entities at which the expired ones are dropped
-    static constexpr size_t cEntitiesPruneSize = 64;
 
     /// owner
     Scene &mOwner;
@@ -167,11 +255,14 @@ public:
     /// application reference
     Lumen::Application &mApplication;
 
-    /// entities in the scene
-    Entities mEntities;
+    /// entities of the scene, the scene owns them, an entity destroyed during a loop over them leaves an empty slot until the loop ends
+    std::vector<EntityPtr> mEntities;
 
-    /// size of the entities at which the expired ones are dropped next
-    size_t mEntitiesPruneSize = cEntitiesPruneSize;
+    /// count of the loops over the entities that are in progress
+    int mEntityLoops = 0;
+
+    /// whether the entities have empty slots to remove
+    bool mEntitySlotsEmptied = false;
 
     /// static map of asset names to paths
     static StringMap<std::string> mAssetPaths;
@@ -218,6 +309,30 @@ bool Scene::SupportsLibrary() const
 EntityWeakPtr Scene::CreateEntity(std::string_view name)
 {
     return mImpl->CreateEntity(name);
+}
+
+/// destroy an entity of this scene, with its components
+bool Scene::DestroyEntity(const EntityWeakPtr &entity)
+{
+    return mImpl->DestroyEntity(entity);
+}
+
+/// get the components of a type from all the entities
+Components Scene::GetComponents(Hash type) const
+{
+    return mImpl->GetComponents(type);
+}
+
+/// called on state change
+void Scene::OnState(Lumen::Application::State newState)
+{
+    mImpl->OnState(newState);
+}
+
+/// run the entities
+void Scene::Run()
+{
+    mImpl->Run();
 }
 
 /// serialize

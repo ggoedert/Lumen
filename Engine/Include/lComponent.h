@@ -20,7 +20,6 @@ namespace Lumen
         CLASS_NO_DEFAULT_CTOR(Component);
         CLASS_NO_COPY_MOVE(Component);
         friend class Entity;
-        friend void SceneManager::Run();
 
     public:
         /// serialize

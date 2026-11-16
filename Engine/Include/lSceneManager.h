@@ -21,12 +21,6 @@ namespace Lumen
     CLASS_PTR_DEF(Entity);
     CLASS_WEAK_PTR_DEF(Entity);
 
-    /// alias for collection of components
-    using Components = std::vector<ComponentWeakPtr>;
-
-    /// alias for collection of entities
-    using Entities = std::vector<EntityWeakPtr>;
-
     /// SceneManager namespace
     namespace SceneManager
     {
@@ -39,8 +33,8 @@ namespace Lumen
         /// shutdown scene manager namespace
         void Shutdown();
 
-        /// register component maker
-        void RegisterComponentMaker(HashType type, const ComponentMaker &maker);
+        /// register the maker of a component type, with the name of the type, two types can not have the same type hash
+        void RegisterComponentMaker(HashType type, std::string_view name, const ComponentMaker &maker);
 
         /// load scene
         bool Load(ScenePtr scene);
@@ -51,28 +45,10 @@ namespace Lumen
         /// get the current scene
         [[nodiscard]] ScenePtr CurrentScene();
 
-        /// create component of a specific type
-        ComponentWeakPtr CreateComponent(const EngineWeakPtr &engine, const EntityWeakPtr &entity, Hash type);
+        /// make a component of a specific type, the entity that asks for it owns it, null when the type has no maker
+        [[nodiscard]] ComponentPtr CreateComponent(const EngineWeakPtr &engine, const EntityWeakPtr &entity, Hash type);
 
-        /// register entity in the current scene
-        [[nodiscard]] EntityWeakPtr RegisterEntity(const EntityPtr &entity);
-
-        /// unregister entity from the current scene
-        bool UnregisterEntity(const EntityWeakPtr &entity);
-
-        /// get the count of entities
-        [[nodiscard]] size_t EntityCount();
-
-        /// register component
-        [[nodiscard]] ComponentWeakPtr RegisterComponent(const ComponentPtr &component);
-
-        /// unregister component
-        bool UnregisterComponent(const ComponentWeakPtr &component);
-
-        /// get the count of components of a specific type
-        [[nodiscard]] size_t ComponentCount(Hash type);
-
-        /// get all components of type
+        /// get all components of type from the current scene
         [[nodiscard]] Components GetComponents(Hash type);
 
         /// called on state change

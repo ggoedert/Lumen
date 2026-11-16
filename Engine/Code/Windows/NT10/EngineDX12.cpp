@@ -11,6 +11,8 @@
 #include "lMesh.h"
 #include "lEngine.h"
 #include "lDrawPrimitive.h"
+#include "lSetCamera.h"
+#include "lHandleTable.h"
 
 #include "EngineWindows.h"
 
@@ -30,6 +32,10 @@ using namespace DX;
 using namespace DirectX;
 using namespace SimpleMath;
 using namespace Lumen;
+
+/// \cond
+#include <deque>
+/// \endcond
 
 using Microsoft::WRL::ComPtr;
 
@@ -75,8 +81,8 @@ namespace Lumen::Windows::NT10
         /// create new resources
         bool CreateNewResources();
 
-        /// cleanup resources
-        bool CleanupResources(bool waitForGpu);
+        /// destroy the released resources the GPU is done with, or all of them
+        void CleanupResources(bool all);
 
         // messages
         void OnActivated();
@@ -155,6 +161,12 @@ namespace Lumen::Windows::NT10
         SimpleMath::Matrix mView;
         SimpleMath::Matrix mProj;
 
+        /// width over height of the scene target
+        float mAspect = 1.f;
+
+        /// color the scene target is cleared with
+        SimpleMath::Color mBackgroundColor { Colors::CornflowerBlue.v };
+
         /// descriptors kept for the scene render targets and the editor UI, textures can not use them (a game build has neither)
 #ifdef EDITOR
         static constexpr int cReservedDescriptors = 16;
@@ -177,39 +189,21 @@ namespace Lumen::Windows::NT10
         D3D12_RESOURCE_STATES mSceneState = D3D12_RESOURCE_STATE_COMMON;
         D3D12_RESOURCE_STATES mSceneDepthState = D3D12_RESOURCE_STATE_COMMON;
 
-        /// texture id generator
-        Id::Generator mTexIdGenerator;
-
-        /// shader id generator
-        Id::Generator mShaderIdGenerator;
-
-        /// mesh id generator
-        Id::Generator mMeshIdGenerator;
-
-        /// map of mesh
+        /// mesh, with the shape built for it on the device
         struct MeshData
         {
             MeshWeakPtr mMesh;
             std::unique_ptr<GeometricPrimitive> mShape;
         };
-        using MeshMapType = std::unordered_map<Id::Type, MeshData>;
-        MeshMapType mMeshMap;
-        std::vector<MeshMapType::iterator> mNewDeviceMeshMap;
-        std::vector<GeometricPrimitive *> mReleasedShapes;
 
-        /// map of shader
+        /// shader, with the effect built for it on the device
         struct ShaderData
         {
             ShaderWeakPtr mShader;
             std::unique_ptr<IEffect> mEffect;
         };
-        using ShaderMapType = std::unordered_map<Id::Type, ShaderData>;
-        ShaderMapType mShaderMap;
-        std::vector<ShaderMapType::iterator> mNewDeviceShaderMap;
-        std::vector<ShaderMapType::iterator> mNewWindowShaderMap;
-        std::vector<IEffect *> mReleasedShaders;
 
-        /// map of texture
+        /// texture, with the resource and the descriptor made for it on the device
         struct TextureData
         {
             TextureWeakPtr mTexture;
@@ -218,17 +212,32 @@ namespace Lumen::Windows::NT10
             int mWidth = 0;
             int mHeight = 0;
         };
-        using TextureMapType = std::unordered_map<Id::Type, TextureData>;
-        TextureMapType mTextureMap;
-        std::vector<TextureMapType::iterator> mNewDeviceTextureMap;
 
-        /// resource and descriptor of a released texture, kept until the GPU is done with the frames that may still use them
-        struct ReleasedTexture
+        /// meshes, shaders and textures by handle, a handle that was released is not found again
+        HandleTable<MeshData> mMeshes;
+        HandleTable<ShaderData> mShaders;
+        HandleTable<TextureData> mTextures;
+
+        /// handles of what waits for its device objects, they are built before the next frame is drawn, a handle released meanwhile is skipped
+        std::vector<Id::Type> mNewMeshes;
+        std::vector<Id::Type> mNewShaders;
+        std::vector<Id::Type> mNewTextures;
+
+        /// device objects of a released mesh, shader or texture, kept until the GPU is done with the frames that may still use them
+        struct ReleasedResource
         {
+            UINT64 mFence = 0;
+            std::unique_ptr<GeometricPrimitive> mShape;
+            std::unique_ptr<IEffect> mEffect;
             Microsoft::WRL::ComPtr<ID3D12Resource> mResource;
             DynamicDescriptorHeap::IndexType mIndex = DynamicDescriptorHeap::InvalidIndex;
         };
-        std::vector<ReleasedTexture> mReleasedTextures;
+
+        /// released resources, in the order of their fence values
+        std::deque<ReleasedResource> mReleasedResources;
+
+        /// keep the device objects of a released resource until the GPU has finished the frame in progress
+        void ReleaseLater(ReleasedResource &&released);
 
         std::vector<RenderCommandUniquePtr> mRenderCommands;
     };
@@ -429,41 +438,27 @@ namespace Lumen::Windows::NT10
         return true;
     }
 
-    /// cleanup resources
-    bool EngineDX12::CleanupResources(bool waitForGpu)
+    /// destroy the released resources the GPU is done with, or all of them
+    void EngineDX12::CleanupResources(bool all)
     {
-        if (mReleasedShapes.empty() && mReleasedShaders.empty() && mReleasedTextures.empty())
+        // the queue is in fence order, a resource is destroyed once the GPU has finished the frame that was in progress at its release
+        const UINT64 completed = all ? UINT64_MAX : mDeviceResources->GetCompletedFenceValue();
+        while (!mReleasedResources.empty() && (mReleasedResources.front().mFence <= completed))
         {
-            return true;
-        }
-
-        if (waitForGpu)
-        {
-            mDeviceResources->WaitForGpu();
-        }
-
-        for (auto shader : mReleasedShaders)
-        {
-            delete shader;
-        }
-        mReleasedShaders.clear();
-
-        for (auto shape : mReleasedShapes)
-        {
-            delete shape;
-        }
-        mReleasedShapes.clear();
-
-        for (auto &texture : mReleasedTextures)
-        {
-            if (mResourceDescriptors && (texture.mIndex != DynamicDescriptorHeap::InvalidIndex))
+            const ReleasedResource &released = mReleasedResources.front();
+            if (mResourceDescriptors && (released.mIndex != DynamicDescriptorHeap::InvalidIndex))
             {
-                mResourceDescriptors->Free(texture.mIndex);
+                mResourceDescriptors->Free(released.mIndex);
             }
+            mReleasedResources.pop_front();
         }
-        mReleasedTextures.clear();
+    }
 
-        return true;
+    /// keep the device objects of a released resource until the GPU has finished the frame in progress
+    void EngineDX12::ReleaseLater(ReleasedResource &&released)
+    {
+        released.mFence = mDeviceResources->GetCurrentFenceValue();
+        mReleasedResources.push_back(std::move(released));
     }
 
     /// shutdown
@@ -471,7 +466,7 @@ namespace Lumen::Windows::NT10
     {
         mDeviceResources->WaitForGpu();
 
-        CleanupResources(false);
+        CleanupResources(true);
 
 #ifdef EDITOR
         // Shutdown ImGui first
@@ -493,55 +488,43 @@ namespace Lumen::Windows::NT10
         mSceneRenderTarget.Reset();
         mSceneDepthStencil.Reset();
 
-        mNewDeviceMeshMap.clear();
-        mNewDeviceShaderMap.clear();
-        mNewWindowShaderMap.clear();
-        mNewDeviceTextureMap.clear();
+        mNewMeshes.clear();
+        mNewShaders.clear();
+        mNewTextures.clear();
 
-        // release meshes
-        auto mesKeyView = std::views::keys(mMeshMap);
-        for (auto &meshId : std::vector<Id::Type>(mesKeyView.begin(), mesKeyView.end()))
+        // the assets release what they still hold, the release of an asset removes its handle
+        for (Id::Type meshId : mMeshes.Handles())
         {
-            auto it = mMeshMap.find(meshId);
-            if (it != mMeshMap.end())
+            MeshData *meshData = mMeshes.Find(meshId);
+            if (auto meshPtr = meshData ? meshData->mMesh.lock() : nullptr)
             {
-                if (auto meshPtr = it->second.mMesh.lock())
-                {
-                    meshPtr->Release();
-                }
+                meshPtr->Release();
             }
         }
-        L_ASSERT(mMeshMap.empty());
+        L_ASSERT(mMeshes.Empty());
 
-        // release shaders
-        auto shaKeyView = std::views::keys(mShaderMap);
-        for (auto &shaderID : std::vector<Id::Type>(shaKeyView.begin(), shaKeyView.end()))
+        for (Id::Type shaderId : mShaders.Handles())
         {
-            auto it = mShaderMap.find(shaderID);
-            if (it != mShaderMap.end())
+            ShaderData *shaderData = mShaders.Find(shaderId);
+            if (auto shaderPtr = shaderData ? shaderData->mShader.lock() : nullptr)
             {
-                if (auto shaderPtr = it->second.mShader.lock())
-                {
-                    shaderPtr->Release();
-                }
+                shaderPtr->Release();
             }
         }
-        L_ASSERT(mShaderMap.empty());
+        L_ASSERT(mShaders.Empty());
 
-        // release textures
-        auto texKeyView = std::views::keys(mTextureMap);
-        for (auto &texId : std::vector<Id::Type>(texKeyView.begin(), texKeyView.end()))
+        for (Id::Type texId : mTextures.Handles())
         {
-            auto it = mTextureMap.find(texId);
-            if (it != mTextureMap.end())
+            TextureData *textureData = mTextures.Find(texId);
+            if (auto texturePtr = textureData ? textureData->mTexture.lock() : nullptr)
             {
-                if (auto texturePtr = it->second.mTexture.lock())
-                {
-                    texturePtr->Release();
-                }
+                texturePtr->Release();
             }
         }
-        L_ASSERT(mTextureMap.empty());
+        L_ASSERT(mTextures.Empty());
+
+        // the GPU is idle, nothing released above is in use
+        CleanupResources(true);
     }
 
 #pragma region Frame Update
@@ -562,9 +545,9 @@ namespace Lumen::Windows::NT10
         if (!updateResult)
             return false;
 
-        CleanupResources(true);
+        CleanupResources(false);
 
-        if (!mNewDeviceMeshMap.empty() || !mNewDeviceTextureMap.empty() || !mNewDeviceShaderMap.empty())
+        if (!mNewMeshes.empty() || !mNewTextures.empty() || !mNewShaders.empty())
         {
             CreateNewResources();
         }
@@ -613,6 +596,31 @@ namespace Lumen::Windows::NT10
             mSceneNeedsResize = false;
         }
 #endif
+
+        // set the view, the projection and the background color from the first camera posted for the frame
+        // without a camera the frame keeps a default view and color
+        Matrix view = Matrix::CreateLookAt(Vector3(0.f, 1.f, -2.f), Vector3::Zero, Vector3::UnitY);
+        Matrix proj = Matrix::CreatePerspectiveFieldOfView(XM_PI / 4.f, mAspect, 0.1f, 10.f);
+        mBackgroundColor = Color(Colors::CornflowerBlue.v);
+        for (auto &cmd : mRenderCommands)
+        {
+            if (cmd->Type() == SetCamera::Type())
+            {
+                auto &camera = static_cast<SetCamera &>(*cmd);
+
+                // the view is the inverse of the camera world matrix, a camera looks along its z axis, so the projection is left handed
+                view = Matrix(*camera.mWorld).Invert();
+                proj = XMMatrixPerspectiveFovLH(XMConvertToRadians(camera.mFieldOfView), mAspect, camera.mNearPlane, camera.mFarPlane);
+                mBackgroundColor = Color(camera.mBackgroundColor.x, camera.mBackgroundColor.y, camera.mBackgroundColor.z, camera.mBackgroundColor.w);
+                break;
+            }
+        }
+        if ((view != mView) || (proj != mProj))
+        {
+            mView = view;
+            mProj = proj;
+            CreateNewWindowSizeDependentResources();
+        }
 
         // prepare the command list to render a new frame
         mDeviceResources->Prepare();
@@ -664,7 +672,7 @@ namespace Lumen::Windows::NT10
             commandList->OMSetRenderTargets(1, &targetRtv, FALSE, &stencilDsv);
 
             // clear
-            commandList->ClearRenderTargetView(targetRtv, Colors::CornflowerBlue, 0, nullptr);
+            commandList->ClearRenderTargetView(targetRtv, mBackgroundColor, 0, nullptr);
             commandList->ClearDepthStencilView(stencilDsv, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
 
             // set viewport/scissor
@@ -691,25 +699,19 @@ namespace Lumen::Windows::NT10
                     auto &drawPrimitiveData = static_cast<DrawPrimitive &>(*cmd);
 
                     SimpleMath::Matrix world(*drawPrimitiveData.mWorld);
-                    Id::Type meshId = drawPrimitiveData.mMeshId;
-                    Id::Type shaderId = drawPrimitiveData.mShaderId;
-                    Id::Type texId = drawPrimitiveData.mTexId;
+                    MeshData *meshData = mMeshes.Find(drawPrimitiveData.mMeshId);
+                    ShaderData *shaderData = mShaders.Find(drawPrimitiveData.mShaderId);
+                    TextureData *textureData = mTextures.Find(drawPrimitiveData.mTexId);
 
-                    auto meshIt = mMeshMap.find(meshId);
-                    if (meshIt != mMeshMap.end())
+                    // nothing is drawn unless its mesh, shader and texture are known and built: a handle released after the command was posted
+                    // is not found, and a texture has no descriptor when the heap was full
+                    if (meshData && meshData->mShape && shaderData && shaderData->mEffect && textureData && (textureData->mIndex != DynamicDescriptorHeap::InvalidIndex))
                     {
-                        auto shaderIt = mShaderMap.find(shaderId);
-                        auto texIt = mTextureMap.find(texId);
-
-                        // nothing is drawn without its shader and its texture, a texture has no descriptor when the heap was full
-                        if ((shaderIt != mShaderMap.end()) && (texIt != mTextureMap.end()) && (texIt->second.mIndex != DynamicDescriptorHeap::InvalidIndex))
-                        {
-                            BasicEffect *basicEffect = static_cast<BasicEffect *>(shaderIt->second.mEffect.get());
-                            basicEffect->SetTexture(mResourceDescriptors->GetGpuHandle(texIt->second.mIndex), mStates->AnisotropicWrap());
-                            basicEffect->SetWorld(world);
-                            basicEffect->Apply(commandList);
-                            meshIt->second.mShape->Draw(commandList);
-                        }
+                        BasicEffect *basicEffect = static_cast<BasicEffect *>(shaderData->mEffect.get());
+                        basicEffect->SetTexture(mResourceDescriptors->GetGpuHandle(textureData->mIndex), mStates->AnisotropicWrap());
+                        basicEffect->SetWorld(world);
+                        basicEffect->Apply(commandList);
+                        meshData->mShape->Draw(commandList);
                     }
                 }
             }
@@ -859,80 +861,72 @@ namespace Lumen::Windows::NT10
     /// create a texture
     Id::Type EngineDX12::CreateTexture(const TexturePtr &texture, int width, int height)
     {
-        Id::Type texId = mTexIdGenerator.Next();
         TextureData textureData;
         textureData.mTexture = texture;
         textureData.mWidth = width;
         textureData.mHeight = height;
-        mNewDeviceTextureMap.push_back(mTextureMap.insert_or_assign(texId, std::move(textureData)).first);
+        const Id::Type texId = mTextures.Add(std::move(textureData));
+        mNewTextures.push_back(texId);
         return texId;
     }
 
     /// release a texture
     void EngineDX12::ReleaseTexture(Id::Type texId)
     {
-        auto it = mTextureMap.find(texId);
-        if (it != mTextureMap.end())
+        // a texture released before its device objects were built has nothing to keep
+        TextureData textureData;
+        if (mTextures.Remove(texId, textureData) && (textureData.mResource || (textureData.mIndex != DynamicDescriptorHeap::InvalidIndex)))
         {
-            // a texture released before its device resources were created is still queued, and has nothing to free
-            RemoveFromVector(mNewDeviceTextureMap, it);
-
-            // a frame that samples the texture may still be on the GPU, the resource and its descriptor are freed by the next cleanup
-            if (it->second.mResource || (it->second.mIndex != DynamicDescriptorHeap::InvalidIndex))
-            {
-                mReleasedTextures.push_back({ std::move(it->second.mResource), it->second.mIndex });
-            }
-            mTextureMap.erase(it);
+            ReleasedResource released;
+            released.mResource = std::move(textureData.mResource);
+            released.mIndex = textureData.mIndex;
+            ReleaseLater(std::move(released));
         }
     }
 
     /// create a shader
     Id::Type EngineDX12::CreateShader(const ShaderPtr &shader)
     {
-        Id::Type shaderID = mShaderIdGenerator.Next();
         ShaderData shaderData;
         shaderData.mShader = shader;
-        //shaderData.mEffect;
-        auto it = mShaderMap.insert_or_assign(shaderID, std::move(shaderData)).first;
-        mNewDeviceShaderMap.push_back(it);
-        mNewWindowShaderMap.push_back(it);
-        return shaderID;
+        const Id::Type shaderId = mShaders.Add(std::move(shaderData));
+        mNewShaders.push_back(shaderId);
+        return shaderId;
     }
 
     /// release a shader
-    void EngineDX12::ReleaseShader(Id::Type shaderID)
+    void EngineDX12::ReleaseShader(Id::Type shaderId)
     {
-        auto it = mShaderMap.find(shaderID);
-        if (it != mShaderMap.end())
+        // a shader released before its device objects were built has nothing to keep
+        ShaderData shaderData;
+        if (mShaders.Remove(shaderId, shaderData) && shaderData.mEffect)
         {
-            // a shader released before its device resources were created is still queued
-            RemoveFromVector(mNewDeviceShaderMap, it);
-            RemoveFromVector(mNewWindowShaderMap, it);
-            mReleasedShaders.push_back(it->second.mEffect.release());
-            mShaderMap.erase(it);
+            ReleasedResource released;
+            released.mEffect = std::move(shaderData.mEffect);
+            ReleaseLater(std::move(released));
         }
     }
 
     /// create a mesh
     Id::Type EngineDX12::CreateMesh(const MeshPtr &mesh)
     {
-        Id::Type meshId = mMeshIdGenerator.Next();
         MeshData meshData;
         meshData.mMesh = mesh;
-        mNewDeviceMeshMap.push_back(mMeshMap.insert_or_assign(meshId, std::move(meshData)).first);
+        const Id::Type meshId = mMeshes.Add(std::move(meshData));
+        mNewMeshes.push_back(meshId);
         return meshId;
     }
 
     /// release a mesh
     void EngineDX12::ReleaseMesh(Id::Type meshId)
     {
-        auto it = mMeshMap.find(meshId);
-        if (it != mMeshMap.end())
+        // a mesh released before its device objects were built has nothing to keep
+        MeshData meshData;
+        if (mMeshes.Remove(meshId, meshData) && meshData.mShape)
         {
-            // a mesh released before its device resources were created is still queued
-            RemoveFromVector(mNewDeviceMeshMap, it);
-            mReleasedShapes.push_back(it->second.mShape.release());
-            mMeshMap.erase(it);
+            ReleasedResource released;
+            released.mShape = std::move(meshData.mShape);
+            ReleaseLater(std::move(released));
         }
     }
 
@@ -971,12 +965,13 @@ namespace Lumen::Windows::NT10
     {
         auto device = mDeviceResources->GetD3DDevice();
 
-        for (auto &meshDataIt : mNewDeviceMeshMap)
+        // a handle released since it was queued is not found, and is skipped
+        for (Id::Type meshId : mNewMeshes)
         {
-            meshDataIt->second.mShape = GeometricPrimitive::CreateSphere();
-#if 0
-            meshDataIt->second.mShape = GeometricPrimitive::CreateTorus();
-#endif
+            if (MeshData *meshData = mMeshes.Find(meshId))
+            {
+                meshData->mShape = GeometricPrimitive::CreateSphere();
+            }
         }
 
         ResourceUploadBatch resourceUpload(device);
@@ -984,21 +979,35 @@ namespace Lumen::Windows::NT10
         resourceUpload.Begin();
 
         // load textures
-        for (auto &textureDataIt : mNewDeviceTextureMap)
+        for (Id::Type texId : mNewTextures)
         {
-            static constexpr int ddsPrefix = sizeof(DWORD) + sizeof(DDS_HEADER);
-            static constexpr int elements = 4;
-            static constexpr int BPElem = 8;
-
-            // a texture that gets no descriptor (the heap is full) is not created, it stays in the map and is skipped when drawing
-            textureDataIt->second.mIndex = mResourceDescriptors->Allocate();
-            if (textureDataIt->second.mIndex == DynamicDescriptorHeap::InvalidIndex)
+            TextureData *textureData = mTextures.Find(texId);
+            if (!textureData)
             {
                 continue;
             }
 
-            int width = textureDataIt->second.mWidth;
-            int height = textureDataIt->second.mHeight;
+            static constexpr int ddsPrefix = sizeof(DWORD) + sizeof(DDS_HEADER);
+            static constexpr int elements = 4;
+            static constexpr int BPElem = 8;
+
+            // a texture with a size the device can not create is not created, it stays in the table and is skipped when drawing
+            if ((textureData->mWidth <= 0) || (textureData->mHeight <= 0) ||
+                (textureData->mWidth > D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION) || (textureData->mHeight > D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION))
+            {
+                DebugLog::Error("Unable to create a texture of {} x {}", textureData->mWidth, textureData->mHeight);
+                continue;
+            }
+
+            // a texture that gets no descriptor (the heap is full) is not created either, it stays in the table and is skipped when drawing
+            textureData->mIndex = mResourceDescriptors->Allocate();
+            if (textureData->mIndex == DynamicDescriptorHeap::InvalidIndex)
+            {
+                continue;
+            }
+
+            int width = textureData->mWidth;
+            int height = textureData->mHeight;
             int surfacePitch = (width * elements * BPElem + (BPElem - 1)) / BPElem;
 
             std::vector<byte> ddsTexture(ddsPrefix + width * height * elements);
@@ -1016,31 +1025,39 @@ namespace Lumen::Windows::NT10
             header->caps = DDS_SURFACE_FLAGS_TEXTURE;
 
             // create texture
-            if (auto textureLock = textureDataIt->second.mTexture.lock())
+            if (auto textureLock = textureData->mTexture.lock())
             {
                 // the texture keeps its data (see ReloadsTextureData), so a texture rebuilt after a lost device still has it
-                UniqueByteArray textureData = textureLock->PopTextureData();
+                UniqueByteArray pixels = textureLock->PopTextureData();
                 int textureDataPitch = width * elements;
-                if (textureData.size() == static_cast<size_t>(textureDataPitch) * static_cast<size_t>(height))
+                if (pixels.size() == static_cast<size_t>(textureDataPitch) * static_cast<size_t>(height))
                 {
                     for (int y = 0; y < height; ++y)
                     {
-                        memcpy(ddsTexture.data() + ddsPrefix + y * surfacePitch, textureData.data() + y * textureDataPitch, textureDataPitch);
+                        memcpy(ddsTexture.data() + ddsPrefix + y * surfacePitch, pixels.data() + y * textureDataPitch, textureDataPitch);
                     }
                 }
             }
-            ThrowIfFailed(
-                CreateDDSTextureFromMemory(device, resourceUpload, ddsTexture.data(), ddsTexture.size(), textureDataIt->second.mResource.ReleaseAndGetAddressOf(), true));
+            if (FAILED(CreateDDSTextureFromMemory(device, resourceUpload, ddsTexture.data(), ddsTexture.size(), textureData->mResource.ReleaseAndGetAddressOf(), true)))
+            {
+                // same as a texture without a descriptor, a lost device is found when the frame is presented
+                DebugLog::Error("Unable to create a texture of {} x {}", width, height);
+                textureData->mResource.Reset();
+                mResourceDescriptors->Free(textureData->mIndex);
+                textureData->mIndex = DynamicDescriptorHeap::InvalidIndex;
+                continue;
+            }
 
-            CreateShaderResourceView(device, textureDataIt->second.mResource.Get(), mResourceDescriptors->GetCpuHandle(textureDataIt->second.mIndex));
+            CreateShaderResourceView(device, textureData->mResource.Get(), mResourceDescriptors->GetCpuHandle(textureData->mIndex));
         }
 
-#if 1
-        for (auto &meshDataIt : mNewDeviceMeshMap)
+        for (Id::Type meshId : mNewMeshes)
         {
-            meshDataIt->second.mShape->LoadStaticBuffers(device, resourceUpload);
+            if (MeshData *meshData = mMeshes.Find(meshId))
+            {
+                meshData->mShape->LoadStaticBuffers(device, resourceUpload);
+            }
         }
-#endif
 
         auto uploadResourcesFinished = resourceUpload.End(
             mDeviceResources->GetCommandQueue());
@@ -1060,49 +1077,47 @@ namespace Lumen::Windows::NT10
             CommonStates::CullNone,
             rtState);
 
-        for (auto &shaderDataIt : mNewDeviceShaderMap)
+        for (Id::Type shaderId : mNewShaders)
         {
-            //shaderDataIt->second.mEffect = std::make_unique<BasicEffect>(device, EffectFlags::Lighting, pd);
-            //shaderDataIt->second.mEffect = std::make_unique<BasicEffect>(device, EffectFlags::Lighting | EffectFlags::Texture, pd);
+            ShaderData *shaderData = mShaders.Find(shaderId);
+            if (!shaderData)
+            {
+                continue;
+            }
 
-            if (auto shaderPtr = shaderDataIt->second.mShader.lock())
+            //shaderData->mEffect = std::make_unique<BasicEffect>(device, EffectFlags::Lighting, pd);
+            //shaderData->mEffect = std::make_unique<BasicEffect>(device, EffectFlags::Lighting | EffectFlags::Texture, pd);
+
+            if (auto shaderPtr = shaderData->mShader.lock())
             {
                 bool nIsSimpleDiffuse = shaderPtr->Name() == "Simple/Diffuse"; //@REVIEW@ FIXME: detected shader
             }
 
-            shaderDataIt->second.mEffect = std::make_unique<BasicEffect>(device, EffectFlags::PerPixelLighting | EffectFlags::Texture, pd);
-            BasicEffect *basicEffect = static_cast<BasicEffect *>(shaderDataIt->second.mEffect.get());
+            shaderData->mEffect = std::make_unique<BasicEffect>(device, EffectFlags::PerPixelLighting | EffectFlags::Texture, pd);
+            BasicEffect *basicEffect = static_cast<BasicEffect *>(shaderData->mEffect.get());
             basicEffect->EnableDefaultLighting();
             //basicEffect->SetLightEnabled(0, true);
             //basicEffect->SetLightDiffuseColor(0, Colors::White);
             //basicEffect->SetLightDirection(0, -Vector3::UnitZ);
         }
 
-        mNewDeviceMeshMap.clear();
-        mNewDeviceTextureMap.clear();
-        mNewDeviceShaderMap.clear();
+        mNewMeshes.clear();
+        mNewTextures.clear();
+        mNewShaders.clear();
     }
 
     void EngineDX12::CreateNewWindowSizeDependentResources()
     {
-        // iterate over all shaders in the map
-        for (auto &pair : mShaderMap)
+        // apply the camera matrices to the effect of every shader
+        mShaders.ForEach([this](Id::Type, ShaderData &shaderData)
         {
-            // get the ShaderData struct
-            auto &shaderData = pair.second;
-
             if (shaderData.mEffect)
             {
                 BasicEffect *basicEffect = static_cast<BasicEffect *>(shaderData.mEffect.get());
-
-                // apply the new camera matrices to the effect
                 basicEffect->SetView(mView);
                 basicEffect->SetProjection(mProj);
             }
-        }
-
-        // clear the "New" list because we just updated everything anyway, @@REVIEW@@ we might need to rethink this logic later
-        mNewWindowShaderMap.clear();
+        });
     }
 
     /// these are the resources that depend on the device.
@@ -1173,10 +1188,8 @@ namespace Lumen::Windows::NT10
         size = mDeviceResources->GetOutputSize();
 #endif
 
-        mView = Matrix::CreateLookAt(Vector3(0.f, 1.f, -2.f),
-            Vector3::Zero, Vector3::UnitY);
-        mProj = Matrix::CreatePerspectiveFieldOfView(XM_PI / 4.f,
-            float(size.right) / float(size.bottom), 0.1f, 10.f);
+        // the view and the projection are set from the camera when the frame is drawn
+        mAspect = (size.bottom > 0) ? float(size.right) / float(size.bottom) : 1.f;
 
 #ifdef EDITOR
         // create/resize scene render target texture
@@ -1295,7 +1308,7 @@ namespace Lumen::Windows::NT10
     void EngineDX12::OnDeviceLost()
     {
         // nothing released is still in use, free it while the objects it depends on are alive
-        CleanupResources(false);
+        CleanupResources(true);
 
 #ifdef EDITOR
         // the ImGui renderer holds objects of the lost device and descriptors of the heap destroyed below,
@@ -1323,27 +1336,25 @@ namespace Lumen::Windows::NT10
         mSceneDSVHeap.Reset();
 
         // every mesh, shader and texture is queued again, the restored device builds them like new ones
-        mNewDeviceMeshMap.clear();
-        mNewDeviceShaderMap.clear();
-        mNewWindowShaderMap.clear();
-        mNewDeviceTextureMap.clear();
-        for (auto it = mTextureMap.begin(); it != mTextureMap.end(); ++it)
+        mNewMeshes.clear();
+        mNewShaders.clear();
+        mNewTextures.clear();
+        mTextures.ForEach([this](Id::Type texId, TextureData &textureData)
         {
-            it->second.mResource.Reset();
-            it->second.mIndex = DynamicDescriptorHeap::InvalidIndex;
-            mNewDeviceTextureMap.push_back(it);
-        }
-        for (auto it = mShaderMap.begin(); it != mShaderMap.end(); ++it)
+            textureData.mResource.Reset();
+            textureData.mIndex = DynamicDescriptorHeap::InvalidIndex;
+            mNewTextures.push_back(texId);
+        });
+        mShaders.ForEach([this](Id::Type shaderId, ShaderData &shaderData)
         {
-            it->second.mEffect.reset();
-            mNewDeviceShaderMap.push_back(it);
-            mNewWindowShaderMap.push_back(it);
-        }
-        for (auto it = mMeshMap.begin(); it != mMeshMap.end(); ++it)
+            shaderData.mEffect.reset();
+            mNewShaders.push_back(shaderId);
+        });
+        mMeshes.ForEach([this](Id::Type meshId, MeshData &meshData)
         {
-            it->second.mShape.reset();
-            mNewDeviceMeshMap.push_back(it);
-        }
+            meshData.mShape.reset();
+            mNewMeshes.push_back(meshId);
+        });
         mResourceDescriptors.reset();
         mStates.reset();
         mGraphicsMemory.reset();
