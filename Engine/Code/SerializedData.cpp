@@ -67,6 +67,9 @@ const Hash        Serialized::cShaderTypeTokenPacked = PackToken(Serialized::cSh
 const std::string Serialized::cNameToken = std::string("Name");
 const Hash        Serialized::cNameTokenPacked = PackToken(Serialized::cNameToken);
 
+const std::string Serialized::cChildrenToken = std::string("Children");
+const Hash        Serialized::cChildrenTokenPacked = PackToken(Serialized::cChildrenToken);
+
 const std::string Serialized::cAssetInfoToken = std::string("AssetInfo");
 const Hash        Serialized::cAssetInfoTokenPacked = PackToken(Serialized::cAssetInfoToken);
 const std::string Serialized::cPathToken = std::string("Path");

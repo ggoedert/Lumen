@@ -8,6 +8,8 @@
 #include "lEditor.h"
 #include "lEditorPreferences.h"
 #include "lEditorScene.h"
+#include "lEditorSelection.h"
+#include "lEditorHierarchy.h"
 #include "lEditorContent.h"
 #include "lEditorLog.h"
 #include "lImGuiLib.h"
@@ -30,13 +32,16 @@ class Editor::Impl
 
 public:
     /// settings version
-    inline static constexpr dword SettingsVersion = 0x0001;
+    inline static constexpr dword SettingsVersion = 0x0002;
 
     /// editor settings
     struct Settings
     {
         /// settings version
         dword version = 0;
+
+        /// hierarchy window visibility
+        bool hierarchy = true;
 
         /// scene window visibility
         bool scene = true;
@@ -97,8 +102,17 @@ private:
     /// application pointer
     ApplicationWeakPtr mApplication;
 
+    /// whether the windows have to be docked in their default places
+    bool mNeedLayoutSetup;
+
+    /// selection, shared with the panels
+    EditorSelectionPtr mSelection;
+
     /// app preferences
     EditorPreferencesPtr mEditorPreferences;
+
+    /// app hierarchy
+    EditorHierarchyPtr mEditorHierarchy;
 
     /// app scene
     EditorScenePtr mEditorScene;
@@ -112,7 +126,8 @@ private:
 
 /// constructs editor
 Editor::Impl::Impl(const ApplicationWeakPtr &application) :
-    mViewport(nullptr), mDockMainId(0), mApplication(application), mEditorPreferences(EditorPreferences::MakePtr()), mEditorScene(EditorScene::MakePtr())
+    mViewport(nullptr), mDockMainId(0), mApplication(application), mNeedLayoutSetup(true), mSelection(EditorSelection::MakePtr()),
+    mEditorPreferences(EditorPreferences::MakePtr()), mEditorHierarchy(EditorHierarchy::MakePtr(mSelection)), mEditorScene(EditorScene::MakePtr(mSelection))
 {
     Lumen::EnginePtr engine;
     if (Lumen::ApplicationPtr applicationLock = mApplication.lock())
@@ -177,16 +192,18 @@ void Editor::Impl::Initialize()
                 {
                     Serialized::Type inEditorSettings = in["Editor"];
                     mSettings.version = inEditorSettings.value("Version", mSettings.version);
+                    mSettings.hierarchy = inEditorSettings.value(EditorHierarchy::Name(), mSettings.hierarchy);
                     mSettings.scene = inEditorSettings.value(EditorScene::Name(), mSettings.scene);
                     mSettings.content = inEditorSettings.value(EditorContent::Name(), mSettings.content);
                     mSettings.log = inEditorSettings.value(EditorLog::Name(), mSettings.log);
                     mSettings.theme = inEditorSettings.value("Theme", mSettings.theme);
                 }
 
-                // versioning conversion
-                if (mSettings.version != SettingsVersion)
+                // versioning conversion, a layout saved by another version has no place for the windows added since, it is set up again
+                mNeedLayoutSetup = (mSettings.version != SettingsVersion);
+                if (mNeedLayoutSetup)
                 {
-                    Lumen::DebugLog::Warning("Editor::Impl::Initialize Settings needs conversion: 0x{:08X} to 0x{:08X}", mSettings.version, SettingsVersion);
+                    Lumen::DebugLog::Warning("Editor::Impl::Initialize Settings needs conversion: 0x{:08X} to 0x{:08X}, the window layout is reset", mSettings.version, SettingsVersion);
                     mSettings.version = SettingsVersion;
                 }
             }
@@ -220,7 +237,8 @@ void Editor::Impl::Shutdown()
             out["Engine"] = outEngineSettings;
 
             Serialized::Type outEditorSettings = {};
-            outEditorSettings["Version"] = mSettings.version;
+            outEditorSettings["Version"] = SettingsVersion;
+            outEditorSettings[EditorHierarchy::Name()] = mEditorHierarchy->Visible();
             outEditorSettings[EditorScene::Name()] = mEditorScene->Visible();
             outEditorSettings[EditorContent::Name()] = mEditorContent->Visible();
             outEditorSettings[EditorLog::Name()] = mEditorLog->Visible();
@@ -254,6 +272,7 @@ void Editor::Impl::FirstRun()
 {
     // apply settings
     mEditorPreferences->Show(false);
+    mEditorHierarchy->Show(mSettings.hierarchy);
     mEditorScene->Show(mSettings.scene);
     mEditorContent->Show(mSettings.content);
     mEditorLog->Show(mSettings.log);
@@ -285,20 +304,20 @@ void Editor::Impl::Run()
         engine = application->GetEngine().lock();
     }
     L_ASSERT(engine);
-    static bool sNeedLayoutSetup = (!mSettings.version);
 
     mViewport = ImGui::GetMainViewport();
     ImGui::SetCurrentViewport(nullptr, (ImGuiViewportP *)mViewport); // Set viewport explicitly so GetFrameHeight reacts to DPI changes
     mDockMainId = ImGui::DockSpaceOverViewport();
 
-    if (sNeedLayoutSetup)
+    if (mNeedLayoutSetup)
     {
-        sNeedLayoutSetup = false;
+        mNeedLayoutSetup = false;
         ResetLayout();
     }
 
     RunTopBar();
     mEditorPreferences->Run(engine);
+    mEditorHierarchy->Run();
     mEditorScene->Run(engine);
     mEditorContent->Run();
     mEditorLog->Run();
@@ -309,6 +328,7 @@ void Editor::Impl::Run()
 void Editor::Impl::ResetLayout()
 {
     ImGuiID dockDownId;
+    ImGuiID dockLeftId;
 
     // clear existing layout
     ImGui::DockBuilderRemoveNode(mDockMainId);
@@ -317,10 +337,12 @@ void Editor::Impl::ResetLayout()
     ImGui::DockBuilderAddNode(mDockMainId, ImGuiDockNodeFlags_DockSpace | ImGuiDockNodeFlags_PassthruCentralNode);
     ImGui::DockBuilderSetNodeSize(mDockMainId, mViewport->Size);
 
-    // split the dockspace into 2 nodes: upper and lower, mDockMainId itself gets updated to represent the remaining (Central) area
+    // split the dockspace into 3 nodes: lower, then left and the rest, mDockMainId itself gets updated to represent the remaining (Central) area
     ImGui::DockBuilderSplitNode(mDockMainId, ImGuiDir_Down, 0.2f, &dockDownId, &mDockMainId);
+    ImGui::DockBuilderSplitNode(mDockMainId, ImGuiDir_Left, 0.2f, &dockLeftId, &mDockMainId);
 
     // dock the windows
+    ImGui::DockBuilderDockWindow(EditorHierarchy::Name(), dockLeftId);
     ImGui::DockBuilderDockWindow(EditorScene::Name(), mDockMainId);
     ImGui::DockBuilderDockWindow(EditorContent::Name(), dockDownId);
     ImGui::DockBuilderDockWindow(EditorLog::Name(), dockDownId);
@@ -328,6 +350,7 @@ void Editor::Impl::ResetLayout()
     ImGui::DockBuilderFinish(mDockMainId);
 
     mEditorPreferences->Show(false);
+    mEditorHierarchy->Show(true);
     mEditorScene->Show(true);
     mEditorContent->Show(true);
     mEditorLog->Show(true);
@@ -372,6 +395,11 @@ void Editor::Impl::RunTopBar()
                 ResetLayout();
             }
             ImGui::Separator();
+            if (ImGui::MenuItem(EditorHierarchy::Name()))
+            {
+                mEditorHierarchy->Show(true);
+                ImGui::SetWindowFocus(EditorHierarchy::Name());
+            }
             if (ImGui::MenuItem(EditorScene::Name()))
             {
                 mEditorScene->Show(true);
@@ -532,5 +560,11 @@ void Editor::ProcessAssetChanges(std::vector<AssetManager::AssetChange> &&assetB
 void Editor::Run()
 {
     mImpl->Run();
+}
+
+/// get the selection of the editor
+EditorSelectionPtr Editor::GetSelection() const
+{
+    return mImpl->mSelection;
 }
 #endif

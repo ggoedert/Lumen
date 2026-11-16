@@ -17,7 +17,7 @@ namespace Lumen
     CLASS_WEAK_PTR_DEF(Entity);
 
     /// Transform class
-    class Transform : public Object
+    class Transform : public Object, public std::enable_shared_from_this<Transform>
     {
         CLASS_NO_DEFAULT_CTOR(Transform);
         OBJECT_TYPEINFO;
@@ -41,8 +41,11 @@ namespace Lumen
         /// get parent
         [[nodiscard]] const TransformWeakPtr &GetParent() const;
 
-        /// set parent
+        /// set parent, an empty parent makes it a root, the local position, rotation and scale are kept
         void SetParent(const TransformWeakPtr &parent);
+
+        /// get the children, in the order they were parented
+        [[nodiscard]] std::vector<TransformWeakPtr> GetChildren() const;
 
         /// get position
         [[nodiscard]] const Math::Vector3 &GetPosition() const;

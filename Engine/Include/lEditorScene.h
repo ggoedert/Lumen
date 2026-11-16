@@ -13,10 +13,12 @@ namespace Lumen
 {
     CLASS_PTR_DEF(Engine);
     CLASS_PTR_DEF(EditorScene);
+    CLASS_PTR_DEF(EditorSelection);
 
     /// EditorScene class
     class EditorScene
     {
+        CLASS_NO_DEFAULT_CTOR(EditorScene);
         CLASS_NO_COPY_MOVE(EditorScene);
 
     public:
@@ -24,7 +26,7 @@ namespace Lumen
         ~EditorScene();
 
         /// creates a smart pointer version of the editor scene
-        static EditorScenePtr MakePtr();
+        static EditorScenePtr MakePtr(const EditorSelectionPtr &selection);
 
         /// editor scene dialog name
         static const char *Name();
@@ -40,7 +42,7 @@ namespace Lumen
 
     protected:
         /// constructs editor scene
-        explicit EditorScene();
+        explicit EditorScene(const EditorSelectionPtr &selection);
 
     private:
         /// private implementation

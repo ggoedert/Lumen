@@ -209,6 +209,12 @@
     <ClInclude Include="..\..\Include\lEditorScene.h">
       <Filter>Header Files\Editor</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Include\lEditorHierarchy.h">
+      <Filter>Header Files\Editor</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Include\lEditorSelection.h">
+      <Filter>Header Files\Editor</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Include\lEditorPreferences.h">
       <Filter>Header Files\Editor</Filter>
     </ClInclude>
@@ -362,6 +368,12 @@
       <Filter>Source Files\Editor</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Code\EditorScene.cpp">
+      <Filter>Source Files\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Code\EditorHierarchy.cpp">
+      <Filter>Source Files\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Code\EditorSelection.cpp">
       <Filter>Source Files\Editor</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Code\EditorPreferences.cpp">

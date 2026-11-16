@@ -12,6 +12,7 @@
 namespace Lumen
 {
     CLASS_PTR_DEF(Editor);
+    CLASS_PTR_DEF(EditorSelection);
     CLASS_WEAK_PTR_DEF(Application);
 
     /// Editor class
@@ -41,6 +42,9 @@ namespace Lumen
 
         /// run editor
         void Run();
+
+        /// get the selection of the editor, the object that is selected and the callbacks of its changes
+        [[nodiscard]] EditorSelectionPtr GetSelection() const;
 
     private:
         /// constructs editor

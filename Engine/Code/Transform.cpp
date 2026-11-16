@@ -19,8 +19,14 @@ public:
     /// constructs a transform
     explicit Impl(Transform &owner, const EntityWeakPtr &entity) : mOwner(owner), mEntity(entity) {}
 
-    /// destroys transform
-    ~Impl() = default;
+    /// destroys transform, its parent no longer lists it
+    ~Impl()
+    {
+        if (TransformPtr parent = mParent.lock())
+        {
+            parent->mImpl->RemoveChild(nullptr);
+        }
+    }
 
     /// serialize
     void Serialize(Serialized::Type &out, bool packed) const
@@ -92,11 +98,12 @@ public:
     /// get parent
     [[nodiscard]] const TransformWeakPtr &GetParent() const { return mParent; }
 
-    /// set parent
+    /// set parent, an empty parent makes it a root
     void SetParent(const TransformWeakPtr &parent)
     {
         // a transform can not be its own ancestor, its world matrix would never end
-        for (TransformPtr ancestor = parent.lock(); ancestor; ancestor = ancestor->GetParent().lock())
+        TransformPtr newParent = parent.lock();
+        for (TransformPtr ancestor = newParent; ancestor; ancestor = ancestor->GetParent().lock())
         {
             if (ancestor.get() == &mOwner)
             {
@@ -104,7 +111,30 @@ public:
                 return;
             }
         }
-        mParent = parent;
+
+        // leave the children of the old parent, join the children of the new one
+        TransformPtr oldParent = mParent.lock();
+        if (oldParent != newParent)
+        {
+            if (oldParent)
+            {
+                oldParent->mImpl->RemoveChild(&mOwner);
+            }
+            if (newParent)
+            {
+                newParent->mImpl->mChildren.push_back(mOwner.weak_from_this());
+            }
+        }
+        mParent = newParent;
+    }
+
+    /// get the children
+    [[nodiscard]] std::vector<TransformWeakPtr> GetChildren() const { return mChildren; }
+
+    /// remove a child, and the children that were destroyed
+    void RemoveChild(const Transform *child)
+    {
+        RemoveFromVectorIf(mChildren, [child](const TransformWeakPtr &element) { TransformPtr lock = element.lock(); return !lock || (lock.get() == child); });
     }
 
     /// get position
@@ -176,6 +206,9 @@ public:
     /// parent transform
     TransformWeakPtr mParent;
 
+    /// children, the transforms that have this one as parent
+    std::vector<TransformWeakPtr> mChildren;
+
     /// position
     Math::Vector3 mPosition;
 
@@ -224,10 +257,16 @@ const TransformWeakPtr &Transform::GetParent() const
     return mImpl->GetParent();
 }
 
-/// set parent
+/// set parent, an empty parent makes it a root
 void Transform::SetParent(const TransformWeakPtr &parent)
 {
     return mImpl->SetParent(parent);
+}
+
+/// get the children
+std::vector<TransformWeakPtr> Transform::GetChildren() const
+{
+    return mImpl->GetChildren();
 }
 
 /// get position

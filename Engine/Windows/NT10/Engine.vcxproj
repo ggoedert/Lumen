@@ -318,9 +318,11 @@
     <ClInclude Include="..\..\Include\lSetCamera.h" />
     <ClInclude Include="..\..\Include\lEditor.h" />
     <ClInclude Include="..\..\Include\lEditorContent.h" />
+    <ClInclude Include="..\..\Include\lEditorHierarchy.h" />
     <ClInclude Include="..\..\Include\lEditorLog.h" />
     <ClInclude Include="..\..\Include\lEditorPreferences.h" />
     <ClInclude Include="..\..\Include\lEditorScene.h" />
+    <ClInclude Include="..\..\Include\lEditorSelection.h" />
     <ClInclude Include="..\..\Include\lEngine.h" />
     <ClInclude Include="..\..\Include\lEvent.h" />
     <ClInclude Include="..\..\Include\lEventReceiver.h" />
@@ -371,9 +373,11 @@
     <ClCompile Include="..\..\Code\DebugLog.cpp" />
     <ClCompile Include="..\..\Code\Editor.cpp" />
     <ClCompile Include="..\..\Code\EditorContent.cpp" />
+    <ClCompile Include="..\..\Code\EditorHierarchy.cpp" />
     <ClCompile Include="..\..\Code\EditorLog.cpp" />
     <ClCompile Include="..\..\Code\EditorPreferences.cpp" />
     <ClCompile Include="..\..\Code\EditorScene.cpp" />
+    <ClCompile Include="..\..\Code\EditorSelection.cpp" />
     <ClCompile Include="..\..\Code\Engine.cpp" />
     <ClCompile Include="..\..\Code\Event.cpp" />
     <ClCompile Include="..\..\Code\FileSystem.cpp" />

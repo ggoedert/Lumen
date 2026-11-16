@@ -45,6 +45,15 @@ namespace Lumen
         /// get transform
         [[nodiscard]] TransformWeakPtr Transform() const;
 
+        /// get the parent entity, empty for a root
+        [[nodiscard]] EntityWeakPtr GetParent() const;
+
+        /// set the parent entity, an entity of the same scene, an empty parent makes it a root
+        void SetParent(const EntityWeakPtr &parent);
+
+        /// get the child entities
+        [[nodiscard]] Entities GetChildren() const;
+
         /// get component
         [[nodiscard]] ComponentWeakPtr Component(Hash type) const;
 

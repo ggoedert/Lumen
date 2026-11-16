@@ -93,17 +93,23 @@ public:
         return mEntities.emplace_back(Lumen::Entity::MakePtr(mApplication, name));
     }
 
-    /// destroy an entity of this scene, with its components
+    /// destroy an entity of this scene, with its components and its children
     bool DestroyEntity(const EntityWeakPtr &entity)
     {
         EntityPtr entityPtr = entity.lock();
-        auto it = entityPtr ? std::find(mEntities.begin(), mEntities.end(), entityPtr) : mEntities.end();
-        if (it == mEntities.end())
+        if (!entityPtr || (std::find(mEntities.begin(), mEntities.end(), entityPtr) == mEntities.end()))
         {
             return false;
         }
 
+        // the children go with their parent
+        for (const EntityWeakPtr &child : entityPtr->GetChildren())
+        {
+            DestroyEntity(child);
+        }
+
         // inside a loop over the entities the slot is emptied, removing it would move the entities the loop has not reached yet
+        auto it = std::find(mEntities.begin(), mEntities.end(), entityPtr);
         if (mEntityLoops > 0)
         {
             it->reset();
@@ -114,6 +120,20 @@ public:
             mEntities.erase(it);
         }
         return true;
+    }
+
+    /// get the entities without a parent
+    Entities GetRootEntities() const
+    {
+        Entities result;
+        for (const EntityPtr &entity : mEntities)
+        {
+            if (entity && entity->GetParent().expired())
+            {
+                result.push_back(entity);
+            }
+        }
+        return result;
     }
 
     /// get the components of a type from all the entities
@@ -143,19 +163,67 @@ public:
         ForEachEntity([](Lumen::Entity &entity) { entity.Run(); });
     }
 
+    /// serialize an entity, with its children nested in it
+    static void SerializeEntity(const Lumen::Entity &entity, Serialized::Type &out, bool packed)
+    {
+        Serialized::SerializeValue(out, packed, Serialized::cNameToken, Serialized::cNameTokenPacked, std::string(entity.Name()));
+        entity.Serialize(out, packed);
+
+        Serialized::Type children = Serialized::Type::array();
+        for (const EntityWeakPtr &child : entity.GetChildren())
+        {
+            if (EntityPtr childPtr = child.lock())
+            {
+                Serialized::Type childData;
+                SerializeEntity(*childPtr, childData, packed);
+                children.push_back(childData);
+            }
+        }
+        if (!children.empty())
+        {
+            Serialized::SerializeValue(out, packed, Serialized::cChildrenToken, Serialized::cChildrenTokenPacked, children);
+        }
+    }
+
     /// serialize
     void Serialize(Serialized::Type &out, bool packed) const
     {
-        // the entities are an array, with the name inside each one, so that entities with the same name are all kept
+        // the root entities are an array, with the name inside each one, so that entities with the same name are all kept,
+        // each entity holds its children the same way
         out = Serialized::Type::array();
         for (const EntityPtr &entity : mEntities)
         {
-            if (entity)
+            if (entity && entity->GetParent().expired())
             {
                 Serialized::Type entityData;
-                Serialized::SerializeValue(entityData, packed, Serialized::cNameToken, Serialized::cNameTokenPacked, std::string(entity->Name()));
-                entity->Serialize(entityData, packed);
+                SerializeEntity(*entity, entityData, packed);
                 out.push_back(entityData);
+            }
+        }
+    }
+
+    /// deserialize an entity and the children nested in it
+    void DeserializeEntity(const Serialized::Type &entityData, bool packed, const EntityWeakPtr &parent)
+    {
+        Serialized::Type name;
+        if (!Serialized::DeserializeValue(entityData, packed, Serialized::cNameToken, Serialized::cNameTokenPacked, name) || !name.is_string())
+        {
+            throw std::runtime_error("Unable to deserialize scene, an entity has no name");
+        }
+        EntityPtr entity = CreateEntity(name.get<std::string>()).lock();
+        entity->Deserialize(entityData, packed);
+        entity->SetParent(parent);
+
+        Serialized::Type children;
+        if (Serialized::DeserializeValue(entityData, packed, Serialized::cChildrenToken, Serialized::cChildrenTokenPacked, children))
+        {
+            if (!children.is_array())
+            {
+                throw std::runtime_error(std::format("Unable to deserialize scene, the children of entity {} must be an array", entity->Name()));
+            }
+            for (const Serialized::Type &childData : children)
+            {
+                DeserializeEntity(childData, packed, entity);
             }
         }
     }
@@ -174,15 +242,7 @@ public:
         {
             for (const Serialized::Type &entityData : in)
             {
-                Serialized::Type name;
-                if (!Serialized::DeserializeValue(entityData, packed, Serialized::cNameToken, Serialized::cNameTokenPacked, name) || !name.is_string())
-                {
-                    throw std::runtime_error("Unable to deserialize scene, an entity has no name");
-                }
-                if (auto entityLock = CreateEntity(name.get<std::string>()).lock())
-                {
-                    entityLock->Deserialize(entityData, packed);
-                }
+                DeserializeEntity(entityData, packed, {});
             }
         }
         catch (...)
@@ -311,10 +371,16 @@ EntityWeakPtr Scene::CreateEntity(std::string_view name)
     return mImpl->CreateEntity(name);
 }
 
-/// destroy an entity of this scene, with its components
+/// destroy an entity of this scene, with its components and its children
 bool Scene::DestroyEntity(const EntityWeakPtr &entity)
 {
     return mImpl->DestroyEntity(entity);
+}
+
+/// get the entities without a parent
+Entities Scene::GetRootEntities() const
+{
+    return mImpl->GetRootEntities();
 }
 
 /// get the components of a type from all the entities

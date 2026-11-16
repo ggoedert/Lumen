@@ -123,6 +123,12 @@ namespace Lumen
         /// name token packed
         extern const Hash cNameTokenPacked;
 
+        /// children token, the entities nested in an entity
+        extern const std::string cChildrenToken;
+
+        /// children token packed
+        extern const Hash cChildrenTokenPacked;
+
         /// asset info token, the asset info stored in a Library entry
         extern const std::string cAssetInfoToken;
 

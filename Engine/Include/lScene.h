@@ -53,8 +53,11 @@ namespace Lumen
         /// create an entity owned by this scene, the scene saves it and releases it with its other entities
         EntityWeakPtr CreateEntity(std::string_view name);
 
-        /// destroy an entity of this scene, with its components, an entity that is running stays alive until its run returns
+        /// destroy an entity of this scene, with its components and its children, an entity that is running stays alive until its run returns
         bool DestroyEntity(const EntityWeakPtr &entity);
+
+        /// get the entities without a parent, in the order of the scene, the others are reached with Entity::GetChildren
+        [[nodiscard]] Entities GetRootEntities() const;
 
         /// get the components of a type from all the entities
         [[nodiscard]] Components GetComponents(Hash type) const;

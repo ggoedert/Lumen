@@ -111,6 +111,34 @@ public:
     /// get transform
     [[nodiscard]] TransformWeakPtr Transform() const noexcept { return mTransform; }
 
+    /// get the parent entity, empty for a root
+    [[nodiscard]] EntityWeakPtr GetParent() const
+    {
+        TransformPtr parent = mTransform->GetParent().lock();
+        return parent ? parent->Entity() : EntityWeakPtr();
+    }
+
+    /// set the parent entity, an empty parent makes it a root
+    void SetParent(const EntityWeakPtr &parent)
+    {
+        EntityPtr parentLock = parent.lock();
+        mTransform->SetParent(parentLock ? parentLock->Transform() : TransformWeakPtr());
+    }
+
+    /// get the child entities
+    [[nodiscard]] Entities GetChildren() const
+    {
+        Entities children;
+        for (const TransformWeakPtr &child : mTransform->GetChildren())
+        {
+            if (TransformPtr childLock = child.lock())
+            {
+                children.push_back(childLock->Entity());
+            }
+        }
+        return children;
+    }
+
     /// get component
     [[nodiscard]] ComponentWeakPtr Component(Hash type) const noexcept;
 
@@ -287,6 +315,24 @@ std::string_view Entity::Name() const
 TransformWeakPtr Entity::Transform() const
 {
     return mImpl->Transform();
+}
+
+/// get the parent entity, empty for a root
+EntityWeakPtr Entity::GetParent() const
+{
+    return mImpl->GetParent();
+}
+
+/// set the parent entity, an empty parent makes it a root
+void Entity::SetParent(const EntityWeakPtr &parent)
+{
+    mImpl->SetParent(parent);
+}
+
+/// get the child entities
+Entities Entity::GetChildren() const
+{
+    return mImpl->GetChildren();
 }
 
 /// get component
