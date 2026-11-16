@@ -57,10 +57,12 @@ public:
     /// serialize
     void Serialize(Serialized::Type &out, bool packed) const
     {
-        // the shader is referenced like a texture, by its UUID with its asset path as a hint
+        // the shader is referenced like a texture, by its UUID
         Serialized::Type shaderReference;
-        AssetManager::SerializeReference(shaderReference, packed, *mShader);
-        Serialized::SerializeValue(out, packed, Serialized::cShaderTypeToken, Serialized::cShaderTypeTokenPacked, shaderReference);
+        if (AssetManager::SerializeReference(shaderReference, packed, *mShader))
+        {
+            Serialized::SerializeValue(out, packed, Serialized::cShaderTypeToken, Serialized::cShaderTypeTokenPacked, shaderReference);
+        }
 
         Serialized::Type propertiesObj = Serialized::Type::object();
         for (const auto &[key, value] : mProperties)
@@ -80,8 +82,10 @@ public:
                 if (tex)
                 {
                     Serialized::Type reference;
-                    AssetManager::SerializeReference(reference, packed, *tex);
-                    Serialized::SerializeValue(textureValue, packed, Serialized::cTextureTypeToken, Serialized::cTextureTypeTokenPacked, reference);
+                    if (AssetManager::SerializeReference(reference, packed, *tex))
+                    {
+                        Serialized::SerializeValue(textureValue, packed, Serialized::cTextureTypeToken, Serialized::cTextureTypeTokenPacked, reference);
+                    }
                 }
                 propertiesObj[key] = textureValue;
             }
@@ -138,7 +142,7 @@ public:
                 }
                 else if (value.is_null() || value.is_structured())
                 {
-                    // a texture, referenced by its UUID with its asset path as a hint, a texture property that was not set has no reference
+                    // a texture, referenced by its UUID, a texture property that was not set has no reference
                     Serialized::Type reference = {};
                     if (!Serialized::DeserializeValue(value, packed, Serialized::cTextureTypeToken, Serialized::cTextureTypeTokenPacked, reference))
                     {

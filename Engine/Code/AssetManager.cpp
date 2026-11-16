@@ -374,41 +374,60 @@ namespace Lumen::Hidden
             return Load(assetInfo->Type(), assetInfo->Path());
         }
 
-        /// load the asset of a serialized reference, by its UUID when an asset has it, otherwise by its path
+        /// load the asset of a serialized reference, the one that has the UUID
         Expected<AssetPtr> LoadReference(HashType type, const Serialized::Type &in, bool packed)
         {
-            // a reference written before the UUIDs is only the path
+            // a reference is the UUID alone, 8 bytes in packed data and its string otherwise
+            Lumen::UUID uuid = UUID_INVALID;
             std::string path;
-            if (in.is_string())
+            if (in.is_binary())
             {
-                path = in.get<std::string>();
+                const auto &binary = in.get_binary();
+                if (binary.size() == sizeof(uuid))
+                {
+                    std::memcpy(&uuid, binary.data(), sizeof(uuid));
+                }
+            }
+            else if (in.is_string())
+            {
+                // a string that is not a UUID is a reference written before the UUIDs, the path
+                const std::string text = in.get<std::string>();
+                uuid = UUIDFromString(text);
+                if (uuid == UUID_INVALID)
+                {
+                    path = text;
+                }
             }
             else
             {
-                Serialized::Type hint;
-                if (Serialized::DeserializeValue(in, packed, Serialized::cPathToken, Serialized::cPathTokenPacked, hint) && hint.is_string())
+                // a reference written with the path next to the UUID, the path is only used when no asset has the UUID
+                Serialized::Type value;
+                if (Serialized::DeserializeValue(in, packed, Serialized::cPathToken, Serialized::cPathTokenPacked, value) && value.is_string())
                 {
-                    path = hint.get<std::string>();
+                    path = value.get<std::string>();
                 }
+                Serialized::DeserializeUUID(in, packed, Serialized::cUUIDToken, Serialized::cUUIDTokenPacked, uuid);
+            }
 
-                // the UUID decides, the asset may have been renamed since the reference was written
-                Lumen::UUID uuid = UUID_INVALID;
-                if (Serialized::DeserializeUUID(in, packed, Serialized::cUUIDToken, Serialized::cUUIDTokenPacked, uuid))
+            if (uuid != UUID_INVALID)
+            {
+                auto pathIt = mAssetPaths.find(uuid);
+                if (pathIt != mAssetPaths.end())
                 {
-                    auto pathIt = mAssetPaths.find(uuid);
-                    if (pathIt != mAssetPaths.end())
+                    Expected<AssetPtr> assetExpected = Load(type, pathIt->second);
+                    if (assetExpected.HasValue() || path.empty() || (Normalize(path) == pathIt->second))
                     {
-                        Expected<AssetPtr> assetExpected = Load(type, pathIt->second);
-                        if (assetExpected.HasValue() || path.empty() || (Normalize(path) == pathIt->second))
-                        {
-                            return assetExpected;
-                        }
+                        return assetExpected;
                     }
+                }
+                else if (path.empty())
+                {
+                    return Expected<AssetPtr>::Unexpected(std::format("No asset has the UUID {}", UUIDToString(uuid)));
                 }
             }
             if (path.empty())
             {
-                return Expected<AssetPtr>::Unexpected("Asset reference without a known UUID or a path");
+                return Expected<AssetPtr>::Unexpected("Asset reference without a UUID");
             }
             return Load(type, path);
         }
@@ -1254,18 +1273,28 @@ Expected<AssetPtr> AssetManager::Load(const AssetInfoPtr &assetInfo)
     return Hidden::gAssetManagerImpl->Load(assetInfo);
 }
 
-/// serialize a reference to an asset: its UUID, which follows the asset when it is renamed, and its path as a hint
-void AssetManager::SerializeReference(Serialized::Type &out, bool packed, const Asset &asset)
+/// serialize a reference to an asset, its UUID, 8 bytes in packed data and its string otherwise
+bool AssetManager::SerializeReference(Serialized::Type &out, bool packed, const Asset &asset)
 {
-    out = packed ? Serialized::Type::array() : Serialized::Type::object();
-    if (asset.GetUUID() != UUID_INVALID)
+    const UUID uuid = asset.GetUUID();
+    if (uuid == UUID_INVALID)
     {
-        Serialized::SerializeUUID(out, packed, Serialized::cUUIDToken, Serialized::cUUIDTokenPacked, asset.GetUUID());
+        DebugLog::Error("Unable to reference asset {}, it has no UUID", asset.Path().generic_string());
+        return false;
     }
-    Serialized::SerializeValue(out, packed, Serialized::cPathToken, Serialized::cPathTokenPacked, asset.Path().generic_string());
+    if (packed)
+    {
+        const byte *ptr = reinterpret_cast<const byte *>(&uuid);
+        out = Serialized::Type::binary({ ptr, ptr + sizeof(uuid) });
+    }
+    else
+    {
+        out = UUIDToString(uuid);
+    }
+    return true;
 }
 
-/// load the asset of a serialized reference, by its UUID when an asset has it, otherwise by its path
+/// load the asset of a serialized reference, the one that has the UUID
 Expected<AssetPtr> AssetManager::LoadReference(HashType type, const Serialized::Type &in, bool packed)
 {
     return Hidden::gAssetManagerImpl->LoadReference(type, in, packed);

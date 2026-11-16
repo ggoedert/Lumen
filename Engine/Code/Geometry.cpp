@@ -28,14 +28,13 @@ public:
     /// serialize
     void Serialize(Serialized::Type &out, bool packed) const
     {
-        // a geometry has no mesh until one is set
-        if (!mMesh)
+        // a geometry has no mesh until one is set, one without a UUID can not be referenced
+        Serialized::Type reference;
+        if (!mMesh || !AssetManager::SerializeReference(reference, packed, *mMesh))
         {
             out = Serialized::Type::object();
             return;
         }
-        Serialized::Type reference;
-        AssetManager::SerializeReference(reference, packed, *mMesh);
         Serialized::SerializeValue(out, packed, Serialized::cMeshTypeToken, Serialized::cMeshTypeTokenPacked, reference);
     }
 

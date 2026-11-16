@@ -96,10 +96,10 @@ namespace Lumen
         /// load asset from asset info
         Expected<AssetPtr> Load(const AssetInfoPtr &assetInfo);
 
-        /// serialize a reference to an asset: its UUID, which follows the asset when it is renamed, and its path as a hint
-        void SerializeReference(Serialized::Type &out, bool packed, const Asset &asset);
+        /// serialize a reference to an asset, its UUID, which stays with the asset when it is renamed or moved, returns false for an asset without a UUID
+        [[nodiscard]] bool SerializeReference(Serialized::Type &out, bool packed, const Asset &asset);
 
-        /// load the asset of a serialized reference, by its UUID when an asset has it, otherwise by its path, a reference that is only a path is still read
+        /// load the asset of a serialized reference, the one that has the UUID, the references written before, a UUID with a path or only a path, are still read
         Expected<AssetPtr> LoadReference(HashType type, const Serialized::Type &in, bool packed);
 
         /// load asset from its Library when there is no valid entry

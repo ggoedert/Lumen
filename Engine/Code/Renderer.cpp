@@ -34,14 +34,13 @@ public:
     /// serialize
     void Serialize(Serialized::Type &out, bool packed) const
     {
-        // a renderer has no material until one is set
-        if (!mMaterial)
+        // a renderer has no material until one is set, one without a UUID can not be referenced
+        Serialized::Type reference;
+        if (!mMaterial || !AssetManager::SerializeReference(reference, packed, *mMaterial))
         {
             out = Serialized::Type::object();
             return;
         }
-        Serialized::Type reference;
-        AssetManager::SerializeReference(reference, packed, *mMaterial);
         Serialized::SerializeValue(out, packed, Serialized::cMaterialTypeToken, Serialized::cMaterialTypeTokenPacked, reference);
     }
 
