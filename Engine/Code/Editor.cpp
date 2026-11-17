@@ -8,6 +8,7 @@
 #include "lEditor.h"
 #include "lEditorPreferences.h"
 #include "lEditorScene.h"
+#include "lEditorGame.h"
 #include "lEditorSelection.h"
 #include "lEditorHierarchy.h"
 #include "lEditorInspector.h"
@@ -34,7 +35,10 @@ class Editor::Impl
 
 public:
     /// settings version
-    inline static constexpr dword SettingsVersion = 0x0003;
+    inline static constexpr dword SettingsVersion = 0x0004;
+
+    /// number of scene panels, each one looks at the scene from a camera of its own
+    inline static constexpr size_t ScenePanelCount = 4;
 
     /// editor settings
     struct Settings
@@ -48,8 +52,11 @@ public:
         /// inspector window visibility
         bool inspector = true;
 
-        /// scene window visibility
-        bool scene = true;
+        /// scene windows visibility, the first one is shown
+        bool scene[ScenePanelCount] = { true };
+
+        /// game window visibility
+        bool game = true;
 
         /// content window visibility
         bool content = true;
@@ -128,8 +135,11 @@ private:
     /// app inspector
     EditorInspectorPtr mEditorInspector;
 
-    /// app scene
-    EditorScenePtr mEditorScene;
+    /// app scenes
+    std::vector<EditorScenePtr> mEditorScenes;
+
+    /// app game
+    EditorGamePtr mEditorGame;
 
     /// app content
     EditorContentPtr mEditorContent;
@@ -142,8 +152,12 @@ private:
 Editor::Impl::Impl(const ApplicationWeakPtr &application) :
     mViewport(nullptr), mDockMainId(0), mApplication(application), mNeedLayoutSetup(true), mSelection(EditorSelection::MakePtr()),
     mEditorPreferences(EditorPreferences::MakePtr()), mEditorHierarchy(EditorHierarchy::MakePtr(mSelection)), mEditorInspector(EditorInspector::MakePtr(mSelection)),
-    mEditorScene(EditorScene::MakePtr(mSelection))
+    mEditorGame(EditorGame::MakePtr())
 {
+    for (size_t i = 0; i < ScenePanelCount; i++)
+    {
+        mEditorScenes.push_back(EditorScene::MakePtr(mSelection, static_cast<int>(i)));
+    }
     Lumen::EnginePtr engine;
     if (Lumen::ApplicationPtr applicationLock = mApplication.lock())
     {
@@ -209,7 +223,11 @@ void Editor::Impl::Initialize()
                     mSettings.version = inEditorSettings.value("Version", mSettings.version);
                     mSettings.hierarchy = inEditorSettings.value(EditorHierarchy::Name(), mSettings.hierarchy);
                     mSettings.inspector = inEditorSettings.value(EditorInspector::Name(), mSettings.inspector);
-                    mSettings.scene = inEditorSettings.value(EditorScene::Name(), mSettings.scene);
+                    for (size_t i = 0; i < ScenePanelCount; i++)
+                    {
+                        mSettings.scene[i] = inEditorSettings.value(mEditorScenes[i]->Name(), mSettings.scene[i]);
+                    }
+                    mSettings.game = inEditorSettings.value(EditorGame::Name(), mSettings.game);
                     mSettings.content = inEditorSettings.value(EditorContent::Name(), mSettings.content);
                     mSettings.log = inEditorSettings.value(EditorLog::Name(), mSettings.log);
                     mSettings.theme = inEditorSettings.value("Theme", mSettings.theme);
@@ -256,7 +274,11 @@ void Editor::Impl::Shutdown()
             outEditorSettings["Version"] = SettingsVersion;
             outEditorSettings[EditorHierarchy::Name()] = mEditorHierarchy->Visible();
             outEditorSettings[EditorInspector::Name()] = mEditorInspector->Visible();
-            outEditorSettings[EditorScene::Name()] = mEditorScene->Visible();
+            for (const EditorScenePtr &editorScene : mEditorScenes)
+            {
+                outEditorSettings[editorScene->Name()] = editorScene->Visible();
+            }
+            outEditorSettings[EditorGame::Name()] = mEditorGame->Visible();
             outEditorSettings[EditorContent::Name()] = mEditorContent->Visible();
             outEditorSettings[EditorLog::Name()] = mEditorLog->Visible();
             outEditorSettings["Theme"] = mEditorPreferences->GetTheme();
@@ -292,7 +314,11 @@ void Editor::Impl::FirstRun()
     mEditorPreferences->Show(false);
     mEditorHierarchy->Show(mSettings.hierarchy);
     mEditorInspector->Show(mSettings.inspector);
-    mEditorScene->Show(mSettings.scene);
+    for (size_t i = 0; i < ScenePanelCount; i++)
+    {
+        mEditorScenes[i]->Show(mSettings.scene[i]);
+    }
+    mEditorGame->Show(mSettings.game);
     mEditorContent->Show(mSettings.content);
     mEditorLog->Show(mSettings.log);
 
@@ -338,7 +364,11 @@ void Editor::Impl::Run()
     mEditorPreferences->Run(engine);
     mEditorHierarchy->Run();
     mEditorInspector->Run();
-    mEditorScene->Run(engine);
+    for (const EditorScenePtr &editorScene : mEditorScenes)
+    {
+        editorScene->Run(engine);
+    }
+    mEditorGame->Run(engine);
     mEditorContent->Run();
     mEditorLog->Run();
     RunStatusBar();
@@ -366,7 +396,11 @@ void Editor::Impl::ResetLayout()
     // dock the windows
     ImGui::DockBuilderDockWindow(EditorHierarchy::Name(), dockLeftId);
     ImGui::DockBuilderDockWindow(EditorInspector::Name(), dockRightId);
-    ImGui::DockBuilderDockWindow(EditorScene::Name(), mDockMainId);
+    for (const EditorScenePtr &editorScene : mEditorScenes)
+    {
+        ImGui::DockBuilderDockWindow(editorScene->Name(), mDockMainId);
+    }
+    ImGui::DockBuilderDockWindow(EditorGame::Name(), mDockMainId);
     ImGui::DockBuilderDockWindow(EditorContent::Name(), dockDownId);
     ImGui::DockBuilderDockWindow(EditorLog::Name(), dockDownId);
 
@@ -375,11 +409,15 @@ void Editor::Impl::ResetLayout()
     mEditorPreferences->Show(false);
     mEditorHierarchy->Show(true);
     mEditorInspector->Show(true);
-    mEditorScene->Show(true);
+    for (size_t i = 0; i < ScenePanelCount; i++)
+    {
+        mEditorScenes[i]->Show(i == 0);
+    }
+    mEditorGame->Show(true);
     mEditorContent->Show(true);
     mEditorLog->Show(true);
 
-    ImGui::SetWindowFocus(EditorScene::Name());
+    ImGui::SetWindowFocus(mEditorScenes.front()->Name());
 }
 
 /// whether the current scene can be saved: there is one and the game is stopped, a scene that plays has the state of the run, and it keeps
@@ -461,10 +499,18 @@ void Editor::Impl::RunTopBar()
                 mEditorInspector->Show(true);
                 ImGui::SetWindowFocus(EditorInspector::Name());
             }
-            if (ImGui::MenuItem(EditorScene::Name()))
+            for (const EditorScenePtr &editorScene : mEditorScenes)
             {
-                mEditorScene->Show(true);
-                ImGui::SetWindowFocus(EditorScene::Name());
+                if (ImGui::MenuItem(editorScene->Name()))
+                {
+                    editorScene->Show(true);
+                    ImGui::SetWindowFocus(editorScene->Name());
+                }
+            }
+            if (ImGui::MenuItem(EditorGame::Name()))
+            {
+                mEditorGame->Show(true);
+                ImGui::SetWindowFocus(EditorGame::Name());
             }
             if (ImGui::MenuItem(EditorContent::Name()))
             {

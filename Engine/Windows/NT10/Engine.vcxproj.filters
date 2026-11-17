@@ -122,6 +122,9 @@
     <ClInclude Include="..\..\Include\lCamera.h">
       <Filter>Header Files\Components</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Include\lCameraBase.h">
+      <Filter>Header Files\Components</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Include\lComponent.h">
       <Filter>Header Files\Components</Filter>
     </ClInclude>
@@ -209,6 +212,12 @@
     <ClInclude Include="..\..\Include\lEditorScene.h">
       <Filter>Header Files\Editor</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Include\lEditorGame.h">
+      <Filter>Header Files\Editor</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Include\lEditorCamera.h">
+      <Filter>Header Files\Editor</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Include\lEditorHierarchy.h">
       <Filter>Header Files\Editor</Filter>
     </ClInclude>
@@ -290,6 +299,9 @@
       <Filter>Source Files\Systems\Windows</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Code\Camera.cpp">
+      <Filter>Source Files\Components</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Code\CameraBase.cpp">
       <Filter>Source Files\Components</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Code\Geometry.cpp">
@@ -374,6 +386,12 @@
       <Filter>Source Files\Editor</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Code\EditorScene.cpp">
+      <Filter>Source Files\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Code\EditorGame.cpp">
+      <Filter>Source Files\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Code\EditorCamera.cpp">
       <Filter>Source Files\Editor</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Code\EditorHierarchy.cpp">

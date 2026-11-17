@@ -309,6 +309,7 @@
     <ClInclude Include="..\..\Include\lApplication.h" />
     <ClInclude Include="..\..\Include\lBehavior.h" />
     <ClInclude Include="..\..\Include\lCamera.h" />
+    <ClInclude Include="..\..\Include\lCameraBase.h" />
     <ClInclude Include="..\..\Include\lComponent.h" />
     <ClInclude Include="..\..\Include\lConcurrentBatchQueue.h" />
     <ClInclude Include="..\..\Include\lDebugLog.h" />
@@ -324,6 +325,8 @@
     <ClInclude Include="..\..\Include\lEditorLog.h" />
     <ClInclude Include="..\..\Include\lEditorPreferences.h" />
     <ClInclude Include="..\..\Include\lEditorScene.h" />
+    <ClInclude Include="..\..\Include\lEditorGame.h" />
+    <ClInclude Include="..\..\Include\lEditorCamera.h" />
     <ClInclude Include="..\..\Include\lEditorSelection.h" />
     <ClInclude Include="..\..\Include\lEngine.h" />
     <ClInclude Include="..\..\Include\lEvent.h" />
@@ -371,6 +374,7 @@
     <ClCompile Include="..\..\Code\Behavior.cpp" />
     <ClCompile Include="..\..\Code\BuiltinResources.cpp" />
     <ClCompile Include="..\..\Code\Camera.cpp" />
+    <ClCompile Include="..\..\Code\CameraBase.cpp" />
     <ClCompile Include="..\..\Code\Component.cpp" />
     <ClCompile Include="..\..\Code\DebugLog.cpp" />
     <ClCompile Include="..\..\Code\Editor.cpp" />
@@ -380,6 +384,8 @@
     <ClCompile Include="..\..\Code\EditorLog.cpp" />
     <ClCompile Include="..\..\Code\EditorPreferences.cpp" />
     <ClCompile Include="..\..\Code\EditorScene.cpp" />
+    <ClCompile Include="..\..\Code\EditorGame.cpp" />
+    <ClCompile Include="..\..\Code\EditorCamera.cpp" />
     <ClCompile Include="..\..\Code\EditorSelection.cpp" />
     <ClCompile Include="..\..\Code\Engine.cpp" />
     <ClCompile Include="..\..\Code\Event.cpp" />

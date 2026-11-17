@@ -5,6 +5,7 @@
 //==============================================================================================================================================================================
 #pragma once
 
+#include "lId.h"
 #include "lMath.h"
 #include "lRenderCommand.h"
 
@@ -13,7 +14,7 @@ namespace Lumen
 {
     CLASS_UNIQUE_PTR_DEF(SetCamera);
 
-    /// SetCamera class, the frame is drawn from the first camera posted for it
+    /// SetCamera class, a render view is drawn from the first camera posted for it in the frame
     class SetCamera : public RenderCommand
     {
         CLASS_NO_DEFAULT_CTOR(SetCamera);
@@ -21,13 +22,17 @@ namespace Lumen
 
     public:
         /// construct unique pointer
-        static SetCameraUniquePtr MakeUniquePtr(const Math::Matrix44 &world, float fieldOfView, float nearPlane, float farPlane, const Math::Vector4 &backgroundColor)
+        static SetCameraUniquePtr MakeUniquePtr(Id::Type viewId, const Math::Matrix44 &world, float fieldOfView, float nearPlane, float farPlane,
+            const Math::Vector4 &backgroundColor)
         {
-            return SetCameraUniquePtr(new SetCamera(world, fieldOfView, nearPlane, farPlane, backgroundColor));
+            return SetCameraUniquePtr(new SetCamera(viewId, world, fieldOfView, nearPlane, farPlane, backgroundColor));
         };
 
         /// destroys set camera
         ~SetCamera() override = default;
+
+        /// render view the camera is for, Engine::cGameView is the view of the game
+        Id::Type mViewId;
 
         /// world matrix of the camera, it looks along its z axis
         Math::Matrix44 mWorld;
@@ -46,7 +51,8 @@ namespace Lumen
 
     private:
         /// constructor
-        explicit SetCamera(const Math::Matrix44 &world, float fieldOfView, float nearPlane, float farPlane, const Math::Vector4 &backgroundColor) :
-            RenderCommand(Type()), mWorld(world), mFieldOfView(fieldOfView), mNearPlane(nearPlane), mFarPlane(farPlane), mBackgroundColor(backgroundColor) {}
+        explicit SetCamera(Id::Type viewId, const Math::Matrix44 &world, float fieldOfView, float nearPlane, float farPlane, const Math::Vector4 &backgroundColor) :
+            RenderCommand(Type()), mViewId(viewId), mWorld(world), mFieldOfView(fieldOfView), mNearPlane(nearPlane), mFarPlane(farPlane),
+            mBackgroundColor(backgroundColor) {}
     };
 }

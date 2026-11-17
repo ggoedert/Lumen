@@ -57,6 +57,16 @@ void SceneManager::Initialize()
     {
         Hidden::gSceneManagerState = std::make_unique<Hidden::SceneManagerState>();
     }
+
+    // the engine components register their makers from static initializers, that run only when their object files are linked, and a static
+    // library links an object file only when it is referenced: checking their makers by name references them
+    const auto &makers = Hidden::GetComponentMakers();
+    const std::pair<HashType, std::string_view> engineComponents[] = {
+        { Camera::Type(), Camera::Name() }, { Geometry::Type(), Geometry::Name() }, { Renderer::Type(), Renderer::Name() } };
+    for (const auto &[type, name] : engineComponents)
+    {
+        L_CHECK_MSG(makers.contains(type), "Component type '{}' has no maker", name);
+    }
 }
 
 /// shutdown scene manager namespace

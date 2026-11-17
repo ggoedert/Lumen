@@ -32,6 +32,9 @@ namespace Lumen
         CLASS_NO_COPY_MOVE(Engine);
 
     public:
+        /// render view of the game, the one the camera of a scene is posted for: the screen in a game build, the Game panel in the editor
+        static constexpr Id::Type cGameView = 0;
+
 #ifdef EDITOR
         struct Settings
         {
@@ -123,11 +126,19 @@ namespace Lumen
         /// release a mesh
         void ReleaseMesh(Id::Type meshId);
 
-        /// set render texture size
-        void SetRenderTextureSize(Id::Type texId, Math::Int2 size);
+#ifdef EDITOR
+        /// create a render view, a target the scene is drawn into from the camera posted for it, for a panel of the editor to show
+        [[nodiscard]] Id::Type CreateRenderView();
 
-        /// get render texture id
-        qword GetRenderTextureHandle(Id::Type texId);
+        /// release a render view, the view of the game is never released
+        void ReleaseRenderView(Id::Type viewId);
+
+        /// set the size a render view is shown with, in every frame that shows it: a view is drawn only in those frames
+        void SetRenderViewSize(Id::Type viewId, Math::Int2 size);
+
+        /// get the handle the UI shows a render view with, its color or its depth, zero while the view has nothing to show
+        [[nodiscard]] qword GetRenderViewHandle(Id::Type viewId, bool depth);
+#endif
 
     private:
         /// constructor

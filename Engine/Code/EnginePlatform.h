@@ -93,11 +93,19 @@ namespace Lumen
         /// release a mesh
         virtual void ReleaseMesh(Id::Type meshId) = 0;
 
-        /// set render texture size
-        virtual void SetRenderTextureSize(Id::Type texId, Math::Int2 size) = 0;
+#ifdef EDITOR
+        /// create a render view
+        virtual Id::Type CreateRenderView() = 0;
 
-        /// get render texture id
-        virtual qword GetRenderTextureHandle(Id::Type texId) = 0;
+        /// release a render view
+        virtual void ReleaseRenderView(Id::Type viewId) = 0;
+
+        /// set the size a render view is shown with, a view is drawn only in the frames that set it
+        virtual void SetRenderViewSize(Id::Type viewId, Math::Int2 size) = 0;
+
+        /// get the handle the UI shows a render view with, its color or its depth, zero while the view has nothing to show
+        virtual qword GetRenderViewHandle(Id::Type viewId, bool depth) = 0;
+#endif
 
     private:
         /// owner

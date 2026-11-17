@@ -6,6 +6,7 @@
 #pragma once
 
 #include "lComponent.h"
+#include "lCameraBase.h"
 
 /// Lumen namespace
 namespace Lumen
@@ -13,8 +14,8 @@ namespace Lumen
     CLASS_PTR_DEF(Camera);
     CLASS_WEAK_PTR_DEF(Camera);
 
-    /// Camera class
-    class Camera : public Component
+    /// Camera class, the camera of the game: a component, it is where its entity is, and the view of the game is drawn from it
+    class Camera : public Component, public CameraBase
     {
         CLASS_NO_DEFAULT_CTOR(Camera);
         CLASS_NO_COPY_MOVE(Camera);
@@ -27,26 +28,8 @@ namespace Lumen
         /// deserialize
         void Deserialize(const Serialized::Type &in, bool packed) override;
 
-        /// get the camera's background color
-        [[nodiscard]] const Math::Vector4 &GetBackgroundColor() const;
-
-        /// set the camera's background color
-        void SetBackgroundColor(const Math::Vector4 &backgroundColor);
-
-        /// get the vertical field of view, in degrees
-        [[nodiscard]] float GetFieldOfView() const;
-
-        /// set the vertical field of view, in degrees
-        void SetFieldOfView(float fieldOfView);
-
-        /// get the distance of the near plane
-        [[nodiscard]] float GetNearPlane() const;
-
-        /// get the distance of the far plane
-        [[nodiscard]] float GetFarPlane() const;
-
-        /// set the distances of the near and far planes
-        void SetPlanes(float nearPlane, float farPlane);
+        /// get the world matrix of the camera, the one of its entity
+        void GetWorldMatrix(Math::Matrix44 &world) const override;
 
 #ifdef EDITOR
         /// get the properties the editor shows

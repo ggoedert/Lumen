@@ -6,16 +6,17 @@
 #ifdef EDITOR
 
 #include "lEditorScene.h"
+#include "lEditorCamera.h"
 #include "lEditorSelection.h"
 #include "lImGuiLib.h"
 #include "lEngine.h"
-#include "lCamera.h"
 #include "lEntity.h"
 #include "lTransform.h"
-#include "lSceneManager.h"
 
 /// \cond
 #include <cmath>
+#include <format>
+#include <string>
 /// \endcond
 
 using namespace Lumen;
@@ -28,8 +29,9 @@ class EditorScene::Impl
     CLASS_PTR_UNIQUEMAKER(Impl);
 
 public:
-    /// constructs editor
-    explicit Impl(const EditorSelectionPtr &selection) : mSelection(selection), mWindowOpen(true)
+    /// constructs editor scene, the first panel is named Scene, the others get their number
+    explicit Impl(const EditorSelectionPtr &selection, int index) :
+        mName((index == 0) ? std::string("Scene") : std::format("Scene {}", index + 1)), mSelection(selection), mWindowOpen(true)
     {
         mSelectionCallback = mSelection->AddCallback([this](const EntityWeakPtr &entity) { OnSelection(entity); });
     }
@@ -41,48 +43,62 @@ public:
     }
 
     /// editor scene dialog name
-    static const char *Name()
+    const char *Name() const
     {
-        return sName;
+        return mName.c_str();
     }
 
     /// run editor scene
     void Run(Lumen::EnginePtr engine)
     {
-        if (mWindowOpen)
+        // a closed panel keeps no render view
+        if (!mWindowOpen)
         {
-            if (!ImGui::Begin(sName, &mWindowOpen, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoFocusOnAppearing))
+            if (mViewId != Id::Invalid)
             {
-                ImGui::End();
-                return;
+                engine->ReleaseRenderView(mViewId);
+                mViewId = Id::Invalid;
             }
-
-            // combo box to switch render targets
-            static int currentRenderTarget = 0; // 0 - RenderTexture / 1 - DepthStencil
-            const char *renderTargets[] = { "RenderTexture", "DepthStencil" };
-
-            // calc the width required by the combo box
-            float maxWidth = 0;
-            for (int i = 0; i < IM_ARRAYSIZE(renderTargets); i++)
-            {
-                float width = ImGui::CalcTextSize(renderTargets[i]).x;
-                if (width > maxWidth) maxWidth = width;
-            }
-            float totalWidth = maxWidth + ImGui::GetStyle().FramePadding.x * 2.0f + ImGui::GetFrameHeight();
-
-            // draw the combo box
-            ImGui::SetNextItemWidth(totalWidth);
-            if (ImGui::Combo("##RenderTarget", &currentRenderTarget, renderTargets, IM_ARRAYSIZE(renderTargets))) {}
-
-            // draw the render texture in the remaining space
-            Id::Type texId = static_cast<Id::Type>(currentRenderTarget);
-            ImVec2 viewportPanelSize = ImGui::GetContentRegionAvail();
-            engine->SetRenderTextureSize(texId, { static_cast<int>(viewportPanelSize.x), static_cast<int>(viewportPanelSize.y) });
-            ImGui::Image(engine->GetRenderTextureHandle(texId), viewportPanelSize);
-            RunGizmo(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
-
-            ImGui::End();
+            mFlying = false;
+            return;
         }
+
+        if (!ImGui::Begin(mName.c_str(), &mWindowOpen, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoFocusOnAppearing))
+        {
+            // a panel that is not seen, a tab behind another one, is not drawn
+            mFlying = false;
+            ImGui::End();
+            return;
+        }
+
+        // draw the view of the panel in all its space, from the camera of the panel
+        const ImVec2 viewportPanelSize = ImGui::GetContentRegionAvail();
+        if ((viewportPanelSize.x >= 1.f) && (viewportPanelSize.y >= 1.f))
+        {
+            if (mViewId == Id::Invalid)
+            {
+                mViewId = engine->CreateRenderView();
+            }
+            engine->SetRenderViewSize(mViewId, { static_cast<int>(viewportPanelSize.x), static_cast<int>(viewportPanelSize.y) });
+
+            // a view has nothing to show before it was drawn once
+            if (const qword handle = engine->GetRenderViewHandle(mViewId, false))
+            {
+                ImGui::Image(handle, viewportPanelSize);
+            }
+            else
+            {
+                ImGui::Dummy(viewportPanelSize);
+            }
+            const ImVec2 imageMin = ImGui::GetItemRectMin();
+            const ImVec2 imageMax = ImGui::GetItemRectMax();
+
+            RunCamera(ImGui::IsItemHovered());
+            mCamera.Post(*engine, mViewId);
+            RunGizmo(imageMin, imageMax);
+        }
+
+        ImGui::End();
     }
 
     /// return editor scene window visibility
@@ -98,6 +114,36 @@ public:
     }
 
 private:
+    /// move the camera of the panel: while the right mouse button, pressed on the view, is held, the mouse turns the camera,
+    /// W, A, S and D move it forward, left, back and right, E and Q up and down, and Shift makes it faster
+    void RunCamera(bool hovered)
+    {
+        if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right))
+        {
+            // the keys go to the camera, not to a field that was being edited
+            mFlying = true;
+            ImGui::SetWindowFocus();
+        }
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Right))
+        {
+            mFlying = false;
+        }
+        if (!mFlying)
+        {
+            return;
+        }
+
+        const ImGuiIO &io = ImGui::GetIO();
+        mCamera.Turn(io.MouseDelta.x * sTurnSpeed, io.MouseDelta.y * sTurnSpeed);
+
+        const float distance = sMoveSpeed * io.DeltaTime * (io.KeyShift ? sFastFactor : 1.f);
+        const auto axis = [](ImGuiKey positive, ImGuiKey negative)
+        {
+            return (ImGui::IsKeyDown(positive) ? 1.f : 0.f) - (ImGui::IsKeyDown(negative) ? 1.f : 0.f);
+        };
+        mCamera.Move(Math::Vector3(axis(ImGuiKey_D, ImGuiKey_A) * distance, axis(ImGuiKey_E, ImGuiKey_Q) * distance, axis(ImGuiKey_W, ImGuiKey_S) * distance));
+    }
+
     /// called when the selection changes, a stub: it only keeps the entity the gizmo is drawn at, a tool that moves or controls the selected
     /// object starts and ends here
     void OnSelection(const EntityWeakPtr &entity)
@@ -109,26 +155,18 @@ private:
     void RunGizmo(const ImVec2 &imageMin, const ImVec2 &imageMax)
     {
         EntityPtr entity = mGizmoEntity.lock();
-        if (!entity)
+        TransformPtr transform = entity ? entity->Transform().lock() : nullptr;
+        const float width = imageMax.x - imageMin.x;
+        const float height = imageMax.y - imageMin.y;
+        if (!transform || (width < 1.f) || (height < 1.f))
         {
             return;
         }
 
-        // the frame is drawn from the first camera of the scene, the gizmo is projected the same way
-        const Components cameras = SceneManager::GetComponents(Camera::Type());
-        CameraPtr camera = cameras.empty() ? nullptr : static_pointer_cast<Camera>(cameras.front().lock());
-        EntityPtr cameraEntity = camera ? camera->Entity().lock() : nullptr;
-        TransformPtr cameraTransform = cameraEntity ? cameraEntity->Transform().lock() : nullptr;
-        TransformPtr transform = entity->Transform().lock();
-        const float width = imageMax.x - imageMin.x;
-        const float height = imageMax.y - imageMin.y;
-        if (!cameraTransform || !transform || (width < 1.f) || (height < 1.f))
-        {
-            return;
-        }
+        // the view is drawn from the camera of the panel, the gizmo is projected the same way
         Math::Matrix44 cameraWorld;
         Math::Matrix44 world;
-        cameraTransform->GetWorldMatrix(cameraWorld);
+        mCamera.GetWorldMatrix(cameraWorld);
         transform->GetWorldMatrix(world);
 
         // the rows of a world matrix are the three axes and the position
@@ -140,7 +178,7 @@ private:
         const Math::Vector3 forward = row(cameraWorld, 2);
         const Math::Vector3 eye = row(cameraWorld, 3);
         const float determinant = dot(right, cross(up, forward));
-        const float tanHalfFieldOfView = std::tan(Math::ToRadians(camera->GetFieldOfView()) * 0.5f);
+        const float tanHalfFieldOfView = std::tan(Math::ToRadians(mCamera.GetFieldOfView()) * 0.5f);
         if ((std::abs(determinant) < 1e-12f) || (tanHalfFieldOfView <= 0.f))
         {
             return;
@@ -154,7 +192,7 @@ private:
             const float x = dot(offset, cross(up, forward)) / determinant;
             const float y = dot(offset, cross(forward, right)) / determinant;
             depth = dot(offset, cross(right, up)) / determinant;
-            if (depth <= camera->GetNearPlane())
+            if (depth <= mCamera.GetNearPlane())
             {
                 return false;
             }
@@ -194,11 +232,20 @@ private:
         drawList->PopClipRect();
     }
 
-    /// editor log dialog name
-    inline static const char *sName = "Scene";
-
     /// length of the axes of the gizmo, in font sizes
     inline static constexpr float sGizmoSize = 6.f;
+
+    /// degrees the camera turns for a pixel the mouse moves
+    inline static constexpr float sTurnSpeed = 0.2f;
+
+    /// distance the camera moves in a second
+    inline static constexpr float sMoveSpeed = 5.f;
+
+    /// how much faster the camera moves with Shift
+    inline static constexpr float sFastFactor = 4.f;
+
+    /// editor scene dialog name
+    std::string mName;
 
     /// selection of the editor
     EditorSelectionPtr mSelection;
@@ -209,28 +256,37 @@ private:
     /// entity the gizmo is drawn at
     EntityWeakPtr mGizmoEntity;
 
+    /// camera of the panel
+    EditorCamera mCamera;
+
+    /// render view of the panel, the scene drawn from its camera, created when the panel is first seen
+    Id::Type mViewId = Id::Invalid;
+
+    /// the right mouse button was pressed on the view and is held, the mouse and the keys move the camera
+    bool mFlying = false;
+
     /// window open
     bool mWindowOpen;
 };
 
 //==============================================================================================================================================================================
 
-/// constructs editor
-EditorScene::EditorScene(const EditorSelectionPtr &selection) : mImpl(EditorScene::Impl::MakeUniquePtr(selection)) {}
+/// constructs editor scene
+EditorScene::EditorScene(const EditorSelectionPtr &selection, int index) : mImpl(EditorScene::Impl::MakeUniquePtr(selection, index)) {}
 
 /// destructor
 EditorScene::~EditorScene() = default;
 
-/// creates a smart pointer version of the editor log
-EditorScenePtr EditorScene::MakePtr(const EditorSelectionPtr &selection)
+/// creates a smart pointer version of the editor scene
+EditorScenePtr EditorScene::MakePtr(const EditorSelectionPtr &selection, int index)
 {
-    return EditorScenePtr(new EditorScene(selection));
+    return EditorScenePtr(new EditorScene(selection, index));
 }
 
-/// editor scene dialog name
-const char *EditorScene::Name()
+/// editor scene dialog name, of this panel
+const char *EditorScene::Name() const
 {
-    return Impl::Name();
+    return mImpl->Name();
 }
 
 /// run editor scene

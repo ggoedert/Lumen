@@ -35,6 +35,7 @@ using namespace Lumen;
 
 /// \cond
 #include <deque>
+#include <map>
 /// \endcond
 
 using Microsoft::WRL::ComPtr;
@@ -123,20 +124,29 @@ namespace Lumen::Windows::NT10
         /// release a mesh
         void ReleaseMesh(Id::Type meshId) override;
 
-        /// set render texture size
-        void SetRenderTextureSize(Id::Type texId, Math::Int2 size) override;
+#ifdef EDITOR
+        /// create a render view
+        Id::Type CreateRenderView() override;
 
-        /// get render texture id
-        qword GetRenderTextureHandle(Id::Type texId) override;
+        /// release a render view
+        void ReleaseRenderView(Id::Type viewId) override;
+
+        /// set the size a render view is shown with, a view is drawn only in the frames that set it
+        void SetRenderViewSize(Id::Type viewId, Math::Int2 size) override;
+
+        /// get the handle the UI shows a render view with, its color or its depth, zero while the view has nothing to show
+        qword GetRenderViewHandle(Id::Type viewId, bool depth) override;
+#endif
 
     private:
         void Render();
 
-        void CreateNewDeviceDependentResources();
-        void CreateNewWindowSizeDependentResources();
+        /// draw the posted primitives into a target of a size, from a camera, and without one from a default view
+        void DrawScene(ID3D12GraphicsCommandList *commandList, const SetCamera *camera, D3D12_CPU_DESCRIPTOR_HANDLE rtv, D3D12_CPU_DESCRIPTOR_HANDLE dsv,
+            int width, int height);
 
+        void CreateNewDeviceDependentResources();
         void CreateDeviceDependentResources();
-        void CreateWindowSizeDependentResources();
 
 #ifdef EDITOR
         /// initialize the ImGui renderer backend on the current device
@@ -158,39 +168,54 @@ namespace Lumen::Windows::NT10
         std::unique_ptr<GraphicsMemory> mGraphicsMemory;
         std::unique_ptr<CommonStates> mStates;
 
-        SimpleMath::Matrix mView;
-        SimpleMath::Matrix mProj;
-
-        /// width over height of the scene target
-        float mAspect = 1.f;
-
-        /// color the scene target is cleared with
-        SimpleMath::Color mBackgroundColor { Colors::CornflowerBlue.v };
-
-        /// descriptors kept for the scene render targets and the editor UI, textures can not use them (a game build has neither)
+        /// descriptors kept for the render views and the editor UI, textures can not use them (a game build has neither)
 #ifdef EDITOR
-        static constexpr int cReservedDescriptors = 16;
+        static constexpr int cReservedDescriptors = 32;
 #else
         static constexpr int cReservedDescriptors = 0;
 #endif
 
         std::unique_ptr<DynamicDescriptorHeap> mResourceDescriptors;
 
-        /// render target resources (Scene -> Texture)
-        int mSceneWidth = 0;
-        int mSceneHeight = 0;
-        bool mSceneNeedsResize = false;
-        Microsoft::WRL::ComPtr<ID3D12Resource> mSceneRenderTarget;
-        Microsoft::WRL::ComPtr<ID3D12Resource> mSceneDepthStencil;
-        Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> mSceneRTVHeap;
-        Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> mSceneDSVHeap;
-        DynamicDescriptorHeap::IndexType mSceneSRVIndex = DynamicDescriptorHeap::InvalidIndex;
-        DynamicDescriptorHeap::IndexType mSceneDSVIndex = DynamicDescriptorHeap::InvalidIndex;
-        D3D12_RESOURCE_STATES mSceneState = D3D12_RESOURCE_STATE_COMMON;
-        D3D12_RESOURCE_STATES mSceneDepthState = D3D12_RESOURCE_STATE_COMMON;
+#ifdef EDITOR
+        /// render view, a target the scene is drawn into for a panel of the editor to show (Scene -> Texture)
+        struct RenderView
+        {
+            /// size the view is shown with
+            int mWidth = 0;
+            int mHeight = 0;
 
-        /// color the scene target was created with, its optimized clear value
-        SimpleMath::Color mSceneClearColor;
+            /// the size changed or the device was lost, the target is created again before it is drawn
+            bool mNeedsResize = true;
+
+            /// the view is shown in the frame, so it is drawn
+            bool mShown = false;
+
+            Microsoft::WRL::ComPtr<ID3D12Resource> mRenderTarget;
+            Microsoft::WRL::ComPtr<ID3D12Resource> mDepthStencil;
+            Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> mRTVHeap;
+            Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> mDSVHeap;
+            DynamicDescriptorHeap::IndexType mSRVIndex = DynamicDescriptorHeap::InvalidIndex;
+            DynamicDescriptorHeap::IndexType mDSVIndex = DynamicDescriptorHeap::InvalidIndex;
+            D3D12_RESOURCE_STATES mState = D3D12_RESOURCE_STATE_COMMON;
+            D3D12_RESOURCE_STATES mDepthState = D3D12_RESOURCE_STATE_COMMON;
+
+            /// color the target was created with, its optimized clear value
+            SimpleMath::Color mClearColor;
+        };
+
+        /// render views by id, the view of the game is always there
+        std::map<Id::Type, RenderView> mViews;
+
+        /// id of the next render view
+        Id::Type mNextViewId = Engine::cGameView + 1;
+
+        /// create the target of a render view, with its size and its clear color, false when the device has nothing left for it
+        bool CreateRenderViewResources(RenderView &renderView);
+
+        /// release the target of a render view, the GPU must be done with it
+        void ReleaseRenderViewResources(RenderView &renderView);
+#endif
 
         /// mesh, with the shape built for it on the device
         struct MeshData
@@ -252,6 +277,11 @@ namespace Lumen::Windows::NT10
         //   Add DeviceResources::c_AllowTearing to opt-in to variable rate displays.
         //   Add DeviceResources::c_EnableHDR for HDR10 display.
         mDeviceResources->RegisterDeviceNotify(this);
+
+#ifdef EDITOR
+        // the view of the game, the Game panel sets the size it is shown with
+        mViews[Engine::cGameView];
+#endif
     }
 
     /// destroys engine
@@ -305,23 +335,21 @@ namespace Lumen::Windows::NT10
 #ifdef EDITOR
         /// get cached settings
         Engine::Settings settings = GetSettings();
-        mSceneWidth = settings.mWidth;
-        mSceneHeight = settings.mHeight;
+        const int width = settings.mWidth;
+        const int height = settings.mHeight;
 #else
         RECT rc;
         GetClientRect(window, &rc);
         OnWindowSizeChanged(rc.right - rc.left, rc.bottom - rc.top);
-        mSceneWidth = rc.right - rc.left;
-        mSceneHeight = rc.bottom - rc.top;
+        const int width = rc.right - rc.left;
+        const int height = rc.bottom - rc.top;
 #endif
-        mSceneNeedsResize = false;
-        mDeviceResources->SetWindow(window, mSceneWidth, mSceneHeight);
+        mDeviceResources->SetWindow(window, width, height);
 
         mDeviceResources->CreateDeviceResources();
         CreateDeviceDependentResources();
 
         mDeviceResources->CreateWindowSizeDependentResources();
-        CreateWindowSizeDependentResources();
 
 #ifdef EDITOR
         // --------------------------------------------------------------
@@ -437,7 +465,6 @@ namespace Lumen::Windows::NT10
     bool EngineDX12::CreateNewResources()
     {
         CreateNewDeviceDependentResources();
-        CreateNewWindowSizeDependentResources();
         return true;
     }
 
@@ -476,20 +503,13 @@ namespace Lumen::Windows::NT10
         ImGui_ImplDX12_Shutdown();
         ImGui_ImplWin32_Shutdown();
         ImGui::DestroyContext();
-#endif
 
-        if (mSceneSRVIndex != DynamicDescriptorHeap::InvalidIndex)
+        // the GPU is idle, the targets of the render views are in no use
+        for (auto &[viewId, renderView] : mViews)
         {
-            mResourceDescriptors->Free(mSceneSRVIndex);
-            mSceneSRVIndex = DynamicDescriptorHeap::InvalidIndex;
+            ReleaseRenderViewResources(renderView);
         }
-        if (mSceneDSVIndex != DynamicDescriptorHeap::InvalidIndex)
-        {
-            mResourceDescriptors->Free(mSceneDSVIndex);
-            mSceneDSVIndex = DynamicDescriptorHeap::InvalidIndex;
-        }
-        mSceneRenderTarget.Reset();
-        mSceneDepthStencil.Reset();
+#endif
 
         mNewMeshes.clear();
         mNewShaders.clear();
@@ -582,7 +602,14 @@ namespace Lumen::Windows::NT10
     }
 
 #pragma region Frame Render
-    /// draws the scene
+    /// color a view is cleared with: the background color of its camera, a default color without a camera
+    static Color GetClearColor(const SetCamera *camera)
+    {
+        return camera ? Color(camera->mBackgroundColor.x, camera->mBackgroundColor.y, camera->mBackgroundColor.z, camera->mBackgroundColor.w) :
+            Color(Colors::CornflowerBlue.v);
+    }
+
+    /// draws the frame
     void EngineDX12::Render()
     {
         // don't try to render anything before the first Update
@@ -591,142 +618,97 @@ namespace Lumen::Windows::NT10
             return;
         }
 
-#ifdef EDITOR
-        if (mSceneNeedsResize)
-        {
-            mDeviceResources->WaitForGpu(); // Critical: don't delete resources in use
-            CreateWindowSizeDependentResources();
-            mSceneNeedsResize = false;
-        }
-#endif
-
-        // set the view, the projection and the background color from the first camera posted for the frame
-        // without a camera the frame keeps a default view and color
-        Matrix view = Matrix::CreateLookAt(Vector3(0.f, 1.f, -2.f), Vector3::Zero, Vector3::UnitY);
-        Matrix proj = Matrix::CreatePerspectiveFieldOfView(XM_PI / 4.f, mAspect, 0.1f, 10.f);
-        mBackgroundColor = Color(Colors::CornflowerBlue.v);
+        // a view is drawn from the first camera posted for it in the frame
+        std::map<Id::Type, const SetCamera *> cameras;
         for (auto &cmd : mRenderCommands)
         {
             if (cmd->Type() == SetCamera::Type())
             {
-                auto &camera = static_cast<SetCamera &>(*cmd);
-
-                // the view is the inverse of the camera world matrix, a camera looks along its z axis, so the projection is left handed
-                view = Matrix(*camera.mWorld).Invert();
-                proj = XMMatrixPerspectiveFovLH(XMConvertToRadians(camera.mFieldOfView), mAspect, camera.mNearPlane, camera.mFarPlane);
-                mBackgroundColor = Color(camera.mBackgroundColor.x, camera.mBackgroundColor.y, camera.mBackgroundColor.z, camera.mBackgroundColor.w);
-                break;
+                auto &camera = static_cast<const SetCamera &>(*cmd);
+                cameras.try_emplace(camera.mViewId, &camera);
             }
         }
-#ifdef EDITOR
-        // the scene target only clears fast with the color it was created with, so it is created again when the color changes,
-        // a frame that sets the same color again changes nothing
-        if (mBackgroundColor != mSceneClearColor)
+        const auto findCamera = [&cameras](Id::Type viewId) -> const SetCamera *
         {
-            mDeviceResources->WaitForGpu(); // Critical: don't delete resources in use
-            CreateWindowSizeDependentResources();
+            auto found = cameras.find(viewId);
+            return (found != cameras.end()) ? found->second : nullptr;
+        };
+
+#ifdef EDITOR
+        // the views to draw are the ones shown in the frame that have a camera, the view of the game is also drawn without one
+        std::vector<std::pair<RenderView *, const SetCamera *>> draws;
+        bool gpuIdle = false;
+        for (auto &[viewId, renderView] : mViews)
+        {
+            const bool shown = renderView.mShown;
+            renderView.mShown = false;
+            const SetCamera *camera = findCamera(viewId);
+            if (!shown || (!camera && (viewId != Engine::cGameView)))
+            {
+                continue;
+            }
+
+            // a target only clears fast with the color it was created with, so it is created again when the color changes, like when
+            // its size does, a frame that sets the same color again changes nothing
+            const Color clearColor = GetClearColor(camera);
+            if (renderView.mNeedsResize || (clearColor != renderView.mClearColor))
+            {
+                if (!gpuIdle)
+                {
+                    mDeviceResources->WaitForGpu(); // Critical: don't delete resources in use
+                    gpuIdle = true;
+                }
+                renderView.mNeedsResize = false;
+                renderView.mClearColor = clearColor;
+                CreateRenderViewResources(renderView);
+            }
+            if (renderView.mRenderTarget)
+            {
+                draws.emplace_back(&renderView, camera);
+            }
         }
 #endif
-        if ((view != mView) || (proj != mProj))
-        {
-            mView = view;
-            mProj = proj;
-            CreateNewWindowSizeDependentResources();
-        }
 
         // prepare the command list to render a new frame
         mDeviceResources->Prepare();
         auto commandList = mDeviceResources->GetCommandList();
 
-        // get render target view and resource
-        // this may be expanded for post effects later like Bloom, Motion Blur, or SSAO, with the use of multiple render targets/ping pong render targets
-        D3D12_CPU_DESCRIPTOR_HANDLE targetRtv;
-        D3D12_CPU_DESCRIPTOR_HANDLE stencilDsv;
-        ID3D12Resource *targetResource;
-        ID3D12Resource *stencilResource;
-#ifdef EDITOR
-        // render to the texture so ImGui can display it in a window
-        targetRtv = mSceneRTVHeap->GetCPUDescriptorHandleForHeapStart();
-        targetResource = mSceneRenderTarget.Get();
-        stencilDsv = mSceneDSVHeap->GetCPUDescriptorHandleForHeapStart();
-        stencilResource = mSceneDepthStencil.Get();
-#else
-        // render directly to the screen's backbuffer
-        targetRtv = mDeviceResources->GetRenderTargetView();
-        targetResource = mDeviceResources->GetRenderTarget();
-        stencilDsv = mDeviceResources->GetDepthStencilView();
-        stencilResource = mDeviceResources->GetDepthStencil();
-#endif
-
         ID3D12DescriptorHeap *heaps[] = { mResourceDescriptors->Heap(), mStates->Heap() };
         commandList->SetDescriptorHeaps(static_cast<UINT>(std::size(heaps)), heaps);
 
         // =================================================================================
-        // PASS 1: Render 3D Scene to Texture
+        // PASS 1: Render 3D Scene, to the texture of every view (editor) or to the back buffer
+        // this may be expanded for post effects later like Bloom, Motion Blur, or SSAO, with the use of multiple render targets/ping pong render targets
         // =================================================================================
         PIXBeginEvent(commandList, PIX_COLOR_DEFAULT, L"Render Scene");
         {
 #ifdef EDITOR
-            // in editor mode, we MUST transition our custom texture to RENDER_TARGET
-            // transition target to RENDER_TARGET state
-            // in non-editor mode, DeviceResources::Prepare usually handles this,
-            // but being explicit here ensures the logic is robust
-
-            // transition Color Target to RENDER_TARGET
-            TransitionResource(commandList, targetResource, mSceneState, D3D12_RESOURCE_STATE_RENDER_TARGET);
-            mSceneState = D3D12_RESOURCE_STATE_RENDER_TARGET;
-
-            // transition Depth Target to DEPTH_WRITE
-            TransitionResource(commandList, stencilResource, mSceneDepthState, D3D12_RESOURCE_STATE_DEPTH_WRITE);
-            mSceneDepthState = D3D12_RESOURCE_STATE_DEPTH_WRITE;
-#endif
-
-            commandList->OMSetRenderTargets(1, &targetRtv, FALSE, &stencilDsv);
-
-            // clear
-            commandList->ClearRenderTargetView(targetRtv, mBackgroundColor, 0, nullptr);
-            commandList->ClearDepthStencilView(stencilDsv, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
-
-            // set viewport/scissor
-#ifdef EDITOR
-            //FIXME TESTING ONLY
-            //we should add better multi render target support
-            D3D12_VIEWPORT sceneViewport = { 0.0f, 0.0f, (float)mSceneWidth, (float)mSceneHeight, 0.0f, 1.0f };
-            D3D12_RECT sceneScissor = { 0, 0, (long)mSceneWidth, (long)mSceneHeight };
-            commandList->RSSetViewports(1, &sceneViewport);
-            commandList->RSSetScissorRects(1, &sceneScissor);
-            //FIXME TESTING ONLY
-#else
-            auto viewport = mDeviceResources->GetScreenViewport();
-            auto scissorRect = mDeviceResources->GetScissorRect();
-            commandList->RSSetViewports(1, &viewport);
-            commandList->RSSetScissorRects(1, &scissorRect);
-#endif
-
-            // draw 3d objects
-            for (auto &cmd : mRenderCommands)
+            // render to the texture of each view so ImGui can display it in a window
+            for (auto &[renderView, camera] : draws)
             {
-                if (cmd->Type() == DrawPrimitive::Type())
-                {
-                    auto &drawPrimitiveData = static_cast<DrawPrimitive &>(*cmd);
+                // transition Color Target to RENDER_TARGET
+                TransitionResource(commandList, renderView->mRenderTarget.Get(), renderView->mState, D3D12_RESOURCE_STATE_RENDER_TARGET);
+                renderView->mState = D3D12_RESOURCE_STATE_RENDER_TARGET;
 
-                    SimpleMath::Matrix world(*drawPrimitiveData.mWorld);
-                    MeshData *meshData = mMeshes.Find(drawPrimitiveData.mMeshId);
-                    ShaderData *shaderData = mShaders.Find(drawPrimitiveData.mShaderId);
-                    TextureData *textureData = mTextures.Find(drawPrimitiveData.mTexId);
+                // transition Depth Target to DEPTH_WRITE
+                TransitionResource(commandList, renderView->mDepthStencil.Get(), renderView->mDepthState, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+                renderView->mDepthState = D3D12_RESOURCE_STATE_DEPTH_WRITE;
 
-                    // nothing is drawn unless its mesh, shader and texture are known and built: a handle released after the command was posted
-                    // is not found, and a texture has no descriptor when the heap was full
-                    if (meshData && meshData->mShape && shaderData && shaderData->mEffect && textureData && (textureData->mIndex != DynamicDescriptorHeap::InvalidIndex))
-                    {
-                        BasicEffect *basicEffect = static_cast<BasicEffect *>(shaderData->mEffect.get());
-                        basicEffect->SetTexture(mResourceDescriptors->GetGpuHandle(textureData->mIndex), mStates->AnisotropicWrap());
-                        basicEffect->SetWorld(world);
-                        basicEffect->Apply(commandList);
-                        meshData->mShape->Draw(commandList);
-                    }
-                }
+                DrawScene(commandList, camera, renderView->mRTVHeap->GetCPUDescriptorHandleForHeapStart(),
+                    renderView->mDSVHeap->GetCPUDescriptorHandleForHeapStart(), renderView->mWidth, renderView->mHeight);
+
+                // transition both to SRV so ImGui can read them
+                TransitionResource(commandList, renderView->mRenderTarget.Get(), renderView->mState, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+                renderView->mState = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+                TransitionResource(commandList, renderView->mDepthStencil.Get(), renderView->mDepthState, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+                renderView->mDepthState = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
             }
+#else
+            // render the view of the game directly to the screen's backbuffer, DeviceResources::Prepare made it a render target
+            const RECT outputSize = mDeviceResources->GetOutputSize();
+            DrawScene(commandList, findCamera(Engine::cGameView), mDeviceResources->GetRenderTargetView(), mDeviceResources->GetDepthStencilView(),
+                outputSize.right - outputSize.left, outputSize.bottom - outputSize.top);
+#endif
             mRenderCommands.clear();
         }
         PIXEndEvent(commandList);
@@ -737,14 +719,6 @@ namespace Lumen::Windows::NT10
         // =================================================================================
         PIXBeginEvent(commandList, PIX_COLOR_DEFAULT, L"Render UI");
         {
-            // transition scene texture to SRV so ImGui can read it
-            TransitionResource(commandList, targetResource, mSceneState, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-            mSceneState = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
-
-            // transition Depth Target for ImGui reading
-            TransitionResource(commandList, stencilResource, mSceneDepthState, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-            mSceneDepthState = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
-
             // switch to the actual back buffer for ImGui
             auto backBufferRtv = mDeviceResources->GetRenderTargetView();
             commandList->OMSetRenderTargets(1, &backBufferRtv, FALSE, nullptr);
@@ -771,6 +745,69 @@ namespace Lumen::Windows::NT10
         mDeviceResources->Present();
         mGraphicsMemory->Commit(mDeviceResources->GetCommandQueue());
         PIXEndEvent();
+    }
+
+    /// draw the posted primitives into a target of a size, from a camera, and without one from a default view
+    void EngineDX12::DrawScene(ID3D12GraphicsCommandList *commandList, const SetCamera *camera, D3D12_CPU_DESCRIPTOR_HANDLE rtv, D3D12_CPU_DESCRIPTOR_HANDLE dsv,
+        int width, int height)
+    {
+        // the view is the inverse of the camera world matrix, a camera looks along its z axis, so the projection is left handed
+        const float aspect = (height > 0) ? float(width) / float(height) : 1.f;
+        Matrix view = Matrix::CreateLookAt(Vector3(0.f, 1.f, -2.f), Vector3::Zero, Vector3::UnitY);
+        Matrix proj = Matrix::CreatePerspectiveFieldOfView(XM_PI / 4.f, aspect, 0.1f, 10.f);
+        if (camera)
+        {
+            view = Matrix(*camera->mWorld).Invert();
+            proj = XMMatrixPerspectiveFovLH(XMConvertToRadians(camera->mFieldOfView), aspect, camera->mNearPlane, camera->mFarPlane);
+        }
+
+        // apply the camera matrices to the effect of every shader, the views of a frame share the effects
+        mShaders.ForEach([&view, &proj](Id::Type, ShaderData &shaderData)
+        {
+            if (shaderData.mEffect)
+            {
+                BasicEffect *basicEffect = static_cast<BasicEffect *>(shaderData.mEffect.get());
+                basicEffect->SetView(view);
+                basicEffect->SetProjection(proj);
+            }
+        });
+
+        commandList->OMSetRenderTargets(1, &rtv, FALSE, &dsv);
+
+        // clear
+        commandList->ClearRenderTargetView(rtv, GetClearColor(camera), 0, nullptr);
+        commandList->ClearDepthStencilView(dsv, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
+
+        // set viewport/scissor
+        const D3D12_VIEWPORT viewport = { 0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, 1.0f };
+        const D3D12_RECT scissorRect = { 0, 0, static_cast<LONG>(width), static_cast<LONG>(height) };
+        commandList->RSSetViewports(1, &viewport);
+        commandList->RSSetScissorRects(1, &scissorRect);
+
+        // draw 3d objects
+        for (auto &cmd : mRenderCommands)
+        {
+            if (cmd->Type() == DrawPrimitive::Type())
+            {
+                auto &drawPrimitiveData = static_cast<DrawPrimitive &>(*cmd);
+
+                SimpleMath::Matrix world(*drawPrimitiveData.mWorld);
+                MeshData *meshData = mMeshes.Find(drawPrimitiveData.mMeshId);
+                ShaderData *shaderData = mShaders.Find(drawPrimitiveData.mShaderId);
+                TextureData *textureData = mTextures.Find(drawPrimitiveData.mTexId);
+
+                // nothing is drawn unless its mesh, shader and texture are known and built: a handle released after the command was posted
+                // is not found, and a texture has no descriptor when the heap was full
+                if (meshData && meshData->mShape && shaderData && shaderData->mEffect && textureData && (textureData->mIndex != DynamicDescriptorHeap::InvalidIndex))
+                {
+                    BasicEffect *basicEffect = static_cast<BasicEffect *>(shaderData->mEffect.get());
+                    basicEffect->SetTexture(mResourceDescriptors->GetGpuHandle(textureData->mIndex), mStates->AnisotropicWrap());
+                    basicEffect->SetWorld(world);
+                    basicEffect->Apply(commandList);
+                    meshData->mShape->Draw(commandList);
+                }
+            }
+        }
     }
 #pragma endregion
 
@@ -814,8 +851,6 @@ namespace Lumen::Windows::NT10
         {
             if (!mDeviceResources->WindowSizeChanged(width, height))
                 return;
-
-            CreateWindowSizeDependentResources();
 
             // TODO: game window is being resized
         }
@@ -942,35 +977,61 @@ namespace Lumen::Windows::NT10
         }
     }
 
-    /// set render texture size
-    void EngineDX12::SetRenderTextureSize(Id::Type texId, Math::Int2 size)
+#ifdef EDITOR
+    /// create a render view
+    Id::Type EngineDX12::CreateRenderView()
     {
-        //FIXME TESTING ONLY
-        // prevent zero sized textures when window is collapsed
-        if (size.x > 0 && size.y > 0 &&  (mSceneWidth != size.x || mSceneHeight != size.y))
-        {
-            mSceneWidth = size.x;
-            mSceneHeight = size.y;
-            mSceneNeedsResize = true;
-        }
-        //FIXME TESTING ONLY
+        // the target is created when the view is first drawn
+        const Id::Type viewId = mNextViewId++;
+        mViews[viewId];
+        return viewId;
     }
 
-    /// get render texture id
-    qword EngineDX12::GetRenderTextureHandle(Id::Type texId)
+    /// release a render view, the view of the game is never released
+    void EngineDX12::ReleaseRenderView(Id::Type viewId)
     {
-        //FIXME TESTING ONLY
-        if (texId == 0)
+        auto found = mViews.find(viewId);
+        if ((viewId == Engine::cGameView) || (found == mViews.end()))
         {
-            return (qword)mResourceDescriptors->GetGpuHandle(mSceneSRVIndex).ptr;
+            return;
         }
-        else
-        {
-            return (qword)mResourceDescriptors->GetGpuHandle(mSceneDSVIndex).ptr;
-        }
-        //FIXME TESTING ONLY
-        return (qword)nullptr;
+
+        // the frames in progress may still show the target
+        mDeviceResources->WaitForGpu();
+        ReleaseRenderViewResources(found->second);
+        mViews.erase(found);
     }
+
+    /// set the size a render view is shown with, a view is drawn only in the frames that set it
+    void EngineDX12::SetRenderViewSize(Id::Type viewId, Math::Int2 size)
+    {
+        // prevent zero sized textures when window is collapsed
+        auto found = mViews.find(viewId);
+        if ((found == mViews.end()) || (size.x <= 0) || (size.y <= 0))
+        {
+            return;
+        }
+        RenderView &renderView = found->second;
+        if ((renderView.mWidth != size.x) || (renderView.mHeight != size.y))
+        {
+            renderView.mWidth = size.x;
+            renderView.mHeight = size.y;
+            renderView.mNeedsResize = true;
+        }
+        renderView.mShown = true;
+    }
+
+    /// get the handle the UI shows a render view with, its color or its depth, zero while the view has nothing to show
+    qword EngineDX12::GetRenderViewHandle(Id::Type viewId, bool depth)
+    {
+        auto found = mViews.find(viewId);
+        if ((found == mViews.end()) || !found->second.mRenderTarget)
+        {
+            return 0;
+        }
+        return static_cast<qword>(mResourceDescriptors->GetGpuHandle(depth ? found->second.mDSVIndex : found->second.mSRVIndex).ptr);
+    }
+#endif
 
 #pragma region Direct3D Resources
     void EngineDX12::CreateNewDeviceDependentResources()
@@ -1077,8 +1138,7 @@ namespace Lumen::Windows::NT10
         uploadResourcesFinished.wait();
 
         // NOTE: The pipeline state must match the render target format!
-        // we are now rendering to our custom scene texture (mSceneRenderTarget),
-        // which matches the BackBufferFormat
+        // the targets of the render views match the BackBufferFormat
         RenderTargetState rtState(mDeviceResources->GetBackBufferFormat(),
             mDeviceResources->GetDepthBufferFormat());
 
@@ -1118,20 +1178,6 @@ namespace Lumen::Windows::NT10
         mNewShaders.clear();
     }
 
-    void EngineDX12::CreateNewWindowSizeDependentResources()
-    {
-        // apply the camera matrices to the effect of every shader
-        mShaders.ForEach([this](Id::Type, ShaderData &shaderData)
-        {
-            if (shaderData.mEffect)
-            {
-                BasicEffect *basicEffect = static_cast<BasicEffect *>(shaderData.mEffect.get());
-                basicEffect->SetView(mView);
-                basicEffect->SetProjection(mProj);
-            }
-        });
-    }
-
     /// these are the resources that depend on the device.
     void EngineDX12::CreateDeviceDependentResources()
     {
@@ -1155,81 +1201,58 @@ namespace Lumen::Windows::NT10
 
         mResourceDescriptors = std::make_unique<DynamicDescriptorHeap>(device, 256, cReservedDescriptors);
 
-        // create descriptor heap for scene render target (RTV)
-        D3D12_DESCRIPTOR_HEAP_DESC rtvHeapDesc = {};
-        rtvHeapDesc.NumDescriptors = 1;
-        rtvHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
-        rtvHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
-        ThrowIfFailed(device->CreateDescriptorHeap(&rtvHeapDesc, IID_PPV_ARGS(mSceneRTVHeap.ReleaseAndGetAddressOf())));
-        mSceneState = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
-
-        // create descriptor heap for depth stencil target (DSV)
-        D3D12_DESCRIPTOR_HEAP_DESC dsvHeapDesc = {};
-        dsvHeapDesc.NumDescriptors = 1;
-        dsvHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV;
-        dsvHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
-        ThrowIfFailed(device->CreateDescriptorHeap(&dsvHeapDesc, IID_PPV_ARGS(mSceneDSVHeap.ReleaseAndGetAddressOf())));
-        mSceneDepthState = D3D12_RESOURCE_STATE_DEPTH_WRITE;
-
         CreateNewDeviceDependentResources();
     }
 
-    /// allocate all memory resources that change on a window SizeChanged event
-    void EngineDX12::CreateWindowSizeDependentResources()
+#ifdef EDITOR
+    /// create the target of a render view, with its size and its clear color, false when the device has nothing left for it
+    bool EngineDX12::CreateRenderViewResources(RenderView &renderView)
     {
-        RECT size;
-        // TODO: initialize windows-size dependent objects here
-#ifdef EDITOR
-        // Override size for Editor Mode
-        if (mSceneWidth > 0 || mSceneHeight > 0)
-        {
-            size.left = 0;
-            size.right = mSceneWidth;
-            size.top = 0;
-            size.bottom = mSceneHeight;
-        }
-        else
-        {
-            size = mDeviceResources->GetOutputSize();
-            size.left = 0;
-            size.right = size.right - size.left;
-            size.top = 0;
-            size.bottom = size.bottom - size.top;
-        }
-#else
-        size = mDeviceResources->GetOutputSize();
-#endif
-
-        // the view and the projection are set from the camera when the frame is drawn
-        mAspect = (size.bottom > 0) ? float(size.right) / float(size.bottom) : 1.f;
-
-#ifdef EDITOR
-        // create/resize scene render target texture
+        auto device = mDeviceResources->GetD3DDevice();
 
         // release previous resource
-        mSceneRenderTarget.Reset();
-        mSceneDepthStencil.Reset();
+        renderView.mRenderTarget.Reset();
+        renderView.mDepthStencil.Reset();
 
-        // Ensure SRV descriptor is allocated
-        if (mSceneSRVIndex == DynamicDescriptorHeap::InvalidIndex)
+        // ensure the SRV descriptors of the color and of the depth are allocated, a view that gets none is not drawn
+        if (renderView.mSRVIndex == DynamicDescriptorHeap::InvalidIndex)
         {
-            mSceneSRVIndex = mResourceDescriptors->Allocate(true);
-            L_CHECK_MSG(mSceneSRVIndex != DynamicDescriptorHeap::InvalidIndex, "No descriptor left for the scene render target");
+            renderView.mSRVIndex = mResourceDescriptors->Allocate(true);
+        }
+        if (renderView.mDSVIndex == DynamicDescriptorHeap::InvalidIndex)
+        {
+            renderView.mDSVIndex = mResourceDescriptors->Allocate(true);
+        }
+        if ((renderView.mSRVIndex == DynamicDescriptorHeap::InvalidIndex) || (renderView.mDSVIndex == DynamicDescriptorHeap::InvalidIndex))
+        {
+            DebugLog::Error("No descriptor left for a render view");
+            return false;
         }
 
-        // Ensure DSV descriptor is allocated
-        if (mSceneDSVIndex == DynamicDescriptorHeap::InvalidIndex)
+        // ensure the descriptor heaps of the render target (RTV) and of the depth stencil target (DSV)
+        if (!renderView.mRTVHeap)
         {
-            mSceneDSVIndex = mResourceDescriptors->Allocate(true);
-            L_CHECK_MSG(mSceneDSVIndex != DynamicDescriptorHeap::InvalidIndex, "No descriptor left for the scene depth stencil");
+            D3D12_DESCRIPTOR_HEAP_DESC rtvHeapDesc = {};
+            rtvHeapDesc.NumDescriptors = 1;
+            rtvHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+            rtvHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
+            ThrowIfFailed(device->CreateDescriptorHeap(&rtvHeapDesc, IID_PPV_ARGS(renderView.mRTVHeap.ReleaseAndGetAddressOf())));
+        }
+        if (!renderView.mDSVHeap)
+        {
+            D3D12_DESCRIPTOR_HEAP_DESC dsvHeapDesc = {};
+            dsvHeapDesc.NumDescriptors = 1;
+            dsvHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV;
+            dsvHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
+            ThrowIfFailed(device->CreateDescriptorHeap(&dsvHeapDesc, IID_PPV_ARGS(renderView.mDSVHeap.ReleaseAndGetAddressOf())));
         }
 
         // define render target desc
         D3D12_RESOURCE_DESC rtDesc = {};
         rtDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
         rtDesc.Alignment = 0;
-        rtDesc.Width = size.right;
-        rtDesc.Height = size.bottom;
+        rtDesc.Width = renderView.mWidth;
+        rtDesc.Height = renderView.mHeight;
         rtDesc.DepthOrArraySize = 1;
         rtDesc.MipLevels = 1;
         rtDesc.Format = mDeviceResources->GetBackBufferFormat(); // Matches SwapChain
@@ -1242,8 +1265,8 @@ namespace Lumen::Windows::NT10
         D3D12_RESOURCE_DESC dsDesc = {};
         dsDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
         dsDesc.Alignment = 0;
-        dsDesc.Width = size.right;
-        dsDesc.Height = size.bottom;
+        dsDesc.Width = renderView.mWidth;
+        dsDesc.Height = renderView.mHeight;
         dsDesc.DepthOrArraySize = 1;
         dsDesc.MipLevels = 1;
         dsDesc.Format = DXGI_FORMAT_R32_TYPELESS;
@@ -1253,10 +1276,9 @@ namespace Lumen::Windows::NT10
         dsDesc.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
 
         // define optimized clear value, the background color the frames are cleared with
-        mSceneClearColor = mBackgroundColor;
         D3D12_CLEAR_VALUE rtClearValue = {};
         rtClearValue.Format = mDeviceResources->GetBackBufferFormat();
-        memcpy(rtClearValue.Color, &mSceneClearColor, sizeof(float) * 4);
+        memcpy(rtClearValue.Color, &renderView.mClearColor, sizeof(float) * 4);
         D3D12_CLEAR_VALUE dsClearValue = {};
         dsClearValue.Format = DXGI_FORMAT_D32_FLOAT;
         dsClearValue.DepthStencil.Depth = 1.0f;
@@ -1270,8 +1292,6 @@ namespace Lumen::Windows::NT10
         heapProps.CreationNodeMask = 1;
         heapProps.VisibleNodeMask = 1;
 
-        auto device = mDeviceResources->GetD3DDevice();
-
         // start in SRV state so it is ready for ImGui in first frame (or transitioned before draw)
         ThrowIfFailed(device->CreateCommittedResource(
             &heapProps,
@@ -1279,26 +1299,26 @@ namespace Lumen::Windows::NT10
             &rtDesc,
             D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
             &rtClearValue,
-            IID_PPV_ARGS(mSceneRenderTarget.ReleaseAndGetAddressOf())
+            IID_PPV_ARGS(renderView.mRenderTarget.ReleaseAndGetAddressOf())
         ));
-        mSceneRenderTarget->SetName(L"SceneRenderTarget");
-        mSceneState = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+        renderView.mRenderTarget->SetName(L"SceneRenderTarget");
+        renderView.mState = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
         ThrowIfFailed(device->CreateCommittedResource(
             &heapProps,
             D3D12_HEAP_FLAG_NONE,
             &dsDesc,
             D3D12_RESOURCE_STATE_DEPTH_WRITE,
             &dsClearValue,
-            IID_PPV_ARGS(mSceneDepthStencil.ReleaseAndGetAddressOf())
+            IID_PPV_ARGS(renderView.mDepthStencil.ReleaseAndGetAddressOf())
         ));
-        mSceneDepthStencil->SetName(L"SceneDepthStencil");
-        mSceneDepthState = D3D12_RESOURCE_STATE_DEPTH_WRITE;
+        renderView.mDepthStencil->SetName(L"SceneDepthStencil");
+        renderView.mDepthState = D3D12_RESOURCE_STATE_DEPTH_WRITE;
 
-        // create RTV in our custom heap
-        device->CreateRenderTargetView(mSceneRenderTarget.Get(), nullptr, mSceneRTVHeap->GetCPUDescriptorHandleForHeapStart());
+        // create RTV in the heap of the view
+        device->CreateRenderTargetView(renderView.mRenderTarget.Get(), nullptr, renderView.mRTVHeap->GetCPUDescriptorHandleForHeapStart());
 
         // create SRV in the main descriptor heap (for ImGui/Shaders)
-        // the view gives an alpha of one whatever was rendered: the Scene panel shows the scene as it is and blends nothing,
+        // the view gives an alpha of one whatever was rendered: a panel shows the scene as it is and blends nothing,
         // like the back buffer of a game build, that ignores the alpha
         D3D12_SHADER_RESOURCE_VIEW_DESC sceneSrvDesc = {};
         sceneSrvDesc.Shader4ComponentMapping = D3D12_ENCODE_SHADER_4_COMPONENT_MAPPING(
@@ -1307,13 +1327,13 @@ namespace Lumen::Windows::NT10
         sceneSrvDesc.Format = rtDesc.Format;
         sceneSrvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
         sceneSrvDesc.Texture2D.MipLevels = 1;
-        device->CreateShaderResourceView(mSceneRenderTarget.Get(), &sceneSrvDesc, mResourceDescriptors->GetCpuHandle(mSceneSRVIndex));
+        device->CreateShaderResourceView(renderView.mRenderTarget.Get(), &sceneSrvDesc, mResourceDescriptors->GetCpuHandle(renderView.mSRVIndex));
 
-        // create DSV in our custom heap
+        // create DSV in the heap of the view
         D3D12_DEPTH_STENCIL_VIEW_DESC dsvDesc = {};
         dsvDesc.Format = DXGI_FORMAT_D32_FLOAT; // Cast to Depth
         dsvDesc.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
-        device->CreateDepthStencilView(mSceneDepthStencil.Get(), &dsvDesc, mSceneDSVHeap->GetCPUDescriptorHandleForHeapStart());
+        device->CreateDepthStencilView(renderView.mDepthStencil.Get(), &dsvDesc, renderView.mDSVHeap->GetCPUDescriptorHandleForHeapStart());
 
         // create DSV in the main descriptor heap (for ImGui/Shaders)
         D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
@@ -1321,11 +1341,26 @@ namespace Lumen::Windows::NT10
         srvDesc.Format = DXGI_FORMAT_R32_FLOAT; // Cast to Float for the shader
         srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
         srvDesc.Texture2D.MipLevels = 1;
-        device->CreateShaderResourceView(mSceneDepthStencil.Get(), &srvDesc, mResourceDescriptors->GetCpuHandle(mSceneDSVIndex));
-#endif
-
-        CreateNewWindowSizeDependentResources();
+        device->CreateShaderResourceView(renderView.mDepthStencil.Get(), &srvDesc, mResourceDescriptors->GetCpuHandle(renderView.mDSVIndex));
+        return true;
     }
+
+    /// release the target of a render view, the GPU must be done with it
+    void EngineDX12::ReleaseRenderViewResources(RenderView &renderView)
+    {
+        if (mResourceDescriptors)
+        {
+            mResourceDescriptors->Free(renderView.mSRVIndex);
+            mResourceDescriptors->Free(renderView.mDSVIndex);
+        }
+        renderView.mSRVIndex = DynamicDescriptorHeap::InvalidIndex;
+        renderView.mDSVIndex = DynamicDescriptorHeap::InvalidIndex;
+        renderView.mRenderTarget.Reset();
+        renderView.mDepthStencil.Reset();
+        renderView.mRTVHeap.Reset();
+        renderView.mDSVHeap.Reset();
+    }
+#endif
 
     void EngineDX12::OnDeviceLost()
     {
@@ -1340,22 +1375,14 @@ namespace Lumen::Windows::NT10
             ImGui_ImplDX12_Shutdown();
             ImGui_ImplWin32_Shutdown();
         }
-#endif
 
-        if (mSceneSRVIndex != DynamicDescriptorHeap::InvalidIndex)
+        // the targets of the render views are created again, on the restored device, before they are drawn
+        for (auto &[viewId, renderView] : mViews)
         {
-            mResourceDescriptors->Free(mSceneSRVIndex);
-            mSceneSRVIndex = DynamicDescriptorHeap::InvalidIndex;
+            ReleaseRenderViewResources(renderView);
+            renderView.mNeedsResize = true;
         }
-        if (mSceneDSVIndex != DynamicDescriptorHeap::InvalidIndex)
-        {
-            mResourceDescriptors->Free(mSceneDSVIndex);
-            mSceneDSVIndex = DynamicDescriptorHeap::InvalidIndex;
-        }
-        mSceneRenderTarget.Reset();
-        mSceneDepthStencil.Reset();
-        mSceneRTVHeap.Reset();
-        mSceneDSVHeap.Reset();
+#endif
 
         // every mesh, shader and texture is queued again, the restored device builds them like new ones
         mNewMeshes.clear();
@@ -1385,7 +1412,6 @@ namespace Lumen::Windows::NT10
     void EngineDX12::OnDeviceRestored()
     {
         CreateDeviceDependentResources();
-        CreateWindowSizeDependentResources();
 
 #ifdef EDITOR
         if (mInitialized)

@@ -266,17 +266,31 @@ public:
         mPlatform->ReleaseMesh(meshId);
     }
 
-    /// set render texture size
-    void SetRenderTextureSize(Id::Type texId, Math::Int2 size)
+#ifdef EDITOR
+    /// create a render view
+    Id::Type CreateRenderView()
     {
-        mPlatform->SetRenderTextureSize(texId, size);
+        return mPlatform->CreateRenderView();
     }
 
-    /// get render texture id
-    qword GetRenderTextureHandle(Id::Type texId)
+    /// release a render view
+    void ReleaseRenderView(Id::Type viewId)
     {
-        return mPlatform->GetRenderTextureHandle(texId);
+        mPlatform->ReleaseRenderView(viewId);
     }
+
+    /// set the size a render view is shown with
+    void SetRenderViewSize(Id::Type viewId, Math::Int2 size)
+    {
+        mPlatform->SetRenderViewSize(viewId, size);
+    }
+
+    /// get the handle the UI shows a render view with
+    qword GetRenderViewHandle(Id::Type viewId, bool depth)
+    {
+        return mPlatform->GetRenderViewHandle(viewId, depth);
+    }
+#endif
 
 private:
     /// owner
@@ -441,17 +455,31 @@ void Engine::ReleaseMesh(Id::Type meshId)
     mImpl->ReleaseMesh(meshId);
 }
 
-/// set render texture size
-void Engine::SetRenderTextureSize(Id::Type texId, Math::Int2 size)
+#ifdef EDITOR
+/// create a render view
+Id::Type Engine::CreateRenderView()
 {
-    mImpl->SetRenderTextureSize(texId, size);
+    return mImpl->CreateRenderView();
 }
 
-/// get render texture id
-qword Engine::GetRenderTextureHandle(Id::Type texId)
+/// release a render view
+void Engine::ReleaseRenderView(Id::Type viewId)
 {
-    return mImpl->GetRenderTextureHandle(texId);
+    mImpl->ReleaseRenderView(viewId);
 }
+
+/// set the size a render view is shown with
+void Engine::SetRenderViewSize(Id::Type viewId, Math::Int2 size)
+{
+    mImpl->SetRenderViewSize(viewId, size);
+}
+
+/// get the handle the UI shows a render view with
+qword Engine::GetRenderViewHandle(Id::Type viewId, bool depth)
+{
+    return mImpl->GetRenderViewHandle(viewId, depth);
+}
+#endif
 
 //==============================================================================================================================================================================
 
