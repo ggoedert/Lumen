@@ -189,6 +189,9 @@ namespace Lumen::Windows::NT10
         D3D12_RESOURCE_STATES mSceneState = D3D12_RESOURCE_STATE_COMMON;
         D3D12_RESOURCE_STATES mSceneDepthState = D3D12_RESOURCE_STATE_COMMON;
 
+        /// color the scene target was created with, its optimized clear value
+        SimpleMath::Color mSceneClearColor;
+
         /// mesh, with the shape built for it on the device
         struct MeshData
         {
@@ -615,6 +618,15 @@ namespace Lumen::Windows::NT10
                 break;
             }
         }
+#ifdef EDITOR
+        // the scene target only clears fast with the color it was created with, so it is created again when the color changes,
+        // a frame that sets the same color again changes nothing
+        if (mBackgroundColor != mSceneClearColor)
+        {
+            mDeviceResources->WaitForGpu(); // Critical: don't delete resources in use
+            CreateWindowSizeDependentResources();
+        }
+#endif
         if ((view != mView) || (proj != mProj))
         {
             mView = view;
@@ -1240,10 +1252,11 @@ namespace Lumen::Windows::NT10
         dsDesc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
         dsDesc.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
 
-        // define optimized clear value
+        // define optimized clear value, the background color the frames are cleared with
+        mSceneClearColor = mBackgroundColor;
         D3D12_CLEAR_VALUE rtClearValue = {};
         rtClearValue.Format = mDeviceResources->GetBackBufferFormat();
-        memcpy(rtClearValue.Color, Colors::CornflowerBlue, sizeof(float) * 4);
+        memcpy(rtClearValue.Color, &mSceneClearColor, sizeof(float) * 4);
         D3D12_CLEAR_VALUE dsClearValue = {};
         dsClearValue.Format = DXGI_FORMAT_D32_FLOAT;
         dsClearValue.DepthStencil.Depth = 1.0f;
