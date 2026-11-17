@@ -6,6 +6,7 @@
 #ifdef EDITOR
 
 #include "lEditorContent.h"
+#include "lEditorSelection.h"
 #include "lAssetManager.h"
 #include "lImGuiLib.h"
 #include "lNodeForest.h"
@@ -19,6 +20,7 @@ using namespace Lumen;
 /// EditorContent::Impl class
 class EditorContent::Impl
 {
+    CLASS_NO_DEFAULT_CTOR(Impl);
     CLASS_NO_COPY_MOVE(Impl);
     CLASS_PTR_UNIQUEMAKER(Impl);
 
@@ -41,10 +43,13 @@ public:
     {
         const char *mIcon;
         std::string mName;
+
+        /// path of the asset, what the selection of the editor knows it by
+        std::string mPath;
     };
 
     /// constructs editor
-    explicit Impl() : mWindowOpen(true)
+    explicit Impl(const EditorSelectionPtr &selection) : mSelection(selection), mWindowOpen(true)
     {
         mVisibleKey = AssetTree::NoKey;
         mAssetTree.insert(AssetTree::NoKey, AssetTreeNode { ".", true });
@@ -185,19 +190,19 @@ public:
                     // @@REVIEW@@ we should not rely on the name to determine the type, we should store the type in the data, but for now this is just a test
                     if (child.mData.mIsFolder)
                     {
-                        mVisibleAssets.push_back({ MATERIAL_ICONS_FOLDER, child.mData.mFilename });
+                        mVisibleAssets.push_back({ MATERIAL_ICONS_FOLDER, child.mData.mFilename, path });
                     }
                     else if (std::string(child.mData.mFilename).ends_with("0"))
                     {
-                        mVisibleAssets.push_back({ MATERIAL_ICONS_ASSET, child.mData.mFilename });
+                        mVisibleAssets.push_back({ MATERIAL_ICONS_ASSET, child.mData.mFilename, path });
                     }
                     else if (std::string(child.mData.mFilename).ends_with("1"))
                     {
-                        mVisibleAssets.push_back({ MATERIAL_ICONS_SCRIPT, child.mData.mFilename });
+                        mVisibleAssets.push_back({ MATERIAL_ICONS_SCRIPT, child.mData.mFilename, path });
                     }
                     else
                     {
-                        mVisibleAssets.push_back({ MATERIAL_ICONS_FILE, child.mData.mFilename });
+                        mVisibleAssets.push_back({ MATERIAL_ICONS_FILE, child.mData.mFilename, path });
                     }
                 }
             }
@@ -217,8 +222,8 @@ public:
             RebuildVisibleAssets();
         }
 
-        // draw assets in a grid
-        static int selected = -1;
+        // draw assets in a grid, the selected one is the asset the selection of the editor has
+        int drag_selected = -1;
         static bool drag_selecting = false;
         static ImVec2 drag_start;
 
@@ -254,7 +259,7 @@ public:
 
             if (clicked)
             {
-                selected = i;
+                mSelection->SelectAsset(asset.mPath);
             }
             if (double_clicked)
             {
@@ -270,7 +275,7 @@ public:
             }
 
             // hover / selection highlight
-            if (hovered || selected == i)
+            if (hovered || mSelection->IsAssetSelected(asset.mPath))
             {
                 ImGui::GetWindowDrawList()->AddRectFilled(
                     cell_min,
@@ -288,7 +293,7 @@ public:
                 ImRect selection_rect(drag_min, drag_max);
                 if (selection_rect.Contains(cell_min))
                 {
-                    selected = i;
+                    drag_selected = i;
                 }
             }
 
@@ -390,11 +395,22 @@ public:
             ImGui::PopID();
         }
 
-        // drag-selection logic (mouse held down in empty space)
+        // the last asset the drag went over is selected, once per frame
+        if (drag_selected >= 0)
+        {
+            mSelection->SelectAsset(mVisibleAssets[drag_selected].mPath);
+        }
+
+        // drag-selection logic (mouse held down in empty space), a click in the empty space of the panel also leaves no asset selected,
+        // a click anywhere else is not a drag over the assets
         if (ImGui::IsMouseClicked(0))
         {
-            drag_selecting = true;
+            drag_selecting = ImGui::IsWindowHovered() && !ImGui::IsAnyItemHovered();
             drag_start = ImGui::GetMousePos();
+            if (drag_selecting && !mSelection->GetAssetPath().empty())
+            {
+                mSelection->Clear();
+            }
         }
         if (!ImGui::IsMouseDown(0)) drag_selecting = false;
 
@@ -499,6 +515,30 @@ public:
         }
     }
 
+    /// keep the selection on the selected asset when it, or a folder it is in, was renamed, or leave no asset selected when it was removed
+    /// (an empty new path)
+    void FollowSelection(const std::string &oldPath, const std::string &path)
+    {
+        const std::string selected = mSelection->GetAssetPath();
+        std::string rest;
+        if (selected.starts_with(oldPath + "/"))
+        {
+            rest = selected.substr(oldPath.size());
+        }
+        else if (!mSelection->IsAssetSelected(oldPath))
+        {
+            return;
+        }
+        if (path.empty())
+        {
+            mSelection->Clear();
+        }
+        else
+        {
+            mSelection->SelectAsset(path + rest);
+        }
+    }
+
     /// process asset changes
     void ProcessAssetChanges(std::vector<AssetManager::AssetChange> &&assetBatch)
     {
@@ -554,11 +594,14 @@ public:
                     }
                 }
 
+                FollowSelection(item.mOldName, item.mName);
+
                 DebugLog::Info("Renamed: {} -> {}", item.mOldName, item.mName);
                 break;
 
             case FileSystem::Change::Removed:
                 RemoveChild(FolderKey(filePath.parent_path(), false), fileName);
+                FollowSelection(item.mName, "");
 
                 DebugLog::Info("Removed: {}", item.mName);
                 break;
@@ -606,6 +649,9 @@ private:
     /// editor content dialog name
     inline static const char *sName = "Content";
 
+    /// selection of the editor
+    EditorSelectionPtr mSelection;
+
     /// asset node tree
     AssetTree mAssetTree;
 
@@ -625,15 +671,15 @@ private:
 //==============================================================================================================================================================================
 
 /// constructs editor
-EditorContent::EditorContent() : mImpl(EditorContent::Impl::MakeUniquePtr()) {}
+EditorContent::EditorContent(const EditorSelectionPtr &selection) : mImpl(EditorContent::Impl::MakeUniquePtr(selection)) {}
 
 /// destructor
 EditorContent::~EditorContent() = default;
 
 /// creates a smart pointer version of the editor content
-EditorContentPtr EditorContent::MakePtr()
+EditorContentPtr EditorContent::MakePtr(const EditorSelectionPtr &selection)
 {
-    return EditorContentPtr(new EditorContent());
+    return EditorContentPtr(new EditorContent(selection));
 }
 
 /// shutdown editor content

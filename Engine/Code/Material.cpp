@@ -12,6 +12,10 @@
 #include "lShader.h"
 #include "lAssetManager.h"
 
+/// \cond
+#include <algorithm>
+/// \endcond
+
 using namespace Lumen;
 
 /// Material::Impl class
@@ -251,6 +255,105 @@ public:
     /// set shader
     void SetShader(const ShaderPtr &shader) { mShader = shader; }
 
+#ifdef EDITOR
+    /// list the properties the editor shows: the shader, then each property by its name, a shader and a texture are the path of their asset
+    void GetEditorProperties(EditorProperties &properties) const
+    {
+        properties.push_back({ sShaderProperty, EditorProperty::Type::Asset, mShader ? mShader->Path().generic_string() : std::string() });
+
+        // the map has no order, the names are sorted so the list is the same on every frame
+        std::vector<std::string_view> names;
+        names.reserve(mProperties.size());
+        for (const auto &[name, value] : mProperties)
+        {
+            names.push_back(name);
+        }
+        std::sort(names.begin(), names.end());
+        for (std::string_view name : names)
+        {
+            const PropertyValue &value = mProperties.find(name)->second;
+            if (const int *intValue = std::get_if<int>(&value))
+            {
+                properties.push_back({ name, EditorProperty::Type::Int, *intValue });
+            }
+            else if (const float *floatValue = std::get_if<float>(&value))
+            {
+                properties.push_back({ name, EditorProperty::Type::Float, *floatValue });
+            }
+            else if (const TexturePtr *texture = std::get_if<TexturePtr>(&value))
+            {
+                properties.push_back({ name, EditorProperty::Type::Asset, *texture ? (*texture)->Path().generic_string() : std::string() });
+            }
+        }
+    }
+
+    /// apply a property that was changed in the editor, a property keeps the type it has, the asset of a path is loaded and the one
+    /// in use stays when it does not load, an empty path leaves a texture property without texture, a material always has a shader
+    bool SetEditorProperty(const EditorProperty &property)
+    {
+        const std::string *path = std::get_if<std::string>(&property.mValue);
+        if (property.mName == sShaderProperty)
+        {
+            if (!path)
+            {
+                return false;
+            }
+            Expected<AssetPtr> shaderExp = AssetManager::Load(Shader::Type(), *path);
+            if (!shaderExp.HasValue())
+            {
+                DebugLog::Warning("Unable to load shader {}, {}", *path, shaderExp.Error());
+                return false;
+            }
+            mShader = static_pointer_cast<Shader>(shaderExp.Value());
+            return true;
+        }
+
+        auto propertyIt = mProperties.find(property.mName);
+        if (propertyIt == mProperties.end())
+        {
+            return false;
+        }
+        if (std::holds_alternative<int>(propertyIt->second))
+        {
+            const int *value = std::get_if<int>(&property.mValue);
+            if (value)
+            {
+                propertyIt->second = *value;
+            }
+            return value != nullptr;
+        }
+        if (std::holds_alternative<float>(propertyIt->second))
+        {
+            const float *value = std::get_if<float>(&property.mValue);
+            if (value)
+            {
+                propertyIt->second = *value;
+            }
+            return value != nullptr;
+        }
+        if (!path)
+        {
+            return false;
+        }
+        if (path->empty())
+        {
+            propertyIt->second = TexturePtr();
+            return true;
+        }
+        Expected<AssetPtr> textureExp = AssetManager::Load(Texture::Type(), *path);
+        if (!textureExp.HasValue())
+        {
+            DebugLog::Warning("Unable to load texture {}, {}", *path, textureExp.Error());
+            return false;
+        }
+        propertyIt->second = static_pointer_cast<Texture>(textureExp.Value());
+        return true;
+    }
+
+    /// name of the shader property
+    inline static const char *sShaderProperty = "Shader";
+#endif
+
 private:
     /// owner
     Material &mOwner;
@@ -348,3 +451,17 @@ void Material::SetShader(const ShaderPtr &shader)
 {
     mImpl->SetShader(shader);
 }
+
+#ifdef EDITOR
+/// get the properties the editor shows
+void Material::GetEditorProperties(EditorProperties &properties) const
+{
+    mImpl->GetEditorProperties(properties);
+}
+
+/// apply a property that was changed in the editor
+bool Material::SetEditorProperty(const EditorProperty &property)
+{
+    return mImpl->SetEditorProperty(property);
+}
+#endif

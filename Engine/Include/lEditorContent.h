@@ -13,18 +13,20 @@
 namespace Lumen
 {
     CLASS_PTR_DEF(EditorContent);
+    CLASS_PTR_DEF(EditorSelection);
 
     /// EditorContent class
     class EditorContent
     {
+        CLASS_NO_DEFAULT_CTOR(EditorContent);
         CLASS_NO_COPY_MOVE(EditorContent);
 
     public:
         /// destructor
         ~EditorContent();
 
-        /// creates a smart pointer version of the editor content
-        static EditorContentPtr MakePtr();
+        /// creates a smart pointer version of the editor content, the asset that is clicked becomes the selection of the editor
+        static EditorContentPtr MakePtr(const EditorSelectionPtr &selection);
 
         /// shutdown editor content
         void Shutdown();
@@ -46,7 +48,7 @@ namespace Lumen
 
     protected:
         /// constructs editor content
-        explicit EditorContent();
+        explicit EditorContent(const EditorSelectionPtr &selection);
 
     private:
         /// private implementation

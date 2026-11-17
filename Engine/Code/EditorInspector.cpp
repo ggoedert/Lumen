@@ -10,6 +10,8 @@
 #include "lEditorProperty.h"
 #include "lImGuiLib.h"
 #include "lEntity.h"
+#include "lScene.h"
+#include "lAssetManager.h"
 
 using namespace Lumen;
 
@@ -22,7 +24,8 @@ class EditorInspector::Impl
 
 public:
     /// constructs editor inspector
-    explicit Impl(const EditorSelectionPtr &selection) : mSelection(selection), mWindowOpen(true)
+    explicit Impl(const EditorSelectionPtr &selection) :
+        mSelection(selection), mWindowOpen(true), mReload([this](const std::string &oldPath, const std::string &path) { OnReload(oldPath, path); })
     {
         mSelectionCallback = mSelection->AddCallback([this](const EntityWeakPtr &entity) { OnSelection(entity); });
     }
@@ -33,10 +36,48 @@ public:
         mSelection->RemoveCallback(mSelectionCallback);
     }
 
+    /// shutdown editor inspector, what was changed in the asset is saved, nothing in here may outlive the engine
+    void Shutdown()
+    {
+        Save();
+        mAsset.reset();
+        mObject.reset();
+    }
+
     /// editor inspector dialog name
     static const char *Name()
     {
         return sName;
+    }
+
+    /// whether the asset was changed since it was saved
+    [[nodiscard]] bool Dirty() const
+    {
+        return mDirty;
+    }
+
+    /// save the asset when it was changed, its source and its Library entry, it stays changed when it can not be saved
+    void Save()
+    {
+        if (!mDirty || !mAsset)
+        {
+            return;
+        }
+        const std::string path = mAsset->Path().generic_string();
+        if (!FileSystem::Exists(path))
+        {
+            // saving would bring the asset back
+            DebugLog::Warning("Asset {} was removed, what was changed in it is dropped", path);
+            mDirty = false;
+        }
+        else if (mAsset->Save())
+        {
+            mDirty = false;
+        }
+        else
+        {
+            DebugLog::Error("Unable to save asset {}", path);
+        }
     }
 
     /// run editor inspector
@@ -54,6 +95,10 @@ public:
             if (ObjectPtr object = mObject.lock())
             {
                 RunObject(*object);
+            }
+            else if (!mAssetPath.empty())
+            {
+                RunAsset();
             }
             else
             {
@@ -77,18 +122,132 @@ public:
     }
 
 private:
-    /// called when the selection of the editor changes: the properties shown, and the object the changes are sent to, are the ones of the selected entity
+    /// called when the selection of the editor changes: the properties shown, and the object the changes are sent to, are the ones of the
+    /// selected entity or asset, what was changed in the asset that was selected is saved first
     void OnSelection(const EntityWeakPtr &entity)
     {
+        // the asset that is edited stays as it is, with what was changed in it, when the selection only follows its new path
+        const std::string &assetPath = mSelection->GetAssetPath();
+        if (mAsset && !assetPath.empty() && AssetManager::SamePath(mAsset->Path(), assetPath))
+        {
+            mAssetPath = assetPath;
+            return;
+        }
+
+        Save();
+        mAsset.reset();
+        mDirty = false;
         mObject = entity;
+        mAssetPath = assetPath;
+        mAssetNote.clear();
+        if (!mAssetPath.empty())
+        {
+            LoadAsset();
+        }
     }
 
-    /// run the properties of an object: its values in two columns, then each object it has under a header, with the properties of that object
-    void RunObject(Object &object)
+    /// load the selected asset to edit it, an asset that is not loaded has a note that says why
+    void LoadAsset()
+    {
+        Expected<AssetInfoPtr> assetInfoExp = AssetManager::GetAssetInfo(mAssetPath);
+        if (!assetInfoExp.HasValue() || (static_cast<Hash>(assetInfoExp.Value()->Type()) == HASH_INVALID))
+        {
+            // a folder, or a file that is not an asset of a known type
+            mAssetNote = "Nothing to edit";
+            return;
+        }
+        if (assetInfoExp.Value()->Type() == Scene::Type())
+        {
+            // a scene is not loaded a second time to be edited here
+            mAssetNote = "A scene is edited in the Hierarchy";
+            return;
+        }
+        Expected<AssetPtr> assetExp = AssetManager::Load(assetInfoExp.Value());
+        if (!assetExp.HasValue())
+        {
+            DebugLog::Warning("Unable to load asset {}, {}", mAssetPath, assetExp.Error());
+            mAssetNote = "Unable to load the asset";
+            return;
+        }
+        mAsset = assetExp.Value();
+    }
+
+    /// called when the source of an asset changed or moved: the asset that is edited is loaded again, what was changed in it here is kept
+    void OnReload(const std::string &oldPath, const std::string &path)
+    {
+        if (!mAsset || !AssetManager::SamePath(mAsset->Path(), oldPath))
+        {
+            return;
+        }
+        const bool moved = !AssetManager::SamePath(oldPath, path);
+        if (mDirty && !moved)
+        {
+            // what was changed here is newer than the source, it is what the next save writes
+            return;
+        }
+        Expected<AssetPtr> assetExp = AssetManager::Load(mAsset->Type(), path);
+        if (!assetExp.HasValue())
+        {
+            DebugLog::Warning("Unable to reload asset {}, {}", path, assetExp.Error());
+            return;
+        }
+        if (mDirty)
+        {
+            // an asset knows its path, the one at the new path takes what was changed
+            try
+            {
+                Serialized::Type data;
+                mAsset->Serialize(data, true);
+                assetExp.Value()->Deserialize(data, true);
+            }
+            catch (const std::exception &e)
+            {
+                DebugLog::Warning("What was changed in asset {} is dropped, {}", oldPath, e.what());
+                mDirty = false;
+            }
+        }
+        mAsset = assetExp.Value();
+    }
+
+    /// run the selected asset: its name, marked when it was changed, its path, and its properties
+    void RunAsset()
+    {
+        const std::string name = std::filesystem::path(mAssetPath).filename().generic_string();
+        ImGui::Text("%s%s", name.c_str(), mDirty ? " *" : "");
+        ImGui::TextDisabled("%s", mAssetPath.c_str());
+        ImGui::Separator();
+        if (!mAsset)
+        {
+            ImGui::TextDisabled("%s", mAssetNote.c_str());
+            return;
+        }
+
+        // the asset is changed until it is saved, when the selection leaves it or with the project
+        EditorProperties properties;
+        mAsset->GetEditorProperties(properties);
+        if (properties.empty())
+        {
+            ImGui::TextDisabled("Nothing to edit");
+        }
+        else if (RunProperties(*mAsset, properties))
+        {
+            mDirty = true;
+        }
+    }
+
+    /// run the properties of an object, returns whether one of them was changed
+    bool RunObject(Object &object)
     {
         EditorProperties properties;
         object.GetEditorProperties(properties);
+        return RunProperties(object, properties);
+    }
 
+    /// run properties of an object: its values in two columns, then each object it has under a header, with the properties of that object,
+    /// returns whether the object applied a value that was changed
+    bool RunProperties(Object &object, EditorProperties &properties)
+    {
+        bool changed = false;
         bool hasValues = false;
         for (const EditorProperty &property : properties)
         {
@@ -113,7 +272,7 @@ private:
                     if (RunValue(property))
                     {
                         // the object applies the value, what it made of it is what the next frame shows
-                        object.SetEditorProperty(property);
+                        changed = object.SetEditorProperty(property) || changed;
                     }
                     ImGui::PopID();
                 }
@@ -132,12 +291,13 @@ private:
                     ImGui::PushID(static_cast<int>(i));
                     if (ImGui::CollapsingHeader(property.mName.c_str(), ImGuiTreeNodeFlags_DefaultOpen))
                     {
-                        RunObject(*child);
+                        changed = RunObject(*child) || changed;
                     }
                     ImGui::PopID();
                 }
             }
         }
+        return changed;
     }
 
     /// run the field of a value, returns whether the value was changed and is to be sent to the object
@@ -246,6 +406,21 @@ private:
 
     /// object whose properties are shown, the selected entity
     ObjectWeakPtr mObject;
+
+    /// path of the selected asset, empty when no asset is selected
+    std::string mAssetPath;
+
+    /// selected asset, loaded to be edited, empty when it has nothing to edit
+    AssetPtr mAsset;
+
+    /// why the selected asset is not loaded
+    std::string mAssetNote;
+
+    /// whether the asset was changed since it was loaded or saved
+    bool mDirty = false;
+
+    /// subscription to the reloads of assets
+    AssetManager::ReloadSubscription mReload;
 };
 
 //==============================================================================================================================================================================
@@ -262,6 +437,12 @@ EditorInspectorPtr EditorInspector::MakePtr(const EditorSelectionPtr &selection)
     return EditorInspectorPtr(new EditorInspector(selection));
 }
 
+/// shutdown editor inspector
+void EditorInspector::Shutdown()
+{
+    mImpl->Shutdown();
+}
+
 /// editor inspector dialog name
 const char *EditorInspector::Name()
 {
@@ -272,6 +453,18 @@ const char *EditorInspector::Name()
 void EditorInspector::Run()
 {
     mImpl->Run();
+}
+
+/// whether the asset it edits was changed since it was saved
+bool EditorInspector::Dirty() const
+{
+    return mImpl->Dirty();
+}
+
+/// save the asset it edits when it was changed
+void EditorInspector::Save()
+{
+    mImpl->Save();
 }
 
 /// return editor inspector window visibility

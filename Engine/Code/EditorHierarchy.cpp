@@ -235,7 +235,7 @@ private:
         case Action::Type::Destroy:
             // the selection goes with the entity when it is the entity or one of its children
             scene.DestroyEntity(action.mEntity);
-            if (mSelection->GetEntity().expired())
+            if (mSelection->GetEntity().expired() && mSelection->GetAssetPath().empty())
             {
                 mSelection->Clear();
             }
@@ -278,8 +278,9 @@ private:
         {
             mSelection->Select(found);
         }
-        else
+        else if (mSelection->GetAssetPath().empty())
         {
+            // a selected asset is not an entity that is gone, it stays selected
             mSelection->Clear();
         }
     }

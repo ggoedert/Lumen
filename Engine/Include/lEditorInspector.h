@@ -27,11 +27,20 @@ namespace Lumen
         /// creates a smart pointer version of the editor inspector
         static EditorInspectorPtr MakePtr(const EditorSelectionPtr &selection);
 
+        /// shutdown editor inspector, what was changed in the asset it edits is saved
+        void Shutdown();
+
         /// editor inspector dialog name
         static const char *Name();
 
         /// run editor inspector
         void Run();
+
+        /// whether the asset it edits was changed since it was saved
+        [[nodiscard]] bool Dirty() const;
+
+        /// save the asset it edits when it was changed, its source and its Library entry
+        void Save();
 
         /// return editor inspector window visibility
         bool Visible();

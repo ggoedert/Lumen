@@ -11,6 +11,7 @@
 
 /// \cond
 #include <functional>
+#include <string>
 /// \endcond
 
 /// Lumen namespace
@@ -19,13 +20,14 @@ namespace Lumen
     CLASS_PTR_DEF(EditorSelection);
     CLASS_WEAK_PTR_DEF(Entity);
 
-    /// EditorSelection class, the object selected in the editor, the editor makes one and its panels share it
+    /// EditorSelection class, what is selected in the editor, an entity of the scene or an asset, never both, the editor makes one
+    /// and its panels share it
     class EditorSelection
     {
         CLASS_NO_COPY_MOVE(EditorSelection);
 
     public:
-        /// callback of a selection change, with the selected entity, empty when nothing is selected
+        /// callback of a selection change, with the selected entity, empty when nothing or an asset is selected
         using Callback = std::function<void(const EntityWeakPtr &entity)>;
 
         /// destructor
@@ -42,6 +44,15 @@ namespace Lumen
 
         /// select an entity, an empty one clears the selection, the callbacks are called when the selection changes
         void Select(const EntityWeakPtr &entity);
+
+        /// get the path of the selected asset, empty when no asset is selected
+        [[nodiscard]] const std::string &GetAssetPath() const;
+
+        /// whether the asset of a path is the selected one
+        [[nodiscard]] bool IsAssetSelected(const std::string &path) const;
+
+        /// select an asset by its path, no entity stays selected, the callbacks are called when the selection changes
+        void SelectAsset(const std::string &path);
 
         /// clear the selection
         void Clear();

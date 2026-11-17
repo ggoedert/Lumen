@@ -98,7 +98,7 @@ private:
     /// whether the current scene can be saved
     [[nodiscard]] bool CanSave() const;
 
-    /// save the current scene
+    /// save the project: what was changed in the asset the Inspector edits, and the current scene when it can be saved
     void Save();
 
     /// current viewport
@@ -153,7 +153,7 @@ Editor::Impl::Impl(const ApplicationWeakPtr &application) :
     {
         throw std::runtime_error("Editor::Impl::Impl no valid application or engine");
     }
-    mEditorContent = EditorContent::MakePtr();
+    mEditorContent = EditorContent::MakePtr(mSelection);
     mEditorLog = EditorLog::MakePtr(engine->GetExecutableName() + ".log");
 }
 
@@ -275,6 +275,7 @@ void Editor::Impl::Shutdown()
     }
 
     // shut down any component that needs to cleanup before the engine is destroyed
+    mEditorInspector->Shutdown();
     mEditorContent->Shutdown();
 }
 
@@ -389,11 +390,13 @@ bool Editor::Impl::CanSave() const
     return application && (application->GetState() == Application::State::Stopped) && !SceneManager::HasSnapshot() && SceneManager::CurrentScene();
 }
 
-/// save the current scene
+/// save the project: what was changed in the asset the Inspector edits, and the current scene when it can be saved
 void Editor::Impl::Save()
 {
-    if (ScenePtr scene = SceneManager::CurrentScene())
+    mEditorInspector->Save();
+    if (CanSave())
     {
+        ScenePtr scene = SceneManager::CurrentScene();
         if (!scene->Save())
         {
             Lumen::DebugLog::Error("Unable to save scene {}", scene->Path().generic_string());
@@ -404,8 +407,8 @@ void Editor::Impl::Save()
 /// run top bar
 void Editor::Impl::RunTopBar()
 {
-    // the shortcut of Project / Save, from any window
-    const bool canSave = CanSave();
+    // the shortcut of Project / Save, from any window, an asset that was changed is saved in any state of the game
+    const bool canSave = CanSave() || mEditorInspector->Dirty();
     if (canSave && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_S, ImGuiInputFlags_RouteGlobal))
     {
         Save();
