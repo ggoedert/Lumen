@@ -1285,7 +1285,16 @@ namespace Lumen::Windows::NT10
         device->CreateRenderTargetView(mSceneRenderTarget.Get(), nullptr, mSceneRTVHeap->GetCPUDescriptorHandleForHeapStart());
 
         // create SRV in the main descriptor heap (for ImGui/Shaders)
-        device->CreateShaderResourceView(mSceneRenderTarget.Get(), nullptr, mResourceDescriptors->GetCpuHandle(mSceneSRVIndex));
+        // the view gives an alpha of one whatever was rendered: the Scene panel shows the scene as it is and blends nothing,
+        // like the back buffer of a game build, that ignores the alpha
+        D3D12_SHADER_RESOURCE_VIEW_DESC sceneSrvDesc = {};
+        sceneSrvDesc.Shader4ComponentMapping = D3D12_ENCODE_SHADER_4_COMPONENT_MAPPING(
+            D3D12_SHADER_COMPONENT_MAPPING_FROM_MEMORY_COMPONENT_0, D3D12_SHADER_COMPONENT_MAPPING_FROM_MEMORY_COMPONENT_1,
+            D3D12_SHADER_COMPONENT_MAPPING_FROM_MEMORY_COMPONENT_2, D3D12_SHADER_COMPONENT_MAPPING_FORCE_VALUE_1);
+        sceneSrvDesc.Format = rtDesc.Format;
+        sceneSrvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+        sceneSrvDesc.Texture2D.MipLevels = 1;
+        device->CreateShaderResourceView(mSceneRenderTarget.Get(), &sceneSrvDesc, mResourceDescriptors->GetCpuHandle(mSceneSRVIndex));
 
         // create DSV in our custom heap
         D3D12_DEPTH_STENCIL_VIEW_DESC dsvDesc = {};
