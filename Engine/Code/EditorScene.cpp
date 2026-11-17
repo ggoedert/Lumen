@@ -10,8 +10,10 @@
 #include "lEditorSelection.h"
 #include "lImGuiLib.h"
 #include "lEngine.h"
+#include "lCamera.h"
 #include "lEntity.h"
 #include "lTransform.h"
+#include "lSceneManager.h"
 
 /// \cond
 #include <cmath>
@@ -95,7 +97,17 @@ public:
 
             RunCamera(ImGui::IsItemHovered());
             mCamera.Post(*engine, mViewId);
-            RunGizmo(imageMin, imageMax);
+
+            // what is drawn over the view is projected like the view, from the camera of the panel
+            Projection projection;
+            if (projection.Set(mCamera, imageMin, imageMax))
+            {
+                ImDrawList *drawList = ImGui::GetWindowDrawList();
+                drawList->PushClipRect(imageMin, imageMax, true);
+                RunGameCamera(*engine, projection, drawList);
+                RunGizmo(projection, drawList);
+                drawList->PopClipRect();
+            }
         }
 
         ImGui::End();
@@ -151,77 +163,200 @@ private:
         mGizmoEntity = entity;
     }
 
-    /// draw the gizmo of the selected entity over the scene image: its position and its three axes, with a fixed size on the screen
-    void RunGizmo(const ImVec2 &imageMin, const ImVec2 &imageMax)
+    /// how the view of the panel is projected: from the world to the space of its camera, and from there to the image, the same as
+    /// the inverse of the camera world matrix and a left handed perspective
+    struct Projection
     {
-        EntityPtr entity = mGizmoEntity.lock();
-        TransformPtr transform = entity ? entity->Transform().lock() : nullptr;
-        const float width = imageMax.x - imageMin.x;
-        const float height = imageMax.y - imageMin.y;
-        if (!transform || (width < 1.f) || (height < 1.f))
+        /// row of a world matrix, its rows are the three axes and the position
+        static Math::Vector3 Row(const Math::Matrix44 &matrix, size_t index)
         {
-            return;
+            return Math::Vector3(matrix(index, 0), matrix(index, 1), matrix(index, 2));
         }
 
-        // the view is drawn from the camera of the panel, the gizmo is projected the same way
-        Math::Matrix44 cameraWorld;
-        Math::Matrix44 world;
-        mCamera.GetWorldMatrix(cameraWorld);
-        transform->GetWorldMatrix(world);
-
-        // the rows of a world matrix are the three axes and the position
-        const auto row = [](const Math::Matrix44 &matrix, size_t index) { return Math::Vector3(matrix(index, 0), matrix(index, 1), matrix(index, 2)); };
-        const auto dot = [](const Math::Vector3 &a, const Math::Vector3 &b) { return a.x * b.x + a.y * b.y + a.z * b.z; };
-        const auto cross = [](const Math::Vector3 &a, const Math::Vector3 &b) { return Math::Vector3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x); };
-        const Math::Vector3 right = row(cameraWorld, 0);
-        const Math::Vector3 up = row(cameraWorld, 1);
-        const Math::Vector3 forward = row(cameraWorld, 2);
-        const Math::Vector3 eye = row(cameraWorld, 3);
-        const float determinant = dot(right, cross(up, forward));
-        const float tanHalfFieldOfView = std::tan(Math::ToRadians(mCamera.GetFieldOfView()) * 0.5f);
-        if ((std::abs(determinant) < 1e-12f) || (tanHalfFieldOfView <= 0.f))
+        /// dot product
+        static float Dot(const Math::Vector3 &a, const Math::Vector3 &b)
         {
-            return;
+            return a.x * b.x + a.y * b.y + a.z * b.z;
         }
 
-        // project a world position to the image, the same as the inverse of the camera world matrix and a left handed perspective,
-        // false when the position is not in front of the camera
-        const auto project = [&](const Math::Vector3 &position, ImVec2 &screen, float &depth)
+        /// cross product
+        static Math::Vector3 Cross(const Math::Vector3 &a, const Math::Vector3 &b)
         {
-            const Math::Vector3 offset(position.x - eye.x, position.y - eye.y, position.z - eye.z);
-            const float x = dot(offset, cross(up, forward)) / determinant;
-            const float y = dot(offset, cross(forward, right)) / determinant;
-            depth = dot(offset, cross(right, up)) / determinant;
-            if (depth <= mCamera.GetNearPlane())
+            return Math::Vector3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+        }
+
+        /// set from the camera of the panel and the rectangle of the image, false when nothing can be projected
+        bool Set(const EditorCamera &camera, const ImVec2 &imageMin, const ImVec2 &imageMax)
+        {
+            Math::Matrix44 world;
+            camera.GetWorldMatrix(world);
+            mRight = Row(world, 0);
+            mUp = Row(world, 1);
+            mForward = Row(world, 2);
+            mEye = Row(world, 3);
+            mDeterminant = Dot(mRight, Cross(mUp, mForward));
+            mTanHalfFieldOfView = std::tan(Math::ToRadians(camera.GetFieldOfView()) * 0.5f);
+            mNearPlane = camera.GetNearPlane();
+            mImageMin = imageMin;
+            mWidth = imageMax.x - imageMin.x;
+            mHeight = imageMax.y - imageMin.y;
+            return (mWidth >= 1.f) && (mHeight >= 1.f) && (std::abs(mDeterminant) >= 1e-12f) && (mTanHalfFieldOfView > 0.f);
+        }
+
+        /// position in the space of the camera of a world position, z is its depth
+        Math::Vector3 ToCamera(const Math::Vector3 &position) const
+        {
+            const Math::Vector3 offset(position.x - mEye.x, position.y - mEye.y, position.z - mEye.z);
+            return Math::Vector3(Dot(offset, Cross(mUp, mForward)) / mDeterminant, Dot(offset, Cross(mForward, mRight)) / mDeterminant,
+                Dot(offset, Cross(mRight, mUp)) / mDeterminant);
+        }
+
+        /// position on the image of a position in the space of the camera, that is in front of it
+        ImVec2 ToScreen(const Math::Vector3 &position) const
+        {
+            return ImVec2(mImageMin.x + (0.5f + 0.5f * position.x / (position.z * mTanHalfFieldOfView * (mWidth / mHeight))) * mWidth,
+                mImageMin.y + (0.5f - 0.5f * position.y / (position.z * mTanHalfFieldOfView)) * mHeight);
+        }
+
+        /// project a world position to the image, false when the position is not in front of the camera
+        bool Project(const Math::Vector3 &position, ImVec2 &screen, float &depth) const
+        {
+            const Math::Vector3 cameraPosition = ToCamera(position);
+            depth = cameraPosition.z;
+            if (depth <= mNearPlane)
             {
                 return false;
             }
-            screen.x = imageMin.x + (0.5f + 0.5f * x / (depth * tanHalfFieldOfView * (width / height))) * width;
-            screen.y = imageMin.y + (0.5f - 0.5f * y / (depth * tanHalfFieldOfView)) * height;
+            screen = ToScreen(cameraPosition);
             return true;
-        };
+        }
 
-        const Math::Vector3 position = row(world, 3);
+        /// draw the line between two world positions, the part of it that is in front of the camera
+        void AddLine(ImDrawList *drawList, const Math::Vector3 &from, const Math::Vector3 &to, ImU32 color, float thickness) const
+        {
+            Math::Vector3 a = ToCamera(from);
+            Math::Vector3 b = ToCamera(to);
+            if ((a.z <= mNearPlane) && (b.z <= mNearPlane))
+            {
+                return;
+            }
+
+            // an end behind the camera is moved along the line to the near plane
+            const auto clip = [this](Math::Vector3 &behind, const Math::Vector3 &front)
+            {
+                const float t = (mNearPlane - behind.z) / (front.z - behind.z);
+                behind = Math::Vector3(behind.x + (front.x - behind.x) * t, behind.y + (front.y - behind.y) * t, mNearPlane);
+            };
+            if (a.z < mNearPlane)
+            {
+                clip(a, b);
+            }
+            else if (b.z < mNearPlane)
+            {
+                clip(b, a);
+            }
+            drawList->AddLine(ToScreen(a), ToScreen(b), color, thickness);
+        }
+
+        /// axes and position of the camera
+        Math::Vector3 mRight;
+        Math::Vector3 mUp;
+        Math::Vector3 mForward;
+        Math::Vector3 mEye;
+
+        /// determinant of the axes
+        float mDeterminant = 0.f;
+
+        /// tangent of half the vertical field of view
+        float mTanHalfFieldOfView = 0.f;
+
+        /// distance of the near plane
+        float mNearPlane = 0.f;
+
+        /// corner and size of the image
+        ImVec2 mImageMin;
+        float mWidth = 0.f;
+        float mHeight = 0.f;
+    };
+
+    /// draw the frustum of the camera of the game, the volume the game sees: the small rectangle of its near plane, the large one of
+    /// its far plane and the four edges between them
+    void RunGameCamera(const Engine &engine, const Projection &projection, ImDrawList *drawList)
+    {
+        // the game is drawn from the first camera of the scene
+        const Components cameras = SceneManager::GetComponents(Camera::Type());
+        auto camera = cameras.empty() ? nullptr : std::static_pointer_cast<Camera>(cameras.front().lock());
+        if (!camera)
+        {
+            return;
+        }
+        Math::Matrix44 world;
+        camera->GetWorldMatrix(world);
+        const Math::Vector3 right = Projection::Row(world, 0);
+        const Math::Vector3 up = Projection::Row(world, 1);
+        const Math::Vector3 forward = Projection::Row(world, 2);
+        const Math::Vector3 eye = Projection::Row(world, 3);
+        const float tanHalfFieldOfView = std::tan(Math::ToRadians(camera->GetFieldOfView()) * 0.5f);
+
+        // the frustum has the shape of the view of the game, the one of this panel while the Game panel was never seen
+        const Math::Int2 gameSize = engine.GetRenderViewSize(Engine::cGameView);
+        const float aspect = ((gameSize.x > 0) && (gameSize.y > 0)) ? static_cast<float>(gameSize.x) / static_cast<float>(gameSize.y) :
+            projection.mWidth / projection.mHeight;
+
+        // the four corners of the near plane and of the far plane, around each plane
+        const float distances[2] = { camera->GetNearPlane(), camera->GetFarPlane() };
+        Math::Vector3 corners[2][4];
+        for (size_t plane = 0; plane < 2; plane++)
+        {
+            for (size_t corner = 0; corner < 4; corner++)
+            {
+                const float x = (((corner == 0) || (corner == 3)) ? -1.f : 1.f) * distances[plane] * tanHalfFieldOfView * aspect;
+                const float y = ((corner < 2) ? -1.f : 1.f) * distances[plane] * tanHalfFieldOfView;
+                const float z = distances[plane];
+                corners[plane][corner] = Math::Vector3(eye.x + right.x * x + up.x * y + forward.x * z, eye.y + right.y * x + up.y * y + forward.y * z,
+                    eye.z + right.z * x + up.z * y + forward.z * z);
+            }
+        }
+        for (size_t corner = 0; corner < 4; corner++)
+        {
+            projection.AddLine(drawList, corners[0][corner], corners[0][(corner + 1) % 4], sFrustumColor, 1.f);
+            projection.AddLine(drawList, corners[1][corner], corners[1][(corner + 1) % 4], sFrustumColor, 1.f);
+            projection.AddLine(drawList, corners[0][corner], corners[1][corner], sFrustumColor, 1.f);
+        }
+    }
+
+    /// draw the gizmo of the selected entity over the scene image: its position and its three axes, with a fixed size on the screen
+    void RunGizmo(const Projection &projection, ImDrawList *drawList)
+    {
+        EntityPtr entity = mGizmoEntity.lock();
+        TransformPtr transform = entity ? entity->Transform().lock() : nullptr;
+        if (!transform)
+        {
+            return;
+        }
+        Math::Matrix44 world;
+        transform->GetWorldMatrix(world);
+
+        const Math::Vector3 position = Projection::Row(world, 3);
         ImVec2 origin;
         float depth = 0.f;
-        if (!project(position, origin, depth))
+        if (!projection.Project(position, origin, depth))
         {
             return;
         }
 
         // length in the world that covers the size of the gizmo on the screen at the depth of the entity
-        const float axisLength = sGizmoSize * ImGui::GetFontSize() * (2.f * depth * tanHalfFieldOfView / height) * std::sqrt(dot(up, up));
+        const float axisLength = sGizmoSize * ImGui::GetFontSize() * (2.f * depth * projection.mTanHalfFieldOfView / projection.mHeight) *
+            std::sqrt(Projection::Dot(projection.mUp, projection.mUp));
         static const ImU32 sAxisColors[3] = { IM_COL32(230, 70, 70, 255), IM_COL32(90, 200, 70, 255), IM_COL32(70, 120, 240, 255) };
         static const char *sAxisLabels[3] = { "X", "Y", "Z" };
-        ImDrawList *drawList = ImGui::GetWindowDrawList();
-        drawList->PushClipRect(imageMin, imageMax, true);
         for (size_t axis = 0; axis < 3; axis++)
         {
-            const Math::Vector3 direction = row(world, axis);
-            const float length = std::sqrt(dot(direction, direction));
+            const Math::Vector3 direction = Projection::Row(world, axis);
+            const float length = std::sqrt(Projection::Dot(direction, direction));
             ImVec2 end;
             float endDepth = 0.f;
-            if ((length > 0.f) && project(Math::Vector3(position.x + direction.x * axisLength / length, position.y + direction.y * axisLength / length,
+            if ((length > 0.f) && projection.Project(Math::Vector3(position.x + direction.x * axisLength / length, position.y + direction.y * axisLength / length,
                 position.z + direction.z * axisLength / length), end, endDepth))
             {
                 drawList->AddLine(origin, end, sAxisColors[axis], 2.f);
@@ -229,8 +364,10 @@ private:
             }
         }
         drawList->AddCircleFilled(origin, 4.f, IM_COL32(255, 255, 255, 255));
-        drawList->PopClipRect();
     }
+
+    /// color of the frustum of the camera of the game
+    inline static constexpr ImU32 sFrustumColor = IM_COL32(235, 235, 235, 255);
 
     /// length of the axes of the gizmo, in font sizes
     inline static constexpr float sGizmoSize = 6.f;

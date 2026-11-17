@@ -136,6 +136,9 @@ namespace Lumen
         /// set the size a render view is shown with, in every frame that shows it: a view is drawn only in those frames
         void SetRenderViewSize(Id::Type viewId, Math::Int2 size);
 
+        /// get the size a render view is shown with, zero while it was never shown
+        [[nodiscard]] Math::Int2 GetRenderViewSize(Id::Type viewId) const;
+
         /// get the handle the UI shows a render view with, its color or its depth, zero while the view has nothing to show
         [[nodiscard]] qword GetRenderViewHandle(Id::Type viewId, bool depth);
 #endif

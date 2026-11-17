@@ -134,6 +134,9 @@ namespace Lumen::Windows::NT10
         /// set the size a render view is shown with, a view is drawn only in the frames that set it
         void SetRenderViewSize(Id::Type viewId, Math::Int2 size) override;
 
+        /// get the size a render view is shown with, zero while it was never shown
+        Math::Int2 GetRenderViewSize(Id::Type viewId) const override;
+
         /// get the handle the UI shows a render view with, its color or its depth, zero while the view has nothing to show
         qword GetRenderViewHandle(Id::Type viewId, bool depth) override;
 #endif
@@ -1019,6 +1022,13 @@ namespace Lumen::Windows::NT10
             renderView.mNeedsResize = true;
         }
         renderView.mShown = true;
+    }
+
+    /// get the size a render view is shown with, zero while it was never shown
+    Math::Int2 EngineDX12::GetRenderViewSize(Id::Type viewId) const
+    {
+        auto found = mViews.find(viewId);
+        return (found != mViews.end()) ? Math::Int2 { found->second.mWidth, found->second.mHeight } : Math::Int2 { 0, 0 };
     }
 
     /// get the handle the UI shows a render view with, its color or its depth, zero while the view has nothing to show

@@ -285,6 +285,12 @@ public:
         mPlatform->SetRenderViewSize(viewId, size);
     }
 
+    /// get the size a render view is shown with
+    Math::Int2 GetRenderViewSize(Id::Type viewId) const
+    {
+        return mPlatform->GetRenderViewSize(viewId);
+    }
+
     /// get the handle the UI shows a render view with
     qword GetRenderViewHandle(Id::Type viewId, bool depth)
     {
@@ -472,6 +478,12 @@ void Engine::ReleaseRenderView(Id::Type viewId)
 void Engine::SetRenderViewSize(Id::Type viewId, Math::Int2 size)
 {
     mImpl->SetRenderViewSize(viewId, size);
+}
+
+/// get the size a render view is shown with
+Math::Int2 Engine::GetRenderViewSize(Id::Type viewId) const
+{
+    return mImpl->GetRenderViewSize(viewId);
 }
 
 /// get the handle the UI shows a render view with
