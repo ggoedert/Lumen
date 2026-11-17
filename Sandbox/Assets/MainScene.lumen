@@ -26,7 +26,7 @@
                 "Lumen::Mesh": "0000000000000001"
             },
             "Lumen::Renderer": {
-                "Lumen::Material": "0000000000000004"
+                "Lumen::Material": "7eb3631acd3a1df0"
             },
             "SphereScript": {}
         }
