@@ -628,6 +628,40 @@ namespace Lumen::Hidden
             return true;
         }
 
+        /// get the type of the asset of a path, the one of its extension or the one of the builtin asset it names
+        [[nodiscard]] Hash GetAssetType(const std::filesystem::path &path) const
+        {
+            const std::string key = Normalize(path);
+            auto typeIt = mAssetTypes.find(ToLower(std::filesystem::path(key).extension().generic_string()));
+            if (typeIt != mAssetTypes.end())
+            {
+                return static_cast<Hash>(typeIt->second);
+            }
+            for (const AssetInfoPtr &assetInfo : mPinnedInfos)
+            {
+                if (Normalize(assetInfo->Path()) == key)
+                {
+                    return static_cast<Hash>(assetInfo->Type());
+                }
+            }
+            return HASH_INVALID;
+        }
+
+        /// list the paths of the known assets of a type, sorted
+        [[nodiscard]] std::vector<std::string> ListAssets(Hash type) const
+        {
+            std::vector<std::string> paths;
+            for (const auto &[key, uuid] : mAssetUUIDs)
+            {
+                if (GetAssetType(key) == type)
+                {
+                    paths.push_back(key);
+                }
+            }
+            std::sort(paths.begin(), paths.end());
+            return paths;
+        }
+
         /// import the asset of a file change
         void ImportAsset(const std::string &name, const FileSystem::FileAttributes &attributes)
         {
@@ -1300,6 +1334,18 @@ bool AssetManager::SamePath(const std::filesystem::path &path, const std::filesy
 void AssetManager::RegisterImporter(std::string_view extension, Importer importer)
 {
     Hidden::gAssetManagerImpl->RegisterImporter(extension, std::move(importer));
+}
+
+/// get the type of the asset of a path
+Hash AssetManager::GetAssetType(const std::filesystem::path &path)
+{
+    return Hidden::gAssetManagerImpl->GetAssetType(path);
+}
+
+/// list the paths of the known assets of a type
+std::vector<std::string> AssetManager::ListAssets(Hash type)
+{
+    return Hidden::gAssetManagerImpl->ListAssets(type);
 }
 
 /// import asset

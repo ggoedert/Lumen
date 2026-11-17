@@ -7,6 +7,7 @@
 
 #include "lEditorInspector.h"
 #include "lEditorSelection.h"
+#include "lEditorContent.h"
 #include "lEditorProperty.h"
 #include "lImGuiLib.h"
 #include "lEntity.h"
@@ -156,12 +157,6 @@ private:
             mAssetNote = "Nothing to edit";
             return;
         }
-        if (assetInfoExp.Value()->Type() == Scene::Type())
-        {
-            // a scene is not loaded a second time to be edited here
-            mAssetNote = "A scene is edited in the Hierarchy";
-            return;
-        }
         Expected<AssetPtr> assetExp = AssetManager::Load(assetInfoExp.Value());
         if (!assetExp.HasValue())
         {
@@ -209,7 +204,7 @@ private:
         mAsset = assetExp.Value();
     }
 
-    /// run the selected asset: its name, marked when it was changed, its path, and its properties
+    /// run the selected asset: its name, marked when it was changed, its path, its properties and the Refresh button
     void RunAsset()
     {
         const std::string name = std::filesystem::path(mAssetPath).filename().generic_string();
@@ -222,17 +217,28 @@ private:
             return;
         }
 
-        // the asset is changed until it is saved, when the selection leaves it or with the project
+        // the asset is changed until it is saved, when the selection leaves it, with the project or with Refresh
         EditorProperties properties;
         mAsset->GetEditorProperties(properties);
         if (properties.empty())
         {
             ImGui::TextDisabled("Nothing to edit");
+            return;
         }
-        else if (RunProperties(*mAsset, properties))
+        if (RunProperties(*mAsset, properties))
         {
             mDirty = true;
         }
+
+        // Refresh saves what was changed, as a change of the selection does, and the selection stays: the scene then shows the asset
+        // as it is here
+        ImGui::Spacing();
+        ImGui::BeginDisabled(!mDirty);
+        if (ImGui::Button("Refresh"))
+        {
+            Save();
+        }
+        ImGui::EndDisabled();
     }
 
     /// run the properties of an object, returns whether one of them was changed
@@ -333,10 +339,16 @@ private:
             break;
 
         case EditorProperty::Type::String:
-        case EditorProperty::Type::Asset:
             if (std::string *value = std::get_if<std::string>(&property.mValue))
             {
                 changed = RunText(*value);
+            }
+            break;
+
+        case EditorProperty::Type::Asset:
+            if (std::string *value = std::get_if<std::string>(&property.mValue))
+            {
+                changed = (property.mAssetType != HASH_INVALID) ? RunAssetField(property.mAssetType, *value) : RunText(*value);
             }
             break;
 
@@ -366,6 +378,56 @@ private:
         }
         ImGui::EndDisabled();
         return changed;
+    }
+
+    /// run the field of a reference to an asset, it shows the path of the asset: a click opens the list of the assets of the type, to pick
+    /// one or none, and an asset of the type that is dragged from the Content panel can be dropped on it, returns whether another asset
+    /// was picked
+    static bool RunAssetField(Hash assetType, std::string &value)
+    {
+        std::string picked = value;
+        ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.f, 0.5f));
+        if (ImGui::Button((value.empty() ? std::string("None") : value).append("##Value").c_str(), ImVec2(-FLT_MIN, 0.f)))
+        {
+            ImGui::OpenPopup("##Assets");
+        }
+        ImGui::PopStyleVar();
+
+        // the field is a target only for an asset of the type, another one is not taken
+        const ImGuiPayload *dragged = ImGui::GetDragDropPayload();
+        if (dragged && dragged->IsDataType(EditorContent::AssetPayload()) && dragged->Data &&
+            (AssetManager::GetAssetType(static_cast<const char *>(dragged->Data)) == assetType) && ImGui::BeginDragDropTarget())
+        {
+            if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload(EditorContent::AssetPayload()))
+            {
+                picked = static_cast<const char *>(payload->Data);
+            }
+            ImGui::EndDragDropTarget();
+        }
+
+        // Cancel, Escape or a click outside of the list leave the asset as it is
+        if (ImGui::BeginPopup("##Assets"))
+        {
+            if (ImGui::Selectable("None", value.empty()))
+            {
+                picked.clear();
+            }
+            for (const std::string &path : AssetManager::ListAssets(assetType))
+            {
+                if (ImGui::Selectable(path.c_str(), AssetManager::SamePath(path, value)))
+                {
+                    picked = path;
+                }
+            }
+            ImGui::EndPopup();
+        }
+
+        if (AssetManager::SamePath(picked, value) && (picked.empty() == value.empty()))
+        {
+            return false;
+        }
+        value = picked;
+        return true;
     }
 
     /// run a text field, the text is sent when its edit ends, by Enter or by leaving the field, not while it is typed
@@ -420,7 +482,7 @@ private:
     bool mDirty = false;
 
     /// subscription to the reloads of assets
-    AssetManager::ReloadSubscription mReload;
+    ReloadSubscription mReload;
 };
 
 //==============================================================================================================================================================================

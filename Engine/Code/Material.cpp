@@ -259,7 +259,7 @@ public:
     /// list the properties the editor shows: the shader, then each property by its name, a shader and a texture are the path of their asset
     void GetEditorProperties(EditorProperties &properties) const
     {
-        properties.push_back({ sShaderProperty, EditorProperty::Type::Asset, mShader ? mShader->Path().generic_string() : std::string() });
+        properties.push_back(EditorProperty::MakeAsset(sShaderProperty, Shader::Type(), mShader ? mShader->Path().generic_string() : std::string()));
 
         // the map has no order, the names are sorted so the list is the same on every frame
         std::vector<std::string_view> names;
@@ -282,7 +282,7 @@ public:
             }
             else if (const TexturePtr *texture = std::get_if<TexturePtr>(&value))
             {
-                properties.push_back({ name, EditorProperty::Type::Asset, *texture ? (*texture)->Path().generic_string() : std::string() });
+                properties.push_back(EditorProperty::MakeAsset(name, Texture::Type(), *texture ? (*texture)->Path().generic_string() : std::string()));
             }
         }
     }
@@ -296,6 +296,11 @@ public:
         {
             if (!path)
             {
+                return false;
+            }
+            if (path->empty())
+            {
+                DebugLog::Warning("A material can not be left without a shader");
                 return false;
             }
             Expected<AssetPtr> shaderExp = AssetManager::Load(Shader::Type(), *path);

@@ -127,6 +127,12 @@ namespace Lumen
         /// import asset
         bool Import(const AssetInfoPtr &assetInfo);
 
+        /// get the type of the asset of a path, the one of its extension or the one of the builtin asset it names, HASH_INVALID when it has none
+        [[nodiscard]] Hash GetAssetType(const std::filesystem::path &path);
+
+        /// list the paths of the known assets of a type, the builtin ones too, sorted
+        [[nodiscard]] std::vector<std::string> ListAssets(Hash type);
+
         /// AssetChange struct
         struct AssetChange
         {

@@ -89,7 +89,7 @@ public:
     /// get the properties the editor shows, the mesh by its path
     void GetEditorProperties(EditorProperties &properties) const
     {
-        properties.push_back({ sMeshProperty, EditorProperty::Type::Asset, mMesh ? mMesh->Path().generic_string() : std::string() });
+        properties.push_back(EditorProperty::MakeAsset(sMeshProperty, Mesh::Type(), mMesh ? mMesh->Path().generic_string() : std::string()));
     }
 
     /// apply a property that was changed in the editor, the mesh at the path is loaded, the one in use stays when it does not load,

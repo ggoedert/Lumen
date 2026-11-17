@@ -34,6 +34,9 @@ namespace Lumen
         /// editor content dialog name
         static const char *Name();
 
+        /// type of the drag and drop payload of an asset dragged from the panel, the payload is the path of the asset, with its end
+        static const char *AssetPayload();
+
         /// process asset changes
         void ProcessAssetChanges(std::vector<AssetManager::AssetChange> &&assetBatch);
 

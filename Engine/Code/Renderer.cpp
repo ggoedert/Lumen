@@ -131,7 +131,7 @@ public:
     /// get the properties the editor shows, the material by its path
     void GetEditorProperties(EditorProperties &properties) const
     {
-        properties.push_back({ sMaterialProperty, EditorProperty::Type::Asset, mMaterial ? mMaterial->Path().generic_string() : std::string() });
+        properties.push_back(EditorProperty::MakeAsset(sMaterialProperty, Material::Type(), mMaterial ? mMaterial->Path().generic_string() : std::string()));
     }
 
     /// apply a property that was changed in the editor, the material at the path is loaded, the one in use stays when it does not load,

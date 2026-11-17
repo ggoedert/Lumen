@@ -8,6 +8,7 @@
 
 #include "lDefs.h"
 #include "lMath.h"
+#include "lHash.h"
 
 /// \cond
 #include <string>
@@ -47,6 +48,14 @@ namespace Lumen
         EditorProperty(std::string_view name, Type type, const T &value, float min = 0.f, float max = 0.f) :
             mName(name), mType(type), mValue(std::in_place_type<T>, value), mMin(min), mMax(max) {}
 
+        /// makes the property of a reference to an asset: the path of the asset, and the type an asset must have to be picked for it
+        static EditorProperty MakeAsset(std::string_view name, HashType assetType, const std::string &path)
+        {
+            EditorProperty property(name, Type::Asset, path);
+            property.mAssetType = static_cast<Hash>(assetType);
+            return property;
+        }
+
         /// name, shown next to the value, the object knows the property by it
         std::string mName;
 
@@ -64,6 +73,9 @@ namespace Lumen
 
         /// whether the value is only shown
         bool mReadOnly = false;
+
+        /// type of the assets that can be picked for an Asset, without one the path is typed
+        Hash mAssetType = HASH_INVALID;
     };
 
     /// properties of an object

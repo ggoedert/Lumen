@@ -72,6 +72,12 @@ public:
         return sName;
     }
 
+    /// type of the drag and drop payload of an asset
+    static const char *AssetPayload()
+    {
+        return sAssetPayload;
+    }
+
     /// draw editor content
     void Draw()
     {
@@ -251,10 +257,10 @@ public:
 
             // draw invisible button for input
             ImGui::SetCursorScreenPos(cell_min);
-            ImGui::InvisibleButton("asset", ImVec2(cell_size, cell_size));
-
+            // an asset is selected by a click, the press and the release on it: the press alone may start a drag, and an asset that is
+            // dragged to a field of the Inspector leaves the selection, and what the Inspector shows, as it is
+            bool clicked = ImGui::InvisibleButton("asset", ImVec2(cell_size, cell_size));
             bool hovered = ImGui::IsItemHovered();
-            bool clicked = ImGui::IsItemClicked();
             bool double_clicked = hovered && ImGui::IsMouseDoubleClicked(0);
 
             if (clicked)
@@ -270,7 +276,7 @@ public:
             if (ImGui::BeginDragDropSource())
             {
                 ImGui::Text("%s", asset.mName.c_str());
-                ImGui::SetDragDropPayload("ASSET", &i, sizeof(int));
+                ImGui::SetDragDropPayload(sAssetPayload, asset.mPath.c_str(), asset.mPath.size() + 1);
                 ImGui::EndDragDropSource();
             }
 
@@ -649,6 +655,9 @@ private:
     /// editor content dialog name
     inline static const char *sName = "Content";
 
+    /// type of the drag and drop payload of an asset
+    inline static const char *sAssetPayload = "ASSET";
+
     /// selection of the editor
     EditorSelectionPtr mSelection;
 
@@ -692,6 +701,12 @@ void EditorContent::Shutdown()
 const char *EditorContent::Name()
 {
     return Impl::Name();
+}
+
+/// type of the drag and drop payload of an asset dragged from the panel
+const char *EditorContent::AssetPayload()
+{
+    return Impl::AssetPayload();
 }
 
 /// process asset changes
