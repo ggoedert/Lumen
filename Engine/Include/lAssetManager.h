@@ -99,7 +99,7 @@ namespace Lumen
         /// serialize a reference to an asset, its UUID, which stays with the asset when it is renamed or moved, returns false for an asset without a UUID
         [[nodiscard]] bool SerializeReference(Serialized::Type &out, bool packed, const Asset &asset);
 
-        /// load the asset of a serialized reference, the one that has the UUID, the references written before, a UUID with a path or only a path, are still read
+        /// load the asset of a serialized reference, the one that has the UUID, anything else than a UUID is not a reference
         Expected<AssetPtr> LoadReference(HashType type, const Serialized::Type &in, bool packed);
 
         /// load asset from its Library when there is no valid entry

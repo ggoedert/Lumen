@@ -23,10 +23,10 @@
         "Name": "Sphere",
         "Components": {
             "Lumen::Geometry": {
-                "Lumen::Mesh": "|Procedural|Sphere"
+                "Lumen::Mesh": "0000000000000001"
             },
             "Lumen::Renderer": {
-                "Lumen::Material": "|Procedural|Default-Material"
+                "Lumen::Material": "0000000000000004"
             },
             "SphereScript": {}
         }

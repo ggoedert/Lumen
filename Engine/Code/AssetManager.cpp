@@ -379,57 +379,28 @@ namespace Lumen::Hidden
         {
             // a reference is the UUID alone, 8 bytes in packed data and its string otherwise
             Lumen::UUID uuid = UUID_INVALID;
-            std::string path;
-            if (in.is_binary())
+            if (packed)
             {
-                const auto &binary = in.get_binary();
-                if (binary.size() == sizeof(uuid))
+                if (in.is_binary() && (in.get_binary().size() == sizeof(uuid)))
                 {
-                    std::memcpy(&uuid, binary.data(), sizeof(uuid));
+                    std::memcpy(&uuid, in.get_binary().data(), sizeof(uuid));
                 }
             }
             else if (in.is_string())
             {
-                // a string that is not a UUID is a reference written before the UUIDs, the path
-                const std::string text = in.get<std::string>();
-                uuid = UUIDFromString(text);
-                if (uuid == UUID_INVALID)
-                {
-                    path = text;
-                }
+                uuid = UUIDFromString(in.get<std::string>());
             }
-            else
+            if (uuid == UUID_INVALID)
             {
-                // a reference written with the path next to the UUID, the path is only used when no asset has the UUID
-                Serialized::Type value;
-                if (Serialized::DeserializeValue(in, packed, Serialized::cPathToken, Serialized::cPathTokenPacked, value) && value.is_string())
-                {
-                    path = value.get<std::string>();
-                }
-                Serialized::DeserializeUUID(in, packed, Serialized::cUUIDToken, Serialized::cUUIDTokenPacked, uuid);
+                return Expected<AssetPtr>::Unexpected(packed ? std::string("Asset reference is not a UUID") : std::format("Asset reference is not a UUID, {}", in.dump()));
             }
 
-            if (uuid != UUID_INVALID)
+            auto pathIt = mAssetPaths.find(uuid);
+            if (pathIt == mAssetPaths.end())
             {
-                auto pathIt = mAssetPaths.find(uuid);
-                if (pathIt != mAssetPaths.end())
-                {
-                    Expected<AssetPtr> assetExpected = Load(type, pathIt->second);
-                    if (assetExpected.HasValue() || path.empty() || (Normalize(path) == pathIt->second))
-                    {
-                        return assetExpected;
-                    }
-                }
-                else if (path.empty())
-                {
-                    return Expected<AssetPtr>::Unexpected(std::format("No asset has the UUID {}", UUIDToString(uuid)));
-                }
+                return Expected<AssetPtr>::Unexpected(std::format("No asset has the UUID {}", UUIDToString(uuid)));
             }
-            if (path.empty())
-            {
-                return Expected<AssetPtr>::Unexpected("Asset reference without a UUID");
-            }
-            return Load(type, path);
+            return Load(type, pathIt->second);
         }
 
         /// load the state of an asset from its library entry

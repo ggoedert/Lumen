@@ -107,17 +107,6 @@ public:
             throw std::runtime_error(std::format("Unable to load material resource, no shader in material asset"));
         }
         Expected<AssetPtr> shaderExp = AssetManager::LoadReference(Shader::Type(), shaderRef, packed);
-        if (!shaderExp.HasValue() && shaderRef.is_string())
-        {
-            // older materials reference the shader by its registered name
-            const std::string shaderName = shaderRef.get<std::string>();
-            Expected<std::string_view> shaderPathExp = Shader::Find(shaderName);
-            if (!shaderPathExp.HasValue())
-            {
-                throw std::runtime_error(std::format("Unable to load {} shader resource, {}", shaderName, shaderExp.Error()));
-            }
-            shaderExp = AssetManager::Load(Shader::Type(), shaderPathExp.Value());
-        }
         if (!shaderExp.HasValue())
         {
             throw std::runtime_error(std::format("Unable to load shader resource, {}", shaderExp.Error()));
