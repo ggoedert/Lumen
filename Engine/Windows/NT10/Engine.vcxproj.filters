@@ -284,6 +284,9 @@
     <ClInclude Include="..\..\Include\lDrawPrimitive.h">
       <Filter>Header Files\RenderCommands</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Include\lDrawLines.h">
+      <Filter>Header Files\RenderCommands</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Include\lHandleTable.h">
       <Filter>Header Files\Utils</Filter>
     </ClInclude>

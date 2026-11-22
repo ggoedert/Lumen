@@ -314,6 +314,7 @@
     <ClInclude Include="..\..\Include\lConcurrentBatchQueue.h" />
     <ClInclude Include="..\..\Include\lDebugLog.h" />
     <ClInclude Include="..\..\Include\lDefs.h" />
+    <ClInclude Include="..\..\Include\lDrawLines.h" />
     <ClInclude Include="..\..\Include\lDrawPrimitive.h" />
     <ClInclude Include="..\..\Include\lHandleTable.h" />
     <ClInclude Include="..\..\Include\lSetCamera.h" />

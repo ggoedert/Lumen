@@ -11,6 +11,7 @@
 #include "lMesh.h"
 #include "lEngine.h"
 #include "lDrawPrimitive.h"
+#include "lDrawLines.h"
 #include "lSetCamera.h"
 #include "lHandleTable.h"
 
@@ -36,6 +37,7 @@ using namespace Lumen;
 /// \cond
 #include <deque>
 #include <map>
+#include <tuple>
 /// \endcond
 
 using Microsoft::WRL::ComPtr;
@@ -144,9 +146,9 @@ namespace Lumen::Windows::NT10
     private:
         void Render();
 
-        /// draw the posted primitives into a target of a size, from a camera, and without one from a default view
-        void DrawScene(ID3D12GraphicsCommandList *commandList, const SetCamera *camera, D3D12_CPU_DESCRIPTOR_HANDLE rtv, D3D12_CPU_DESCRIPTOR_HANDLE dsv,
-            int width, int height);
+        /// draw the posted primitives, then the lines posted for the view, into a target of a size, from a camera, and without one from a default view
+        void DrawScene(ID3D12GraphicsCommandList *commandList, Id::Type viewId, const SetCamera *camera, D3D12_CPU_DESCRIPTOR_HANDLE rtv,
+            D3D12_CPU_DESCRIPTOR_HANDLE dsv, int width, int height);
 
         void CreateNewDeviceDependentResources();
         void CreateDeviceDependentResources();
@@ -170,6 +172,13 @@ namespace Lumen::Windows::NT10
 
         std::unique_ptr<GraphicsMemory> mGraphicsMemory;
         std::unique_ptr<CommonStates> mStates;
+
+        /// effect and batch of the posted lines, the depth of the scene hides them, and they are not clipped by the far plane
+        std::unique_ptr<BasicEffect> mLineEffect;
+        std::unique_ptr<PrimitiveBatch<VertexPositionColor>> mLineBatch;
+
+        /// effect of the hidden parts of the posted lines, with the opposite depth test: drawn only where the scene is in front of them
+        std::unique_ptr<BasicEffect> mHiddenLineEffect;
 
         /// descriptors kept for the render views and the editor UI, textures can not use them (a game build has neither)
 #ifdef EDITOR
@@ -639,7 +648,7 @@ namespace Lumen::Windows::NT10
 
 #ifdef EDITOR
         // the views to draw are the ones shown in the frame that have a camera, the view of the game is also drawn without one
-        std::vector<std::pair<RenderView *, const SetCamera *>> draws;
+        std::vector<std::tuple<Id::Type, RenderView *, const SetCamera *>> draws;
         bool gpuIdle = false;
         for (auto &[viewId, renderView] : mViews)
         {
@@ -667,7 +676,7 @@ namespace Lumen::Windows::NT10
             }
             if (renderView.mRenderTarget)
             {
-                draws.emplace_back(&renderView, camera);
+                draws.emplace_back(viewId, &renderView, camera);
             }
         }
 #endif
@@ -687,7 +696,7 @@ namespace Lumen::Windows::NT10
         {
 #ifdef EDITOR
             // render to the texture of each view so ImGui can display it in a window
-            for (auto &[renderView, camera] : draws)
+            for (auto &[viewId, renderView, camera] : draws)
             {
                 // transition Color Target to RENDER_TARGET
                 TransitionResource(commandList, renderView->mRenderTarget.Get(), renderView->mState, D3D12_RESOURCE_STATE_RENDER_TARGET);
@@ -697,7 +706,7 @@ namespace Lumen::Windows::NT10
                 TransitionResource(commandList, renderView->mDepthStencil.Get(), renderView->mDepthState, D3D12_RESOURCE_STATE_DEPTH_WRITE);
                 renderView->mDepthState = D3D12_RESOURCE_STATE_DEPTH_WRITE;
 
-                DrawScene(commandList, camera, renderView->mRTVHeap->GetCPUDescriptorHandleForHeapStart(),
+                DrawScene(commandList, viewId, camera, renderView->mRTVHeap->GetCPUDescriptorHandleForHeapStart(),
                     renderView->mDSVHeap->GetCPUDescriptorHandleForHeapStart(), renderView->mWidth, renderView->mHeight);
 
                 // transition both to SRV so ImGui can read them
@@ -709,8 +718,8 @@ namespace Lumen::Windows::NT10
 #else
             // render the view of the game directly to the screen's backbuffer, DeviceResources::Prepare made it a render target
             const RECT outputSize = mDeviceResources->GetOutputSize();
-            DrawScene(commandList, findCamera(Engine::cGameView), mDeviceResources->GetRenderTargetView(), mDeviceResources->GetDepthStencilView(),
-                outputSize.right - outputSize.left, outputSize.bottom - outputSize.top);
+            DrawScene(commandList, Engine::cGameView, findCamera(Engine::cGameView), mDeviceResources->GetRenderTargetView(),
+                mDeviceResources->GetDepthStencilView(), outputSize.right - outputSize.left, outputSize.bottom - outputSize.top);
 #endif
             mRenderCommands.clear();
         }
@@ -750,9 +759,9 @@ namespace Lumen::Windows::NT10
         PIXEndEvent();
     }
 
-    /// draw the posted primitives into a target of a size, from a camera, and without one from a default view
-    void EngineDX12::DrawScene(ID3D12GraphicsCommandList *commandList, const SetCamera *camera, D3D12_CPU_DESCRIPTOR_HANDLE rtv, D3D12_CPU_DESCRIPTOR_HANDLE dsv,
-        int width, int height)
+    /// draw the posted primitives, then the lines posted for the view, into a target of a size, from a camera, and without one from a default view
+    void EngineDX12::DrawScene(ID3D12GraphicsCommandList *commandList, Id::Type viewId, const SetCamera *camera, D3D12_CPU_DESCRIPTOR_HANDLE rtv,
+        D3D12_CPU_DESCRIPTOR_HANDLE dsv, int width, int height)
     {
         // the view is the inverse of the camera world matrix, a camera looks along its z axis, so the projection is left handed
         const float aspect = (height > 0) ? float(width) / float(height) : 1.f;
@@ -811,6 +820,47 @@ namespace Lumen::Windows::NT10
                 }
             }
         }
+
+        // draw the lines of the view over the 3d objects, tested against the depth the objects wrote: the visible parts pass where nothing is
+        // in front of them, the hidden parts with the opposite test, where an object is in front of them, so each pixel of a line is in one pass
+        const auto drawLinePass = [&](BasicEffect &effect, bool hidden)
+        {
+            bool begun = false;
+            for (auto &cmd : mRenderCommands)
+            {
+                if (cmd->Type() != DrawLines::Type())
+                {
+                    continue;
+                }
+                const auto &drawLines = static_cast<const DrawLines &>(*cmd);
+                if ((drawLines.mViewId != viewId) || (drawLines.mPoints.size() < 2) || !(hidden ? drawLines.DrawsHidden() : drawLines.DrawsVisible()))
+                {
+                    continue;
+                }
+                if (!begun)
+                {
+                    effect.SetView(view);
+                    effect.SetProjection(proj);
+                    effect.Apply(commandList);
+                    mLineBatch->Begin(commandList);
+                    begun = true;
+                }
+                const Math::Vector4 &lineColor = hidden ? drawLines.mHiddenColor : drawLines.mColor;
+                const XMFLOAT4 color(lineColor.x, lineColor.y, lineColor.z, lineColor.w);
+                for (size_t point = 0; (point + 1) < drawLines.mPoints.size(); point += 2)
+                {
+                    const Math::Vector3 &from = drawLines.mPoints[point];
+                    const Math::Vector3 &to = drawLines.mPoints[point + 1];
+                    mLineBatch->DrawLine(VertexPositionColor(XMFLOAT3(from.x, from.y, from.z), color), VertexPositionColor(XMFLOAT3(to.x, to.y, to.z), color));
+                }
+            }
+            if (begun)
+            {
+                mLineBatch->End();
+            }
+        };
+        drawLinePass(*mLineEffect, false);
+        drawLinePass(*mHiddenLineEffect, true);
     }
 #pragma endregion
 
@@ -1211,6 +1261,24 @@ namespace Lumen::Windows::NT10
 
         mResourceDescriptors = std::make_unique<DynamicDescriptorHeap>(device, 256, cReservedDescriptors);
 
+        // the lines read the depth of the scene and do not write it, and their depth is clamped instead of clipped: a part of a line past the
+        // far plane is drawn at the far plane, behind every object, and a part before the near plane at the near plane, in front of them
+        D3D12_RASTERIZER_DESC lineRasterizer = CommonStates::CullNone;
+        lineRasterizer.DepthClipEnable = FALSE;
+        const RenderTargetState lineTarget(mDeviceResources->GetBackBufferFormat(), mDeviceResources->GetDepthBufferFormat());
+        // a line is blended with what is drawn under it by the alpha of its color, opaque with an alpha of one
+        const EffectPipelineStateDescription linePipeline(&VertexPositionColor::InputLayout, CommonStates::NonPremultiplied, CommonStates::DepthRead,
+            lineRasterizer, lineTarget, D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE);
+        mLineEffect = std::make_unique<BasicEffect>(device, EffectFlags::VertexColor, linePipeline);
+
+        // the hidden parts pass the opposite of the test of the visible parts (less or equal), so a pixel of a line is drawn by one of the two
+        D3D12_DEPTH_STENCIL_DESC hiddenLineDepth = CommonStates::DepthRead;
+        hiddenLineDepth.DepthFunc = D3D12_COMPARISON_FUNC_GREATER;
+        const EffectPipelineStateDescription hiddenLinePipeline(&VertexPositionColor::InputLayout, CommonStates::NonPremultiplied, hiddenLineDepth,
+            lineRasterizer, lineTarget, D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE);
+        mHiddenLineEffect = std::make_unique<BasicEffect>(device, EffectFlags::VertexColor, hiddenLinePipeline);
+        mLineBatch = std::make_unique<PrimitiveBatch<VertexPositionColor>>(device);
+
         CreateNewDeviceDependentResources();
     }
 
@@ -1414,6 +1482,9 @@ namespace Lumen::Windows::NT10
             meshData.mShape.reset();
             mNewMeshes.push_back(meshId);
         });
+        mLineBatch.reset();
+        mHiddenLineEffect.reset();
+        mLineEffect.reset();
         mResourceDescriptors.reset();
         mStates.reset();
         mGraphicsMemory.reset();

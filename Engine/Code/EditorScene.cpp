@@ -10,15 +10,18 @@
 #include "lEditorSelection.h"
 #include "lImGuiLib.h"
 #include "lEngine.h"
+#include "lDrawLines.h"
 #include "lCamera.h"
 #include "lEntity.h"
 #include "lTransform.h"
 #include "lSceneManager.h"
 
 /// \cond
+#include <cfloat>
 #include <cmath>
 #include <format>
 #include <string>
+#include <vector>
 /// \endcond
 
 using namespace Lumen;
@@ -97,6 +100,7 @@ public:
 
             RunCamera(ImGui::IsItemHovered());
             mCamera.Post(*engine, mViewId);
+            RunSelectedCamera(*engine, viewportPanelSize.x / viewportPanelSize.y);
 
             // what is drawn over the view is projected like the view, from the camera of the panel
             Projection projection;
@@ -104,7 +108,7 @@ public:
             {
                 ImDrawList *drawList = ImGui::GetWindowDrawList();
                 drawList->PushClipRect(imageMin, imageMax, true);
-                RunGameCamera(*engine, projection, drawList);
+                RunCameraIcons(projection, drawList);
                 RunGizmo(projection, drawList);
                 drawList->PopClipRect();
             }
@@ -156,11 +160,11 @@ private:
         mCamera.Move(Math::Vector3(axis(ImGuiKey_D, ImGuiKey_A) * distance, axis(ImGuiKey_E, ImGuiKey_Q) * distance, axis(ImGuiKey_W, ImGuiKey_S) * distance));
     }
 
-    /// called when the selection changes, a stub: it only keeps the entity the gizmo is drawn at, a tool that moves or controls the selected
+    /// called when the selection changes, a stub: it only keeps the entity the gizmo and the frustum are drawn for, a tool that moves or controls the selected
     /// object starts and ends here
     void OnSelection(const EntityWeakPtr &entity)
     {
-        mGizmoEntity = entity;
+        mSelectedEntity = entity;
     }
 
     /// how the view of the panel is projected: from the world to the space of its camera, and from there to the image, the same as
@@ -231,33 +235,6 @@ private:
             return true;
         }
 
-        /// draw the line between two world positions, the part of it that is in front of the camera
-        void AddLine(ImDrawList *drawList, const Math::Vector3 &from, const Math::Vector3 &to, ImU32 color, float thickness) const
-        {
-            Math::Vector3 a = ToCamera(from);
-            Math::Vector3 b = ToCamera(to);
-            if ((a.z <= mNearPlane) && (b.z <= mNearPlane))
-            {
-                return;
-            }
-
-            // an end behind the camera is moved along the line to the near plane
-            const auto clip = [this](Math::Vector3 &behind, const Math::Vector3 &front)
-            {
-                const float t = (mNearPlane - behind.z) / (front.z - behind.z);
-                behind = Math::Vector3(behind.x + (front.x - behind.x) * t, behind.y + (front.y - behind.y) * t, mNearPlane);
-            };
-            if (a.z < mNearPlane)
-            {
-                clip(a, b);
-            }
-            else if (b.z < mNearPlane)
-            {
-                clip(b, a);
-            }
-            drawList->AddLine(ToScreen(a), ToScreen(b), color, thickness);
-        }
-
         /// axes and position of the camera
         Math::Vector3 mRight;
         Math::Vector3 mUp;
@@ -279,17 +256,18 @@ private:
         float mHeight = 0.f;
     };
 
-    /// draw the frustum of the camera of the game, the volume the game sees: the small rectangle of its near plane, the large one of
-    /// its far plane and the four edges between them
-    void RunGameCamera(const Engine &engine, const Projection &projection, ImDrawList *drawList)
+    /// draw the frustum of the camera of the selected entity, the volume it sees: the small rectangle of its near plane, the large one of
+    /// its far plane and the four edges between them, drawn in the view of the panel with the scene, dimmer where an object is in front of it,
+    /// nothing is drawn when the selection is no entity with a camera
+    void RunSelectedCamera(Engine &engine, float panelAspect)
     {
-        // the game is drawn from the first camera of the scene
-        const Components cameras = SceneManager::GetComponents(Camera::Type());
-        auto camera = cameras.empty() ? nullptr : std::static_pointer_cast<Camera>(cameras.front().lock());
-        if (!camera)
+        EntityPtr entity = mSelectedEntity.lock();
+        ComponentPtr component = entity ? entity->Component(Camera::Type()).lock() : nullptr;
+        if (!component)
         {
             return;
         }
+        auto camera = std::static_pointer_cast<Camera>(component);
         Math::Matrix44 world;
         camera->GetWorldMatrix(world);
         const Math::Vector3 right = Projection::Row(world, 0);
@@ -300,8 +278,7 @@ private:
 
         // the frustum has the shape of the view of the game, the one of this panel while the Game panel was never seen
         const Math::Int2 gameSize = engine.GetRenderViewSize(Engine::cGameView);
-        const float aspect = ((gameSize.x > 0) && (gameSize.y > 0)) ? static_cast<float>(gameSize.x) / static_cast<float>(gameSize.y) :
-            projection.mWidth / projection.mHeight;
+        const float aspect = ((gameSize.x > 0) && (gameSize.y > 0)) ? static_cast<float>(gameSize.x) / static_cast<float>(gameSize.y) : panelAspect;
 
         // the four corners of the near plane and of the far plane, around each plane
         const float distances[2] = { camera->GetNearPlane(), camera->GetFarPlane() };
@@ -317,18 +294,58 @@ private:
                     eye.z + right.z * x + up.z * y + forward.z * z);
             }
         }
+        // a line is two points: a side of the near rectangle, the side of the far one and the edge between them, for each corner
+        std::vector<Math::Vector3> points;
+        points.reserve(4 * 3 * 2);
         for (size_t corner = 0; corner < 4; corner++)
         {
-            projection.AddLine(drawList, corners[0][corner], corners[0][(corner + 1) % 4], sFrustumColor, 1.f);
-            projection.AddLine(drawList, corners[1][corner], corners[1][(corner + 1) % 4], sFrustumColor, 1.f);
-            projection.AddLine(drawList, corners[0][corner], corners[1][corner], sFrustumColor, 1.f);
+            points.insert(points.end(), { corners[0][corner], corners[0][(corner + 1) % 4] });
+            points.insert(points.end(), { corners[1][corner], corners[1][(corner + 1) % 4] });
+            points.insert(points.end(), { corners[0][corner], corners[1][corner] });
+        }
+        engine.PostRenderCommand(DrawLines::MakeUniquePtr(mViewId, std::move(points), DrawLines::Mode::All, sDrawColor, sDrawHiddenColor));
+    }
+
+    /// draw the icon of every camera of the scene over the scene image, at its position and with a fixed size on the screen: it is drawn over
+    /// the scene, so a camera behind an object is still seen, and the icon of the selected camera has the color of the selection
+    void RunCameraIcons(const Projection &projection, ImDrawList *drawList)
+    {
+        ImFont *font = ImGuiLib::gMaterialIconsFont;
+        if (!font)
+        {
+            return;
+        }
+        const float size = sCameraIconSize * ImGui::GetFontSize();
+        const ImVec2 textSize = font->CalcTextSizeA(size, FLT_MAX, 0.f, MATERIAL_ICONS_CAMERA);
+        const EntityPtr selected = mSelectedEntity.lock();
+        for (const ComponentWeakPtr &component : SceneManager::GetComponents(Camera::Type()))
+        {
+            auto camera = std::static_pointer_cast<Camera>(component.lock());
+            if (!camera)
+            {
+                continue;
+            }
+            Math::Matrix44 world;
+            camera->GetWorldMatrix(world);
+            ImVec2 center;
+            float depth = 0.f;
+            if (!projection.Project(Projection::Row(world, 3), center, depth))
+            {
+                continue;
+            }
+
+            // a dark copy under the icon keeps it readable on a light background
+            const bool isSelected = selected && (camera->Entity().lock() == selected);
+            const ImVec2 position(center.x - textSize.x * 0.5f, center.y - textSize.y * 0.5f);
+            drawList->AddText(font, size, ImVec2(position.x + 1.f, position.y + 1.f), sCameraIconShadowColor, MATERIAL_ICONS_CAMERA);
+            drawList->AddText(font, size, position, isSelected ? sCameraIconSelectedColor : sCameraIconColor, MATERIAL_ICONS_CAMERA);
         }
     }
 
     /// draw the gizmo of the selected entity over the scene image: its position and its three axes, with a fixed size on the screen
     void RunGizmo(const Projection &projection, ImDrawList *drawList)
     {
-        EntityPtr entity = mGizmoEntity.lock();
+        EntityPtr entity = mSelectedEntity.lock();
         TransformPtr transform = entity ? entity->Transform().lock() : nullptr;
         if (!transform)
         {
@@ -366,8 +383,23 @@ private:
         drawList->AddCircleFilled(origin, 4.f, IM_COL32(255, 255, 255, 255));
     }
 
-    /// color of the frustum of the camera of the game
-    inline static constexpr ImU32 sFrustumColor = IM_COL32(235, 235, 235, 255);
+    /// normal draw color in the selected camera
+    inline static const Math::Vector4 sDrawColor = Math::Vector4(0.9f, 0.9f, 0.9f, 1.f);
+
+    /// hidden draw color in the selected camera, the normal color seen through the object in front of it: its alpha blends it with the object
+    inline static const Math::Vector4 sDrawHiddenColor = Math::Vector4(0.9f, 0.9f, 0.9f, 0.1f);
+
+    /// size of the icon of a camera, in font sizes
+    inline static constexpr float sCameraIconSize = 2.f;
+
+    /// color of the icon of a camera
+    inline static constexpr ImU32 sCameraIconColor = IM_COL32(235, 235, 235, 255);
+
+    /// color of the icon of the selected camera
+    inline static constexpr ImU32 sCameraIconSelectedColor = IM_COL32(255, 190, 60, 255);
+
+    /// color of the shadow under the icon of a camera
+    inline static constexpr ImU32 sCameraIconShadowColor = IM_COL32(0, 0, 0, 160);
 
     /// length of the axes of the gizmo, in font sizes
     inline static constexpr float sGizmoSize = 6.f;
@@ -390,8 +422,8 @@ private:
     /// id of the selection callback
     Id::Type mSelectionCallback = Id::Invalid;
 
-    /// entity the gizmo is drawn at
-    EntityWeakPtr mGizmoEntity;
+    /// selected entity, the gizmo is drawn at it and the frustum of its camera
+    EntityWeakPtr mSelectedEntity;
 
     /// camera of the panel
     EditorCamera mCamera;
