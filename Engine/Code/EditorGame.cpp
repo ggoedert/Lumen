@@ -61,7 +61,16 @@ public:
             // draw the view of the game in the remaining space, the game posts the camera it is drawn from
             ImVec2 viewportPanelSize = ImGui::GetContentRegionAvail();
             engine->SetRenderViewSize(Engine::cGameView, { static_cast<int>(viewportPanelSize.x), static_cast<int>(viewportPanelSize.y) });
-            ImGui::Image(engine->GetRenderViewHandle(Engine::cGameView, currentRenderTarget == 1), viewportPanelSize);
+
+            // a view has nothing to show before it was drawn once, its target is created when the frame is drawn, after this
+            if (const qword handle = engine->GetRenderViewHandle(Engine::cGameView, currentRenderTarget == 1))
+            {
+                ImGui::Image(handle, viewportPanelSize);
+            }
+            else
+            {
+                ImGui::Dummy(viewportPanelSize);
+            }
 
             ImGui::End();
         }
