@@ -127,20 +127,26 @@ private:
     /// W, A, S and D move it forward, left, back and right, E and Q up and down, and Shift makes it faster
     void RunCamera(bool hovered)
     {
+        // while the camera flies the view is the active item of ImGui, so no other panel or item is hovered: the release of the button
+        // over another panel opens no context menu there
+        const ImGuiID flyId = ImGui::GetID("##Fly");
         if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right))
         {
             // the keys go to the camera, not to a field that was being edited
             mFlying = true;
             ImGui::SetWindowFocus();
+            ImGui::SetActiveID(flyId, ImGui::GetCurrentWindow());
         }
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Right))
         {
+            // the active item is left to end at the start of the next frame, once every panel has seen the release
             mFlying = false;
         }
         if (!mFlying)
         {
             return;
         }
+        ImGui::KeepAliveID(flyId);
 
         const ImGuiIO &io = ImGui::GetIO();
         mCamera.Turn(io.MouseDelta.x * sTurnSpeed, io.MouseDelta.y * sTurnSpeed);
