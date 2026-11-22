@@ -21,6 +21,7 @@
 #define MATERIAL_ICONS_STEP   "\xee\x81\x84" // E044
 
 #define MATERIAL_ICONS_CAMERA "\xee\x81\x8b" // E04B
+#define MATERIAL_ICONS_DOT    "\xee\x81\xa1" // E061
 
 #define MATERIAL_ICONS_FILE   "\xee\x89\x8d" // E24D
 #define MATERIAL_ICONS_FOLDER "\xee\x8b\x87" // E2C7

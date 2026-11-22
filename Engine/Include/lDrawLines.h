@@ -26,27 +26,14 @@ namespace Lumen
         OBJECT_TYPEINFO;
 
     public:
-        /// parts of the lines that are drawn
-        enum class Mode
-        {
-            /// the visible part, with the color
-            Normal,
-
-            /// the hidden part, with the hidden color
-            Hidden,
-
-            /// both parts, each with its color, the whole line when the colors are the same
-            All
-        };
-
         /// construct unique pointer, of lines drawn in the normal mode, only their visible part
         static DrawLinesUniquePtr MakeUniquePtr(Id::Type viewId, std::vector<Math::Vector3> &&points, const Math::Vector4 &color)
         {
-            return DrawLinesUniquePtr(new DrawLines(viewId, std::move(points), Mode::Normal, color, color));
+            return DrawLinesUniquePtr(new DrawLines(viewId, std::move(points), DrawMode::Normal, color, color));
         };
 
         /// construct unique pointer, of lines drawn in a mode, with the color of their visible part and the one of their hidden part
-        static DrawLinesUniquePtr MakeUniquePtr(Id::Type viewId, std::vector<Math::Vector3> &&points, Mode mode, const Math::Vector4 &color,
+        static DrawLinesUniquePtr MakeUniquePtr(Id::Type viewId, std::vector<Math::Vector3> &&points, DrawMode mode, const Math::Vector4 &color,
             const Math::Vector4 &hiddenColor)
         {
             return DrawLinesUniquePtr(new DrawLines(viewId, std::move(points), mode, color, hiddenColor));
@@ -56,10 +43,10 @@ namespace Lumen
         ~DrawLines() override = default;
 
         /// whether the visible part of the lines is drawn
-        [[nodiscard]] bool DrawsVisible() const { return mMode != Mode::Hidden; }
+        [[nodiscard]] bool DrawsVisible() const { return Lumen::DrawsVisible(mMode); }
 
         /// whether the hidden part of the lines is drawn
-        [[nodiscard]] bool DrawsHidden() const { return mMode != Mode::Normal; }
+        [[nodiscard]] bool DrawsHidden() const { return Lumen::DrawsHidden(mMode); }
 
         /// render view the lines are drawn in, Engine::cGameView is the view of the game
         Id::Type mViewId;
@@ -68,7 +55,7 @@ namespace Lumen
         std::vector<Math::Vector3> mPoints;
 
         /// parts of the lines that are drawn
-        Mode mMode;
+        DrawMode mMode;
 
         /// color of the visible part of the lines, its alpha blends them with what is drawn under them, opaque with an alpha of one
         Math::Vector4 mColor;
@@ -78,7 +65,7 @@ namespace Lumen
 
     private:
         /// constructor
-        explicit DrawLines(Id::Type viewId, std::vector<Math::Vector3> &&points, Mode mode, const Math::Vector4 &color, const Math::Vector4 &hiddenColor) :
+        explicit DrawLines(Id::Type viewId, std::vector<Math::Vector3> &&points, DrawMode mode, const Math::Vector4 &color, const Math::Vector4 &hiddenColor) :
             RenderCommand(Type()), mViewId(viewId), mPoints(std::move(points)), mMode(mode), mColor(color), mHiddenColor(hiddenColor) {}
     };
 }

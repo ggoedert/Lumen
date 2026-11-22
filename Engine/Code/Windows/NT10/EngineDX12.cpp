@@ -12,6 +12,7 @@
 #include "lEngine.h"
 #include "lDrawPrimitive.h"
 #include "lDrawLines.h"
+#include "lDrawSprites.h"
 #include "lSetCamera.h"
 #include "lHandleTable.h"
 
@@ -35,6 +36,8 @@ using namespace SimpleMath;
 using namespace Lumen;
 
 /// \cond
+#include <algorithm>
+#include <cmath>
 #include <deque>
 #include <map>
 #include <tuple>
@@ -179,6 +182,10 @@ namespace Lumen::Windows::NT10
 
         /// effect of the hidden parts of the posted lines, with the opposite depth test: drawn only where the scene is in front of them
         std::unique_ptr<BasicEffect> mHiddenLineEffect;
+
+        /// batches of the posted sprites, of their visible parts and of their hidden parts, with the depth tests and the blending of the lines
+        std::unique_ptr<SpriteBatch> mSpriteBatch;
+        std::unique_ptr<SpriteBatch> mHiddenSpriteBatch;
 
         /// descriptors kept for the render views and the editor UI, textures can not use them (a game build has neither)
 #ifdef EDITOR
@@ -679,6 +686,17 @@ namespace Lumen::Windows::NT10
                 draws.emplace_back(viewId, &renderView, camera);
             }
         }
+
+        // the editor draws sprites from the textures of the UI (the glyphs of its font) in the views, the glyphs the UI made in this frame
+        // are uploaded now, before the views are drawn, and not when the UI is drawn after them, the upload waits for the GPU and the UI
+        // then finds them up to date, a texture to destroy is left to the UI
+        for (ImTextureData *texture : ImGui::GetPlatformIO().Textures)
+        {
+            if ((texture->Status == ImTextureStatus_WantCreate) || (texture->Status == ImTextureStatus_WantUpdates))
+            {
+                ImGui_ImplDX12_UpdateTexture(texture);
+            }
+        }
 #endif
 
         // prepare the command list to render a new frame
@@ -861,6 +879,74 @@ namespace Lumen::Windows::NT10
         };
         drawLinePass(*mLineEffect, false);
         drawLinePass(*mHiddenLineEffect, true);
+
+        // draw the sprites of the view over the 3d objects and the lines, with the same depth tests: each sprite is at the depth of its
+        // position, clamped like the lines, so a sprite past the far plane is behind every object, and it has a size in pixels
+        const Matrix viewProjection = view * proj;
+        const auto drawSpritePass = [&](SpriteBatch &batch, bool hidden)
+        {
+            bool begun = false;
+            for (auto &cmd : mRenderCommands)
+            {
+                if (cmd->Type() != DrawSprites::Type())
+                {
+                    continue;
+                }
+                const auto &drawSprites = static_cast<const DrawSprites &>(*cmd);
+                if ((drawSprites.mViewId != viewId) || (drawSprites.mTexture == 0) || (drawSprites.mTextureSize.x <= 0) || (drawSprites.mTextureSize.y <= 0) ||
+                    !(hidden ? DrawsHidden(drawSprites.mMode) : DrawsVisible(drawSprites.mMode)))
+                {
+                    continue;
+                }
+                if (!begun)
+                {
+                    batch.SetViewport(viewport);
+                    batch.Begin(commandList);
+                    begun = true;
+                }
+                const D3D12_GPU_DESCRIPTOR_HANDLE texture = { drawSprites.mTexture };
+                const XMUINT2 textureSize(static_cast<uint32_t>(drawSprites.mTextureSize.x), static_cast<uint32_t>(drawSprites.mTextureSize.y));
+                for (const DrawSprites::Sprite &sprite : drawSprites.mSprites)
+                {
+                    // the position on the view, nothing is drawn of a sprite behind the camera
+                    const Vector4 clip = Vector4::Transform(Vector4(sprite.mPosition.x, sprite.mPosition.y, sprite.mPosition.z, 1.f), viewProjection);
+                    if (clip.w <= 0.f)
+                    {
+                        continue;
+                    }
+                    const float x = (clip.x / clip.w + 1.f) * 0.5f * static_cast<float>(width);
+                    const float y = (1.f - clip.y / clip.w) * 0.5f * static_cast<float>(height);
+                    const float depth = std::clamp(clip.z / clip.w, 0.f, 1.f);
+
+                    // the rectangle of the texture, the glyphs of a font are at whole pixels of it, a rectangle of one point (a white pixel to
+                    // fill the sprite with) is that pixel, and the scale that gives the sprite its size in pixels
+                    RECT source = { std::lround(sprite.mUV.x * static_cast<float>(textureSize.x)), std::lround(sprite.mUV.y * static_cast<float>(textureSize.y)),
+                        std::lround(sprite.mUV.z * static_cast<float>(textureSize.x)), std::lround(sprite.mUV.w * static_cast<float>(textureSize.y)) };
+                    if (source.right <= source.left)
+                    {
+                        source.left = (std::min)(static_cast<LONG>(sprite.mUV.x * static_cast<float>(textureSize.x)), static_cast<LONG>(textureSize.x) - 1);
+                        source.right = source.left + 1;
+                    }
+                    if (source.bottom <= source.top)
+                    {
+                        source.top = (std::min)(static_cast<LONG>(sprite.mUV.y * static_cast<float>(textureSize.y)), static_cast<LONG>(textureSize.y) - 1);
+                        source.bottom = source.top + 1;
+                    }
+                    const float sourceWidth = static_cast<float>(source.right - source.left);
+                    const float sourceHeight = static_cast<float>(source.bottom - source.top);
+                    const XMFLOAT2 scale((sprite.mMax.x - sprite.mMin.x) / sourceWidth, (sprite.mMax.y - sprite.mMin.y) / sourceHeight);
+                    const Math::Vector4 &spriteColor = hidden ? sprite.mHiddenColor : sprite.mColor;
+                    batch.Draw(texture, textureSize, XMFLOAT2(x + sprite.mMin.x, y + sprite.mMin.y), &source,
+                        XMVectorSet(spriteColor.x, spriteColor.y, spriteColor.z, spriteColor.w), 0.f, XMFLOAT2(0.f, 0.f), scale, SpriteEffects_None, depth);
+                }
+            }
+            if (begun)
+            {
+                batch.End();
+            }
+        };
+        drawSpritePass(*mSpriteBatch, false);
+        drawSpritePass(*mHiddenSpriteBatch, true);
     }
 #pragma endregion
 
@@ -1279,6 +1365,15 @@ namespace Lumen::Windows::NT10
         mHiddenLineEffect = std::make_unique<BasicEffect>(device, EffectFlags::VertexColor, hiddenLinePipeline);
         mLineBatch = std::make_unique<PrimitiveBatch<VertexPositionColor>>(device);
 
+        // the sprites are drawn like the lines, with the same blending, depth tests and depth clamp, the batches upload their index buffer
+        ResourceUploadBatch spriteUpload(device);
+        spriteUpload.Begin();
+        const SpriteBatchPipelineStateDescription spritePipeline(lineTarget, &CommonStates::NonPremultiplied, &CommonStates::DepthRead, &lineRasterizer);
+        mSpriteBatch = std::make_unique<SpriteBatch>(device, spriteUpload, spritePipeline);
+        const SpriteBatchPipelineStateDescription hiddenSpritePipeline(lineTarget, &CommonStates::NonPremultiplied, &hiddenLineDepth, &lineRasterizer);
+        mHiddenSpriteBatch = std::make_unique<SpriteBatch>(device, spriteUpload, hiddenSpritePipeline);
+        spriteUpload.End(mDeviceResources->GetCommandQueue()).wait();
+
         CreateNewDeviceDependentResources();
     }
 
@@ -1482,6 +1577,8 @@ namespace Lumen::Windows::NT10
             meshData.mShape.reset();
             mNewMeshes.push_back(meshId);
         });
+        mHiddenSpriteBatch.reset();
+        mSpriteBatch.reset();
         mLineBatch.reset();
         mHiddenLineEffect.reset();
         mLineEffect.reset();

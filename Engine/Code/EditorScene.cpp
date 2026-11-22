@@ -11,13 +11,13 @@
 #include "lImGuiLib.h"
 #include "lEngine.h"
 #include "lDrawLines.h"
+#include "lDrawSprites.h"
 #include "lCamera.h"
 #include "lEntity.h"
 #include "lTransform.h"
 #include "lSceneManager.h"
 
 /// \cond
-#include <cfloat>
 #include <cmath>
 #include <format>
 #include <string>
@@ -95,22 +95,15 @@ public:
             {
                 ImGui::Dummy(viewportPanelSize);
             }
-            const ImVec2 imageMin = ImGui::GetItemRectMin();
-            const ImVec2 imageMax = ImGui::GetItemRectMax();
-
             RunCamera(ImGui::IsItemHovered());
             mCamera.Post(*engine, mViewId);
-            RunSelectedCamera(*engine, viewportPanelSize.x / viewportPanelSize.y);
 
-            // what is drawn over the view is projected like the view, from the camera of the panel
+            // the gizmos are drawn in the view with the scene, so the part of a gizmo an object is in front of is seen through the object
+            RunSelectedCamera(*engine, viewportPanelSize.x / viewportPanelSize.y);
             Projection projection;
-            if (projection.Set(mCamera, imageMin, imageMax))
+            if (projection.Set(mCamera, viewportPanelSize.y))
             {
-                ImDrawList *drawList = ImGui::GetWindowDrawList();
-                drawList->PushClipRect(imageMin, imageMax, true);
-                RunCameraIcons(projection, drawList);
-                RunGizmo(projection, drawList);
-                drawList->PopClipRect();
+                RunGizmos(*engine, projection);
             }
         }
 
@@ -167,8 +160,8 @@ private:
         mSelectedEntity = entity;
     }
 
-    /// how the view of the panel is projected: from the world to the space of its camera, and from there to the image, the same as
-    /// the inverse of the camera world matrix and a left handed perspective
+    /// how the view of the panel is projected: from the world to the space of its camera, the same as the inverse of the camera world
+    /// matrix, and the size of the world at a depth, with a left handed perspective
     struct Projection
     {
         /// row of a world matrix, its rows are the three axes and the position
@@ -189,8 +182,8 @@ private:
             return Math::Vector3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
         }
 
-        /// set from the camera of the panel and the rectangle of the image, false when nothing can be projected
-        bool Set(const EditorCamera &camera, const ImVec2 &imageMin, const ImVec2 &imageMax)
+        /// set from the camera of the panel and the height of its view, false when nothing can be projected
+        bool Set(const EditorCamera &camera, float height)
         {
             Math::Matrix44 world;
             camera.GetWorldMatrix(world);
@@ -201,10 +194,8 @@ private:
             mDeterminant = Dot(mRight, Cross(mUp, mForward));
             mTanHalfFieldOfView = std::tan(Math::ToRadians(camera.GetFieldOfView()) * 0.5f);
             mNearPlane = camera.GetNearPlane();
-            mImageMin = imageMin;
-            mWidth = imageMax.x - imageMin.x;
-            mHeight = imageMax.y - imageMin.y;
-            return (mWidth >= 1.f) && (mHeight >= 1.f) && (std::abs(mDeterminant) >= 1e-12f) && (mTanHalfFieldOfView > 0.f);
+            mHeight = height;
+            return (mHeight >= 1.f) && (std::abs(mDeterminant) >= 1e-12f) && (mTanHalfFieldOfView > 0.f);
         }
 
         /// position in the space of the camera of a world position, z is its depth
@@ -215,23 +206,16 @@ private:
                 Dot(offset, Cross(mRight, mUp)) / mDeterminant);
         }
 
-        /// position on the image of a position in the space of the camera, that is in front of it
-        ImVec2 ToScreen(const Math::Vector3 &position) const
+        /// length in the world that covers a number of pixels of the view at the depth of a world position, false when the position is not
+        /// in front of the camera
+        bool PixelsToWorld(const Math::Vector3 &position, float pixels, float &length) const
         {
-            return ImVec2(mImageMin.x + (0.5f + 0.5f * position.x / (position.z * mTanHalfFieldOfView * (mWidth / mHeight))) * mWidth,
-                mImageMin.y + (0.5f - 0.5f * position.y / (position.z * mTanHalfFieldOfView)) * mHeight);
-        }
-
-        /// project a world position to the image, false when the position is not in front of the camera
-        bool Project(const Math::Vector3 &position, ImVec2 &screen, float &depth) const
-        {
-            const Math::Vector3 cameraPosition = ToCamera(position);
-            depth = cameraPosition.z;
+            const float depth = ToCamera(position).z;
             if (depth <= mNearPlane)
             {
                 return false;
             }
-            screen = ToScreen(cameraPosition);
+            length = pixels * (2.f * depth * mTanHalfFieldOfView / mHeight) * std::sqrt(Dot(mUp, mUp));
             return true;
         }
 
@@ -250,9 +234,7 @@ private:
         /// distance of the near plane
         float mNearPlane = 0.f;
 
-        /// corner and size of the image
-        ImVec2 mImageMin;
-        float mWidth = 0.f;
+        /// height of the view, in pixels
         float mHeight = 0.f;
     };
 
@@ -303,84 +285,193 @@ private:
             points.insert(points.end(), { corners[1][corner], corners[1][(corner + 1) % 4] });
             points.insert(points.end(), { corners[0][corner], corners[1][corner] });
         }
-        engine.PostRenderCommand(DrawLines::MakeUniquePtr(mViewId, std::move(points), DrawLines::Mode::All, sDrawColor, sDrawHiddenColor));
+        engine.PostRenderCommand(DrawLines::MakeUniquePtr(mViewId, std::move(points), DrawMode::All, sDrawColor, sDrawHiddenColor));
     }
 
-    /// draw the icon of every camera of the scene over the scene image, at its position and with a fixed size on the screen: it is drawn over
-    /// the scene, so a camera behind an object is still seen, and the icon of the selected camera has the color of the selection
-    void RunCameraIcons(const Projection &projection, ImDrawList *drawList)
+    /// a text drawn as sprites of the glyphs of a font, at a position of the world, with a size in pixels and the corner of the text in
+    /// pixels from the position
+    struct GizmoText
     {
-        ImFont *font = ImGuiLib::gMaterialIconsFont;
-        if (!font)
+        /// font of the text, and its size in pixels
+        ImFont *mFont = nullptr;
+        float mSize = 0.f;
+
+        /// text, in UTF-8
+        const char *mText = nullptr;
+
+        /// position in the world the text is drawn at
+        Math::Vector3 mPosition;
+
+        /// top left corner of the text, in pixels from the position, y down, centered on the position when centered
+        Math::Vector2 mOffset;
+        bool mCentered = false;
+
+        /// colors of the visible part and of the hidden part
+        Math::Vector4 mColor;
+        Math::Vector4 mHiddenColor;
+    };
+
+    /// next code point of a UTF-8 text, the glyphs of the editor need no more than three bytes, zero at the end of the text
+    static ImWchar NextCodePoint(const char *&text)
+    {
+        const unsigned char first = static_cast<unsigned char>(*text);
+        if (first == 0)
         {
-            return;
+            return 0;
         }
-        const float size = sCameraIconSize * ImGui::GetFontSize();
-        const ImVec2 textSize = font->CalcTextSizeA(size, FLT_MAX, 0.f, MATERIAL_ICONS_CAMERA);
+        const auto next = [&text]() { return (*text != 0) ? static_cast<unsigned char>(*text++) & 0x3F : 0; };
+        text++;
+        if (first < 0x80)
+        {
+            return first;
+        }
+        if ((first & 0xE0) == 0xC0)
+        {
+            return static_cast<ImWchar>(((first & 0x1F) << 6) | next());
+        }
+        const unsigned int second = next();
+        return static_cast<ImWchar>(((first & 0x0F) << 12) | (second << 6) | next());
+    }
+
+    /// add the glyphs of the texts as sprites, laid out like the UI lays out a text: all the glyphs are made before the corners of any are
+    /// read, a glyph made later could move the others in the texture of the font
+    static void AddGlyphs(const std::vector<GizmoText> &texts, std::vector<DrawSprites::Sprite> &sprites)
+    {
+        for (const GizmoText &text : texts)
+        {
+            ImFontBaked *baked = text.mFont->GetFontBaked(text.mSize);
+            for (const char *character = text.mText; const ImWchar codePoint = NextCodePoint(character);)
+            {
+                baked->FindGlyph(codePoint);
+            }
+        }
+        for (const GizmoText &text : texts)
+        {
+            // the metrics of a glyph are for the size the font was made at
+            ImFontBaked *baked = text.mFont->GetFontBaked(text.mSize);
+            const float scale = (baked->Size > 0.f) ? text.mSize / baked->Size : 1.f;
+            float width = 0.f;
+            for (const char *character = text.mText; const ImWchar codePoint = NextCodePoint(character);)
+            {
+                width += baked->FindGlyph(codePoint)->AdvanceX * scale;
+            }
+            Math::Vector2 cursor = text.mCentered ? Math::Vector2(text.mOffset.x - width * 0.5f, text.mOffset.y - text.mSize * 0.5f) : text.mOffset;
+            for (const char *character = text.mText; const ImWchar codePoint = NextCodePoint(character);)
+            {
+                const ImFontGlyph *glyph = baked->FindGlyph(codePoint);
+                if (glyph->Visible)
+                {
+                    sprites.push_back({ text.mPosition, Math::Vector2(cursor.x + glyph->X0 * scale, cursor.y + glyph->Y0 * scale),
+                        Math::Vector2(cursor.x + glyph->X1 * scale, cursor.y + glyph->Y1 * scale), Math::Vector4(glyph->U0, glyph->V0, glyph->U1, glyph->V1),
+                        text.mColor, text.mHiddenColor });
+                }
+                cursor.x += glyph->AdvanceX * scale;
+            }
+        }
+    }
+
+    /// color of the hidden part of a gizmo, its color seen through the object in front of it
+    static Math::Vector4 HiddenColor(const Math::Vector4 &color)
+    {
+        return Math::Vector4(color.x, color.y, color.z, color.w * sGizmoHiddenAlpha);
+    }
+
+    /// draw the gizmos in the view of the panel with the scene, drawn whole, with the part an object is in front of seen through it: the icon of
+    /// every camera of the scene, the one of the selected camera with the color of the selection, and the gizmo of the selected entity, its
+    /// position and its three axes, both with a fixed size on the screen
+    void RunGizmos(Engine &engine, const Projection &projection)
+    {
+        ImFont *iconFont = ImGuiLib::gMaterialIconsFont;
+        ImFont *textFont = ImGui::GetFont();
+        const float fontSize = ImGui::GetFontSize();
+        std::vector<GizmoText> texts;
+
+        // the icon of every camera, a dark copy under it keeps it readable on a light background
         const EntityPtr selected = mSelectedEntity.lock();
-        for (const ComponentWeakPtr &component : SceneManager::GetComponents(Camera::Type()))
+        if (iconFont)
         {
-            auto camera = std::static_pointer_cast<Camera>(component.lock());
-            if (!camera)
+            for (const ComponentWeakPtr &component : SceneManager::GetComponents(Camera::Type()))
             {
-                continue;
+                auto camera = std::static_pointer_cast<Camera>(component.lock());
+                if (!camera)
+                {
+                    continue;
+                }
+                Math::Matrix44 world;
+                camera->GetWorldMatrix(world);
+                const Math::Vector3 position = Projection::Row(world, 3);
+                const Math::Vector4 &color = (selected && (camera->Entity().lock() == selected)) ? sCameraIconSelectedColor : sCameraIconColor;
+                texts.push_back({ iconFont, sCameraIconSize * fontSize, MATERIAL_ICONS_CAMERA, position, Math::Vector2(1.f, 1.f), true,
+                    sCameraIconShadowColor, HiddenColor(sCameraIconShadowColor) });
+                texts.push_back({ iconFont, sCameraIconSize * fontSize, MATERIAL_ICONS_CAMERA, position, Math::Vector2(0.f, 0.f), true, color, HiddenColor(color) });
             }
-            Math::Matrix44 world;
-            camera->GetWorldMatrix(world);
-            ImVec2 center;
-            float depth = 0.f;
-            if (!projection.Project(Projection::Row(world, 3), center, depth))
-            {
-                continue;
-            }
-
-            // a dark copy under the icon keeps it readable on a light background
-            const bool isSelected = selected && (camera->Entity().lock() == selected);
-            const ImVec2 position(center.x - textSize.x * 0.5f, center.y - textSize.y * 0.5f);
-            drawList->AddText(font, size, ImVec2(position.x + 1.f, position.y + 1.f), sCameraIconShadowColor, MATERIAL_ICONS_CAMERA);
-            drawList->AddText(font, size, position, isSelected ? sCameraIconSelectedColor : sCameraIconColor, MATERIAL_ICONS_CAMERA);
         }
-    }
 
-    /// draw the gizmo of the selected entity over the scene image: its position and its three axes, with a fixed size on the screen
-    void RunGizmo(const Projection &projection, ImDrawList *drawList)
-    {
+        // the axes of the selected entity, from its position, with the length that covers the size of the gizmo on the screen at its depth,
+        // and the letter of each axis past its end
+        Math::Vector3 dotPosition;
+        bool drawSquareDot = false;
         EntityPtr entity = mSelectedEntity.lock();
         TransformPtr transform = entity ? entity->Transform().lock() : nullptr;
-        if (!transform)
+        if (transform)
         {
-            return;
-        }
-        Math::Matrix44 world;
-        transform->GetWorldMatrix(world);
-
-        const Math::Vector3 position = Projection::Row(world, 3);
-        ImVec2 origin;
-        float depth = 0.f;
-        if (!projection.Project(position, origin, depth))
-        {
-            return;
-        }
-
-        // length in the world that covers the size of the gizmo on the screen at the depth of the entity
-        const float axisLength = sGizmoSize * ImGui::GetFontSize() * (2.f * depth * projection.mTanHalfFieldOfView / projection.mHeight) *
-            std::sqrt(Projection::Dot(projection.mUp, projection.mUp));
-        static const ImU32 sAxisColors[3] = { IM_COL32(230, 70, 70, 255), IM_COL32(90, 200, 70, 255), IM_COL32(70, 120, 240, 255) };
-        static const char *sAxisLabels[3] = { "X", "Y", "Z" };
-        for (size_t axis = 0; axis < 3; axis++)
-        {
-            const Math::Vector3 direction = Projection::Row(world, axis);
-            const float length = std::sqrt(Projection::Dot(direction, direction));
-            ImVec2 end;
-            float endDepth = 0.f;
-            if ((length > 0.f) && projection.Project(Math::Vector3(position.x + direction.x * axisLength / length, position.y + direction.y * axisLength / length,
-                position.z + direction.z * axisLength / length), end, endDepth))
+            Math::Matrix44 world;
+            transform->GetWorldMatrix(world);
+            const Math::Vector3 position = Projection::Row(world, 3);
+            float axisLength = 0.f;
+            if (projection.PixelsToWorld(position, sGizmoSize * fontSize, axisLength))
             {
-                drawList->AddLine(origin, end, sAxisColors[axis], 2.f);
-                drawList->AddText(ImVec2(end.x + 4.f, end.y - ImGui::GetFontSize() * 0.5f), sAxisColors[axis], sAxisLabels[axis]);
+                static const char *sAxisLabels[3] = { "X", "Y", "Z" };
+                for (size_t axis = 0; axis < 3; axis++)
+                {
+                    const Math::Vector3 direction = Projection::Row(world, axis);
+                    const float length = std::sqrt(Projection::Dot(direction, direction));
+                    if (length <= 0.f)
+                    {
+                        continue;
+                    }
+                    const Math::Vector3 end(position.x + direction.x * axisLength / length, position.y + direction.y * axisLength / length,
+                        position.z + direction.z * axisLength / length);
+                    engine.PostRenderCommand(DrawLines::MakeUniquePtr(mViewId, { position, end }, DrawMode::All, sAxisColors[axis], HiddenColor(sAxisColors[axis])));
+                    texts.push_back({ textFont, fontSize, sAxisLabels[axis], end, Math::Vector2(4.f, -fontSize * 0.5f), false, sAxisColors[axis],
+                        HiddenColor(sAxisColors[axis]) });
+                }
+                // the dot is the glyph of a dot of the icons, or a square of the white pixel of the font texture when the font has none
+                if (iconFont && iconFont->GetFontBaked(sGizmoDotSize)->FindGlyphNoFallback(sGizmoDotCodePoint))
+                {
+                    texts.push_back({ iconFont, sGizmoDotSize, MATERIAL_ICONS_DOT, position, Math::Vector2(0.f, 0.f), true, sGizmoDotColor, HiddenColor(sGizmoDotColor) });
+                }
+                else
+                {
+                    dotPosition = position;
+                    drawSquareDot = true;
+                }
             }
         }
-        drawList->AddCircleFilled(origin, 4.f, IM_COL32(255, 255, 255, 255));
+        if (texts.empty() && !drawSquareDot)
+        {
+            return;
+        }
+
+        // the texture of the font is read once its glyphs are made, a texture that is created in this frame has no handle yet, and the gizmos
+        // come back in the next frame
+        std::vector<DrawSprites::Sprite> sprites;
+        AddGlyphs(texts, sprites);
+        ImFontAtlas *atlas = ImGui::GetIO().Fonts;
+        const ImTextureID texture = atlas->TexRef.GetTexID();
+        if (drawSquareDot)
+        {
+            const float half = sGizmoDotSize * 0.25f;
+            sprites.push_back({ dotPosition, Math::Vector2(-half, -half), Math::Vector2(half, half),
+                Math::Vector4(atlas->TexUvWhitePixel.x, atlas->TexUvWhitePixel.y, atlas->TexUvWhitePixel.x, atlas->TexUvWhitePixel.y), sGizmoDotColor,
+                HiddenColor(sGizmoDotColor) });
+        }
+        if ((texture == ImTextureID_Invalid) || !atlas->TexData || sprites.empty())
+        {
+            return;
+        }
+        engine.PostRenderCommand(DrawSprites::MakeUniquePtr(mViewId, static_cast<qword>(texture), Math::Int2 { atlas->TexData->Width, atlas->TexData->Height },
+            DrawMode::All, std::move(sprites)));
     }
 
     /// normal draw color in the selected camera
@@ -393,16 +484,32 @@ private:
     inline static constexpr float sCameraIconSize = 2.f;
 
     /// color of the icon of a camera
-    inline static constexpr ImU32 sCameraIconColor = IM_COL32(235, 235, 235, 255);
+    inline static const Math::Vector4 sCameraIconColor = Math::Vector4(235.f / 255.f, 235.f / 255.f, 235.f / 255.f, 1.f);
 
     /// color of the icon of the selected camera
-    inline static constexpr ImU32 sCameraIconSelectedColor = IM_COL32(255, 190, 60, 255);
+    inline static const Math::Vector4 sCameraIconSelectedColor = Math::Vector4(1.f, 190.f / 255.f, 60.f / 255.f, 1.f);
 
     /// color of the shadow under the icon of a camera
-    inline static constexpr ImU32 sCameraIconShadowColor = IM_COL32(0, 0, 0, 160);
+    inline static const Math::Vector4 sCameraIconShadowColor = Math::Vector4(0.f, 0.f, 0.f, 160.f / 255.f);
+
+    /// how much of a gizmo is seen through the object in front of it, the alpha of its hidden part is its alpha times this
+    inline static constexpr float sGizmoHiddenAlpha = 0.3f;
 
     /// length of the axes of the gizmo, in font sizes
     inline static constexpr float sGizmoSize = 6.f;
+
+    /// colors of the axes of the gizmo, x, y and z
+    inline static const Math::Vector4 sAxisColors[3] = { Math::Vector4(230.f / 255.f, 70.f / 255.f, 70.f / 255.f, 1.f),
+        Math::Vector4(90.f / 255.f, 200.f / 255.f, 70.f / 255.f, 1.f), Math::Vector4(70.f / 255.f, 120.f / 255.f, 240.f / 255.f, 1.f) };
+
+    /// size of the dot at the position of the gizmo, in pixels, the glyph of a dot fills part of its size
+    inline static constexpr float sGizmoDotSize = 14.f;
+
+    /// code point of the glyph of the dot, MATERIAL_ICONS_DOT
+    inline static constexpr ImWchar sGizmoDotCodePoint = 0xE061;
+
+    /// color of the dot at the position of the gizmo
+    inline static const Math::Vector4 sGizmoDotColor = Math::Vector4(1.f, 1.f, 1.f, 1.f);
 
     /// degrees the camera turns for a pixel the mouse moves
     inline static constexpr float sTurnSpeed = 0.2f;
