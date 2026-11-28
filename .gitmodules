@@ -14,3 +14,6 @@
 	path = External/imgui
 	url = https://github.com/ocornut/imgui.git
 	branch = docking
+[submodule "External/cgltf"]
+	path = External/cgltf
+	url = https://github.com/jkuhlmann/cgltf.git

@@ -99,17 +99,27 @@ public:
         }
         else if (type == Mesh::Type())
         {
-            // there is no mesh source format yet, a mesh comes from its Library entry
-            auto meshExpected = Mesh::MakePtr(engine, path);
-            if (!meshExpected)
+            AssetPtr mesh = Mesh::MakePtr(engine, path);
+
+            // the geometry comes from the Library when it has a valid entry for this mesh
+            if (AssetManager::LoadFromLibrary(*mesh))
             {
-                return meshExpected;
+                return mesh;
             }
-            if (!AssetManager::LoadFromLibrary(*meshExpected.Value()))
+
+            // an asset without a source only has its Library entry
+            if (!FileSystem::Exists(path))
             {
                 return Expected<AssetPtr>::Unexpected(std::format("No valid Library entry for mesh resource, {}", path.generic_string()));
             }
-            return meshExpected;
+
+            // import the source (the editor only, a game build never imports) and cache the geometry
+            if (!mesh->Load())
+            {
+                return Expected<AssetPtr>::Unexpected(std::format("Unable to import mesh resource, {}", path.generic_string()));
+            }
+            AssetManager::UpdateLibrary(*mesh);
+            return mesh;
         }
         else if (type == Shader::Type())
         {

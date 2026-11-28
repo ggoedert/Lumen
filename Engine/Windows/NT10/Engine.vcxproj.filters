@@ -107,6 +107,9 @@
     <ClInclude Include="..\..\Include\lMesh.h">
       <Filter>Header Files\Assets</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Include\lMeshImporter.h">
+      <Filter>Header Files\Assets</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Include\lScene.h">
       <Filter>Header Files\Assets</Filter>
     </ClInclude>
@@ -236,6 +239,9 @@
     <ClInclude Include="..\..\Include\Windows\lImGuiLibWindows.h">
       <Filter>Header Files\System\Windows</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Include\lGltfLib.h">
+      <Filter>Header Files\System</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Include\lImGuiLib.h">
       <Filter>Header Files\System</Filter>
     </ClInclude>
@@ -323,6 +329,12 @@
       <Filter>Source Files\Assets</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Code\Mesh.cpp">
+      <Filter>Source Files\Assets</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Code\MeshImporter.cpp">
+      <Filter>Source Files\Assets</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Code\SphereImporter.cpp">
       <Filter>Source Files\Assets</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Code\Scene.cpp">
@@ -417,6 +429,9 @@
     </ClCompile>
     <ClCompile Include="..\..\Code\Windows\ImGuiLibWindows.cpp">
       <Filter>Source Files\Systems\Windows</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Code\GltfLib.cpp">
+      <Filter>Source Files\Systems</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Code\ImGuiLib.cpp">
       <Filter>Source Files\Systems</Filter>

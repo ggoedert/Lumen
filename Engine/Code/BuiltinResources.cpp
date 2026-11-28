@@ -36,6 +36,9 @@ public:
     /// get the asset type
     [[nodiscard]] HashType Type() const override { return mType; }
 
+    /// get the meta, the stub in code that stands for the .info file a builtin asset does not have
+    [[nodiscard]] const Serialized::Type &Meta() const override { return mMeta; }
+
     /// create the empty asset
     [[nodiscard]] virtual Expected<AssetPtr> Create(EngineWeakPtr &engine) const = 0;
 
@@ -44,8 +47,9 @@ public:
 
 protected:
     /// constructs a builtin info, called by derived classes
-    explicit BuiltinInfo(std::string_view name, std::string_view path, HashType type, Lumen::UUID uuid) :
-        mName(name), mPath(path), mType(type), mUUID(uuid) {}
+    explicit BuiltinInfo(std::string_view name, std::string_view path, HashType type, Lumen::UUID uuid,
+        Serialized::Type meta = Serialized::Type::object()) :
+        mName(name), mPath(path), mType(type), mUUID(uuid), mMeta(std::move(meta)) {}
 
 private:
     /// name
@@ -59,6 +63,9 @@ private:
 
     /// static UUID
     const Lumen::UUID mUUID;
+
+    /// meta, the settings of the importer
+    const Serialized::Type mMeta;
 };
 
 /// SphereMeshInfo class
@@ -73,15 +80,26 @@ public:
         return BuiltinInfoPtr(ptr);
     }
 
-    /// create the sphere mesh, the platform builds its geometry
+    /// create the empty sphere mesh
     [[nodiscard]] Expected<AssetPtr> Create(EngineWeakPtr &engine) const override
     {
         return Mesh::MakePtr(engine, Path());
     }
 
+    /// generate the sphere geometry, the mesh imports it with the importer of its path (SphereImporter) and the meta below
+    [[nodiscard]] Expected<AssetPtr> Generate(const AssetPtr &asset) const override
+    {
+        if (!asset->Load())
+        {
+            return Expected<AssetPtr>::Unexpected(std::format("Unable to generate the sphere mesh, {}", Path().generic_string()));
+        }
+        return asset;
+    }
+
 private:
-    /// constructs a sphere mesh info
-    explicit SphereMeshInfo() : BuiltinInfo("Sphere", "|Procedural|Sphere", Mesh::Type(), 0x0000000000000001ull) {}
+    /// constructs a sphere mesh info, the meta is the size and tessellation of the sphere: a diameter of 1, 16 rings of 32 segments
+    explicit SphereMeshInfo() : BuiltinInfo("Sphere", "|Procedural|Sphere", Mesh::Type(), 0x0000000000000001ull,
+        Serialized::Type { { "Radius", 0.5f }, { "Segments", 32 }, { "Rings", 16 } }) {}
 };
 
 /// CheckerGrayTextureInfo class

@@ -39,6 +39,7 @@ using namespace Lumen;
 #include <algorithm>
 #include <cmath>
 #include <deque>
+#include <limits>
 #include <map>
 #include <tuple>
 /// \endcond
@@ -1184,12 +1185,49 @@ namespace Lumen::Windows::NT10
     {
         auto device = mDeviceResources->GetD3DDevice();
 
-        // a handle released since it was queued is not found, and is skipped
+        // a handle released since it was queued is not found, and is skipped, a mesh whose geometry can not be built keeps no shape and is
+        // not drawn
         for (Id::Type meshId : mNewMeshes)
         {
-            if (MeshData *meshData = mMeshes.Find(meshId))
+            MeshData *meshData = mMeshes.Find(meshId);
+            MeshPtr mesh = meshData ? meshData->mMesh.lock() : nullptr;
+            if (!mesh)
             {
-                meshData->mShape = GeometricPrimitive::CreateSphere();
+                continue;
+            }
+            const Mesh::Data &data = mesh->GetMeshData();
+            if (data.mVertices.empty() || data.mIndices.empty() || ((data.mIndices.size() % 3) != 0))
+            {
+                DebugLog::Error("Mesh {} has no geometry to build", mesh->Path().generic_string());
+                continue;
+            }
+            if (data.mVertices.size() > (size_t((std::numeric_limits<uint16_t>::max)()) + 1))
+            {
+                // the shapes have 16 bit indices
+                DebugLog::Error("Mesh {} has {} vertices, more than the 65536 a mesh can have", mesh->Path().generic_string(), data.mVertices.size());
+                continue;
+            }
+
+            GeometricPrimitive::VertexCollection vertices;
+            vertices.reserve(data.mVertices.size());
+            for (const Mesh::Vertex &vertex : data.mVertices)
+            {
+                vertices.emplace_back(XMFLOAT3(vertex.mPosition.x, vertex.mPosition.y, vertex.mPosition.z),
+                    XMFLOAT3(vertex.mNormal.x, vertex.mNormal.y, vertex.mNormal.z), XMFLOAT2(vertex.mUV.x, vertex.mUV.y));
+            }
+            GeometricPrimitive::IndexCollection indices;
+            indices.reserve(data.mIndices.size());
+            for (uint32_t index : data.mIndices)
+            {
+                indices.push_back(static_cast<uint16_t>(index));
+            }
+            try
+            {
+                meshData->mShape = GeometricPrimitive::CreateCustom(vertices, indices);
+            }
+            catch (const std::exception &e)
+            {
+                DebugLog::Error("Unable to build mesh {}, {}", mesh->Path().generic_string(), e.what());
             }
         }
 
@@ -1272,7 +1310,8 @@ namespace Lumen::Windows::NT10
 
         for (Id::Type meshId : mNewMeshes)
         {
-            if (MeshData *meshData = mMeshes.Find(meshId))
+            MeshData *meshData = mMeshes.Find(meshId);
+            if (meshData && meshData->mShape)
             {
                 meshData->mShape->LoadStaticBuffers(device, resourceUpload);
             }

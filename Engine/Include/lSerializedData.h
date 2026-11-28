@@ -147,6 +147,18 @@ namespace Lumen
         /// asset token packed
         extern const Hash cAssetTokenPacked;
 
+        /// vertices token, the vertices of a mesh
+        extern const std::string cVerticesToken;
+
+        /// vertices token packed
+        extern const Hash cVerticesTokenPacked;
+
+        /// indices token, the indices of the triangles of a mesh
+        extern const std::string cIndicesToken;
+
+        /// indices token packed
+        extern const Hash cIndicesTokenPacked;
+
         /// serialized value
         inline void SerializeValue(Type &out, bool packed, const std::string &key, const Hash &keyPacked, const Type &value)
         {

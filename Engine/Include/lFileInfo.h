@@ -52,6 +52,9 @@ namespace Lumen
         /// get the asset type
         [[nodiscard]] HashType Type() const override;
 
+        /// get the meta, the object of the .info file after the UUID, empty for an info a game build recreates from a Library entry
+        [[nodiscard]] const Serialized::Type &Meta() const override;
+
     private:
         /// constructs a fileinfo
         explicit FileInfo(const std::filesystem::path &path, HashType type, Lumen::UUID uuid);

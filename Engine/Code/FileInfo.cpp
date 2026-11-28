@@ -36,17 +36,16 @@ public:
     /// get the asset type
     HashType Type() const { return mType; }
 
-    /// serialize the content of the info file
+    /// serialize the content of the info file, the meta, written back as it was read so a rewritten info file keeps its settings
     void Serialize(Serialized::Type &out, bool packed) const
     {
-        // \todo add serialize per type array of properties
-        out = Serialized::Type::object();
+        out = mMeta;
     }
 
-    /// deserialize the content of the info file
+    /// deserialize the content of the info file, the meta, an object of importer settings that each importer reads the keys it knows from
     void Deserialize(const Serialized::Type &in, bool packed)
     {
-        // \todo add deserialize per type array of properties
+        mMeta = in.is_object() ? in : Serialized::Type::object();
     }
 
     /// save fileinfo
@@ -99,6 +98,9 @@ private:
 
     /// fileinfo UUID
     Lumen::UUID mUUID;
+
+    /// meta, the settings of the importer of the asset
+    Serialized::Type mMeta = Serialized::Type::object();
 };
 
 //==============================================================================================================================================================================
@@ -162,4 +164,10 @@ Lumen::UUID FileInfo::UUID() const
 HashType FileInfo::Type() const
 {
     return mImpl->Type();
+}
+
+/// get the meta, the object of the .info file after the UUID, empty for an info a game build recreates from a Library entry
+const Serialized::Type &FileInfo::Meta() const
+{
+    return mImpl->mMeta;
 }

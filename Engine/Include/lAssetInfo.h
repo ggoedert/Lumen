@@ -40,6 +40,13 @@ namespace Lumen
         /// whether the asset is a builtin asset, its UUID is in the reserved builtin range
         [[nodiscard]] bool Builtin() const { return UUIDIsBuiltin(UUID()); }
 
+        /// get the meta, the settings of the importer of the asset, an object: the content of the .info file of a source, or a stub in code for a builtin asset
+        [[nodiscard]] virtual const Serialized::Type &Meta() const
+        {
+            static const Serialized::Type empty = Serialized::Type::object();
+            return empty;
+        }
+
         /// serialize the asset info, it is stored in the Library entry of the asset, next to the asset itself
         void Serialize(Serialized::Type &out, bool packed) const;
 

@@ -12,6 +12,7 @@
 #include "lMaterial.h"
 #include "lTexture.h"
 #include "lMesh.h"
+#include "lMeshImporter.h"
 #include "lShader.h"
 
 #include "EnginePlatform.h"
@@ -68,6 +69,11 @@ public:
         AssetManager::RegisterType(".texture", Texture::Type());
         AssetManager::RegisterType(".mesh", Mesh::Type());
         AssetManager::RegisterType(".shader", Shader::Type());
+
+#ifdef EDITOR
+        // the importers that make the geometry of meshes from their sources, chosen by the path of the mesh
+        MeshImporter::Register(SphereImporter::cPath, SphereImporter::Import);
+#endif
 
         SceneManager::Initialize();
 
