@@ -10,6 +10,7 @@
 
 /// \cond
 #include <filesystem>
+#include <stdexcept>
 /// \endcond
 
 /// Lumen namespace
@@ -25,6 +26,15 @@ namespace Lumen
         CLASS_NO_COPY_MOVE(Asset);
 
     public:
+        /// thrown by Deserialize for data that is valid but out of date (it was made with other import settings or another version of the
+        /// importer), the asset is made again from its source, a routine event and not an error
+        class OutOfDate : public std::runtime_error
+        {
+        public:
+            /// constructs the exception with the reason
+            using std::runtime_error::runtime_error;
+        };
+
         /// save asset
         virtual bool Save() const = 0;
 

@@ -451,6 +451,12 @@ namespace Lumen::Hidden
             {
                 asset.Deserialize(data, true);
             }
+            catch (const Asset::OutOfDate &e)
+            {
+                // a routine rebuild (the import settings or the importer changed), the source replaces the entry
+                Lumen::DebugLog::Detail("Library entry of {} is out of date, {}, it is made again", assetInfo->Path().generic_string(), e.what());
+                return false;
+            }
             catch (const std::exception &e)
             {
                 // fall back to the source, which then replaces the entry

@@ -69,10 +69,14 @@ public:
         AssetManager::RegisterType(".texture", Texture::Type());
         AssetManager::RegisterType(".mesh", Mesh::Type());
         AssetManager::RegisterType(".shader", Shader::Type());
+        AssetManager::RegisterType(".glb", Mesh::Type());
+        AssetManager::RegisterType(".gltf", Mesh::Type());
 
 #ifdef EDITOR
-        // the importers that make the geometry of meshes from their sources, chosen by the path of the mesh
-        MeshImporter::Register(SphereImporter::cPath, SphereImporter::Import);
+        // the importers that make the geometry of meshes from their sources, chosen by the path of the mesh, with the version of what they make
+        MeshImporter::Register(SphereImporter::cPath, 1, SphereImporter::Import);
+        MeshImporter::Register(".glb", 1, GltfImporter::Import);
+        MeshImporter::Register(".gltf", 1, GltfImporter::Import);
 #endif
 
         SceneManager::Initialize();

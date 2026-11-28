@@ -147,6 +147,12 @@ namespace Lumen
         /// asset token packed
         extern const Hash cAssetTokenPacked;
 
+        /// import stamp token, what an imported asset was imported with (its importer, the version of the importer and its settings)
+        extern const std::string cImportStampToken;
+
+        /// import stamp token packed
+        extern const Hash cImportStampTokenPacked;
+
         /// vertices token, the vertices of a mesh
         extern const std::string cVerticesToken;
 

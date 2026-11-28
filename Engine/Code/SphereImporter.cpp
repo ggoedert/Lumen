@@ -32,34 +32,20 @@ namespace Lumen::Hidden
 
     /// fewest rings, two cones
     static constexpr int cSphereMinRings = 2;
-
-    /// float setting of a meta, the fallback when it is missing or not a number
-    static float MetaFloat(const Serialized::Type &meta, const char *key, float fallback)
-    {
-        auto it = meta.find(key);
-        return ((it != meta.end()) && it->is_number()) ? it->get<float>() : fallback;
-    }
-
-    /// integer setting of a meta, the fallback when it is missing or not an integer
-    static int MetaInt(const Serialized::Type &meta, const char *key, int fallback)
-    {
-        auto it = meta.find(key);
-        return ((it != meta.end()) && it->is_number_integer()) ? it->get<int>() : fallback;
-    }
 }
 
 //==============================================================================================================================================================================
 
-/// generate a UV sphere centered on the origin, the meta has its Radius, its Segments around the vertical axis and its Rings from pole to pole
-Expected<Mesh::Data> SphereImporter::Import(const std::filesystem::path &path, const Serialized::Type &meta)
+/// generate a UV sphere centered on the origin, the settings have its Radius, its Segments around the vertical axis and its Rings from pole to pole
+Expected<Mesh::Data> SphereImporter::Import(const std::filesystem::path &path, const Serialized::Type &settings)
 {
-    float radius = Hidden::MetaFloat(meta, "Radius", Hidden::cSphereRadius);
+    float radius = MeshImporter::SettingFloat(settings, "Radius", Hidden::cSphereRadius);
     if (!(radius > 0.f))
     {
         radius = Hidden::cSphereRadius;
     }
-    const int segments = (std::max)(Hidden::MetaInt(meta, "Segments", Hidden::cSphereSegments), Hidden::cSphereMinSegments);
-    const int rings = (std::max)(Hidden::MetaInt(meta, "Rings", Hidden::cSphereRings), Hidden::cSphereMinRings);
+    const int segments = (std::max)(MeshImporter::SettingInt(settings, "Segments", Hidden::cSphereSegments), Hidden::cSphereMinSegments);
+    const int rings = (std::max)(MeshImporter::SettingInt(settings, "Rings", Hidden::cSphereRings), Hidden::cSphereMinRings);
 
     // a grid of (rings + 1) rows of (segments + 1) vertices: the seam column and the pole rows are duplicated so each vertex has its own
     // texture coordinates, u goes around the sphere and v from the top pole (0) to the bottom one (1)

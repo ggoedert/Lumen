@@ -78,6 +78,9 @@ const Hash        Serialized::cPathTokenPacked = PackToken(Serialized::cPathToke
 const std::string Serialized::cAssetToken = std::string("Asset");
 const Hash        Serialized::cAssetTokenPacked = PackToken(Serialized::cAssetToken);
 
+const std::string Serialized::cImportStampToken = std::string("ImportStamp");
+const Hash        Serialized::cImportStampTokenPacked = PackToken(Serialized::cImportStampToken);
+
 const std::string Serialized::cVerticesToken = std::string("Vertices");
 const Hash        Serialized::cVerticesTokenPacked = PackToken(Serialized::cVerticesToken);
 const std::string Serialized::cIndicesToken = std::string("Indices");

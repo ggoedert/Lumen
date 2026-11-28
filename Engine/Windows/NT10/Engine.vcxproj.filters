@@ -331,6 +331,9 @@
     <ClCompile Include="..\..\Code\Mesh.cpp">
       <Filter>Source Files\Assets</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\Code\GltfImporter.cpp">
+      <Filter>Source Files\Assets</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\Code\MeshImporter.cpp">
       <Filter>Source Files\Assets</Filter>
     </ClCompile>
