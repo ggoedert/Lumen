@@ -100,7 +100,7 @@ public:
 private:
     /// constructs a sphere mesh info, the meta is the size and tessellation of the sphere: a diameter of 1, 16 rings of 32 segments
     explicit SphereMeshInfo() : BuiltinInfo("Sphere", "|Procedural|Sphere", Mesh::Type(), 0x0000000000000001ull,
-        Serialized::Type { { MeshImporter::cImportKey, { { "Radius", 0.5f }, { "Segments", 32 }, { "Rings", 16 } } } }) {}
+        Serialized::Type { { Importer::cImportKey, { { "Radius", 0.5f }, { "Segments", 32 }, { "Rings", 16 } } } }) {}
 };
 
 /// CheckerGrayTextureInfo class

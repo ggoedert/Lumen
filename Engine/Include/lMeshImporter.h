@@ -9,13 +9,13 @@
 
 #include "lExpected.h"
 #include "lHash.h"
+#include "lImporter.h"
 #include "lMesh.h"
 #include "lSerializedData.h"
 
 /// \cond
 #include <cstdint>
 #include <filesystem>
-#include <functional>
 #include <string_view>
 /// \endcond
 
@@ -25,13 +25,8 @@ namespace Lumen
     /// MeshImporter namespace, the importers of meshes, chosen by the path of the mesh, a game build never imports (its meshes come from the Library)
     namespace MeshImporter
     {
-        /// key of the importer settings in a meta, { "Import": { ... } }, the other keys of a meta are not for the importer ("SubAssets" is
-        /// reserved for the assets a source holds besides its mesh)
-        inline constexpr const char *cImportKey = "Import";
-
-        /// importer, makes the geometry of the mesh of a path, with its importer settings (an object whose missing keys mean their defaults and
-        /// whose unknown keys are ignored)
-        using Function = std::function<Expected<Mesh::Data>(const std::filesystem::path &path, const Serialized::Type &settings)>;
+        /// importer, makes the geometry of the mesh of a path, with its importer settings
+        using Function = Importer::Registry<Mesh::Data>::Function;
 
         /// register an importer for a key, an exact path (a builtin one, "|Procedural|Sphere") or an extension (".glb"), with the version of
         /// what it makes (bump it when its output changes, the meshes it made are imported again), a key registered again gets the new importer
@@ -43,12 +38,6 @@ namespace Lumen
         /// stamp of what an import of a path would make, a hash of its importer, of the version of the importer and of the importer settings
         /// of the meta, HASH_INVALID when no importer matches: a mesh whose stamp changed is imported again
         [[nodiscard]] Hash Stamp(const std::filesystem::path &path, const Serialized::Type &meta);
-
-        /// float setting of the importer settings, the fallback when it is missing or not a number
-        [[nodiscard]] float SettingFloat(const Serialized::Type &settings, const char *key, float fallback);
-
-        /// integer setting of the importer settings, the fallback when it is missing or not an integer
-        [[nodiscard]] int SettingInt(const Serialized::Type &settings, const char *key, int fallback);
     }
 
     /// SphereImporter namespace, the procedural sphere

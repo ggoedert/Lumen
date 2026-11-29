@@ -337,7 +337,7 @@ Expected<Mesh::Data> GltfImporter::Import(const std::filesystem::path &path, con
         return Expected<Mesh::Data>::Unexpected(std::format("{} is not valid, {}", pathString, Hidden::GltfResultText(result)));
     }
 
-    float scale = MeshImporter::SettingFloat(settings, "Scale", 1.f);
+    float scale = Importer::SettingFloat(settings, "Scale", 1.f);
     if (!(scale > 0.f))
     {
         scale = 1.f;

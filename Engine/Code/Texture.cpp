@@ -7,6 +7,9 @@
 #include "lTexture.h"
 #include "lStringMap.h"
 #include "lEngine.h"
+#include "lAssetManager.h"
+#include "lTextureImporter.h"
+#include "lDebugLog.h"
 
 /// \cond
 #include <cstring>
@@ -56,13 +59,61 @@ public:
         return true;
     }
 
-    /// load texture
-    bool Load() {
-        //@@REVIEW@@ placeholder: there is no texture source format yet, every texture is the magenta color, a real importer
-        // (decode the source file here, or register one with AssetManager::RegisterImporter) replaces the generation below
-        PushTextureData({ 1, 1 }, { 255, 0, 255, 255 });
+    /// load texture, it imports the source with the importer of its path and the meta of its asset info, a texture that can not be imported
+    /// is a magenta pixel and the load fails
+    bool Load()
+    {
+#ifdef EDITOR
+        const std::filesystem::path &path = mOwner.Path();
+        auto assetInfoExpected = AssetManager::GetAssetInfo(path);
+        if (!assetInfoExpected)
+        {
+            Lumen::DebugLog::Error("Unable to import texture {}, {}", path.generic_string(), assetInfoExpected.Error());
+            PushPlaceholder();
+            return false;
+        }
+        const Serialized::Type &meta = assetInfoExpected.Value()->Meta();
+        auto dataExpected = TextureImporter::Import(path, meta);
+        if (!dataExpected)
+        {
+            Lumen::DebugLog::Error("Unable to import texture {}, {}", path.generic_string(), dataExpected.Error());
+            PushPlaceholder();
+            return false;
+        }
+        Data &data = dataExpected.Value();
+        try
+        {
+            PushTextureData(data.mInfo, std::move(data.mPixels));
+        }
+        catch (const std::exception &e)
+        {
+            Lumen::DebugLog::Error("Unable to import texture {}, {}", path.generic_string(), e.what());
+            return false;
+        }
+        mImportStamp = TextureImporter::Stamp(path, meta);
         return true;
+#else
+        // a game build never imports, a texture comes from its Library entry
+        PushPlaceholder();
+        return false;
+#endif
     }
+
+    /// push the magenta pixel of a texture that has no pixels of its own
+    void PushPlaceholder()
+    {
+        PushTextureData({ 1, 1 }, { 255, 0, 255, 255 });
+        mImportStamp = HASH_INVALID;
+    }
+
+#ifdef EDITOR
+    /// stamp an import of the texture would have now, from its importer and the meta of its asset info
+    Hash CurrentImportStamp() const
+    {
+        auto assetInfoExpected = AssetManager::GetAssetInfo(mOwner.Path());
+        return assetInfoExpected ? TextureImporter::Stamp(mOwner.Path(), assetInfoExpected.Value()->Meta()) : HASH_INVALID;
+    }
+#endif
 
     /// release texture
     void Release()
@@ -90,15 +141,26 @@ public:
         out["Width"] = mInfo.mWidth;
         out["Height"] = mInfo.mHeight;
         out["Pixels"] = Serialized::Type::binary(std::vector<byte>(begin, begin + mTextureData.size()));
+        out[Serialized::cImportStampToken] = mImportStamp;
     }
 
-    /// deserialize texture
+    /// deserialize texture, throws on bad data, and in the editor when it was imported with other settings or another version of its importer
+    /// than an import would use now
     void Deserialize(const Serialized::Type &in, bool packed)
     {
         if (!in.is_object() || !in.contains("Width") || !in.contains("Height") || !in.contains("Pixels"))
         {
             throw std::runtime_error("texture data is incomplete");
         }
+        auto stampIt = in.find(Serialized::cImportStampToken);
+        const Hash importStamp = ((stampIt != in.end()) && stampIt->is_number_unsigned()) ? stampIt->get<Hash>() : HASH_INVALID;
+#ifdef EDITOR
+        // the source file did not change but its .info or its importer may have, a game build never imports and keeps what it has
+        if (importStamp != CurrentImportStamp())
+        {
+            throw OutOfDate("the import settings or the importer changed");
+        }
+#endif
         const int width = in["Width"].get<int>();
         const int height = in["Height"].get<int>();
         const auto &pixels = in["Pixels"];
@@ -114,6 +176,7 @@ public:
         }
 
         PushTextureData({width, height}, binary);
+        mImportStamp = importStamp;
     }
 
     /// push texture data
@@ -160,6 +223,9 @@ public:
 
     /// texture data
     UniqueByteArray mTextureData;
+
+    /// stamp of the import that made the pixels, stored in the Library entry, HASH_INVALID when unknown (a builtin or a placeholder)
+    Hash mImportStamp = HASH_INVALID;
 
     /// engine texture id
     Id::Type mTextureId;

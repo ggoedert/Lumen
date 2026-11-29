@@ -31,6 +31,16 @@ namespace Lumen
             int mWidth; int mHeight;
         };
 
+        /// pixels of a texture, what an importer makes: RGBA, 8 bits per channel, the top row first, width × height × 4 bytes
+        struct Data
+        {
+            /// size
+            Info mInfo { 0, 0 };
+
+            /// pixels
+            UniqueByteArray mPixels;
+        };
+
         /// destroys texture
         ~Texture() override;
 

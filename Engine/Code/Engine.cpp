@@ -13,6 +13,7 @@
 #include "lTexture.h"
 #include "lMesh.h"
 #include "lMeshImporter.h"
+#include "lTextureImporter.h"
 #include "lShader.h"
 
 #include "EnginePlatform.h"
@@ -71,12 +72,18 @@ public:
         AssetManager::RegisterType(".shader", Shader::Type());
         AssetManager::RegisterType(".glb", Mesh::Type());
         AssetManager::RegisterType(".gltf", Mesh::Type());
+        AssetManager::RegisterType(".png", Texture::Type());
+        AssetManager::RegisterType(".jpg", Texture::Type());
+        AssetManager::RegisterType(".jpeg", Texture::Type());
 
 #ifdef EDITOR
         // the importers that make the geometry of meshes from their sources, chosen by the path of the mesh, with the version of what they make
         MeshImporter::Register(SphereImporter::cPath, 1, SphereImporter::Import);
         MeshImporter::Register(".glb", 1, GltfImporter::Import);
         MeshImporter::Register(".gltf", 1, GltfImporter::Import);
+        TextureImporter::Register(".png", 1, ImageImporter::Import);
+        TextureImporter::Register(".jpg", 1, ImageImporter::Import);
+        TextureImporter::Register(".jpeg", 1, ImageImporter::Import);
 #endif
 
         SceneManager::Initialize();

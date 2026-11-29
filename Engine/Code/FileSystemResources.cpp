@@ -89,8 +89,12 @@ public:
                 return Expected<AssetPtr>::Unexpected(std::format("No valid Library entry for texture resource, {}", path.generic_string()));
             }
 
-            // load the texture
-            texture->Load();
+            // import the source (the editor only, a game build never imports), a texture that can not be imported is a magenta pixel that is
+            // not cached, so the next load tries again
+            if (!texture->Load())
+            {
+                return texture;
+            }
 
             // cache the pixels, this must happen before the renderer consumes them
             AssetManager::UpdateLibrary(*texture);
