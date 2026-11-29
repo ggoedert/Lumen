@@ -310,6 +310,7 @@
     <ClInclude Include="..\..\Include\lBehavior.h" />
     <ClInclude Include="..\..\Include\lCamera.h" />
     <ClInclude Include="..\..\Include\lCameraBase.h" />
+    <ClInclude Include="..\..\Include\lLight.h" />
     <ClInclude Include="..\..\Include\lComponent.h" />
     <ClInclude Include="..\..\Include\lConcurrentBatchQueue.h" />
     <ClInclude Include="..\..\Include\lDebugLog.h" />
@@ -382,6 +383,7 @@
     <ClCompile Include="..\..\Code\BuiltinResources.cpp" />
     <ClCompile Include="..\..\Code\Camera.cpp" />
     <ClCompile Include="..\..\Code\CameraBase.cpp" />
+    <ClCompile Include="..\..\Code\Light.cpp" />
     <ClCompile Include="..\..\Code\Component.cpp" />
     <ClCompile Include="..\..\Code\DebugLog.cpp" />
     <ClCompile Include="..\..\Code\Editor.cpp" />

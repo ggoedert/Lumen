@@ -10,7 +10,6 @@
 
 /// \cond
 #include <filesystem>
-#include <stdexcept>
 /// \endcond
 
 /// Lumen namespace
@@ -26,15 +25,6 @@ namespace Lumen
         CLASS_NO_COPY_MOVE(Asset);
 
     public:
-        /// thrown by Deserialize for data that is valid but out of date (it was made with other import settings or another version of the
-        /// importer), the asset is made again from its source, a routine event and not an error
-        class OutOfDate : public std::runtime_error
-        {
-        public:
-            /// constructs the exception with the reason
-            using std::runtime_error::runtime_error;
-        };
-
         /// save asset
         virtual bool Save() const = 0;
 
@@ -55,6 +45,12 @@ namespace Lumen
 
         /// deserialize
         virtual void Deserialize(const Serialized::Type &in, bool packed) {}
+
+#ifdef EDITOR
+        /// stamp an import of the asset would have now (its importer, the version of the importer and its import settings), HASH_INVALID for an
+        /// asset that is not imported: the Library entry stores it next to the asset, and an entry whose stamp is not the one of now is made again
+        [[nodiscard]] virtual Hash ImportStamp() const { return HASH_INVALID; }
+#endif
 
         /// get path
         const std::filesystem::path &Path() const;

@@ -193,18 +193,14 @@ public:
                         continue;
                     }
 
-                    // @@REVIEW@@ we should not rely on the name to determine the type, we should store the type in the data, but for now this is just a test
+                    // a file is an asset when its extension has an asset type (AssetManager::RegisterType), any other file is shown as a plain file
                     if (child.mData.mIsFolder)
                     {
                         mVisibleAssets.push_back({ MATERIAL_ICONS_FOLDER, child.mData.mFilename, path });
                     }
-                    else if (std::string(child.mData.mFilename).ends_with("0"))
+                    else if (AssetManager::GetAssetType(path) != HASH_INVALID)
                     {
                         mVisibleAssets.push_back({ MATERIAL_ICONS_ASSET, child.mData.mFilename, path });
-                    }
-                    else if (std::string(child.mData.mFilename).ends_with("1"))
-                    {
-                        mVisibleAssets.push_back({ MATERIAL_ICONS_SCRIPT, child.mData.mFilename, path });
                     }
                     else
                     {

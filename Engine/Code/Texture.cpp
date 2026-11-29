@@ -90,7 +90,6 @@ public:
             Lumen::DebugLog::Error("Unable to import texture {}, {}", path.generic_string(), e.what());
             return false;
         }
-        mImportStamp = TextureImporter::Stamp(path, meta);
         return true;
 #else
         // a game build never imports, a texture comes from its Library entry
@@ -103,12 +102,11 @@ public:
     void PushPlaceholder()
     {
         PushTextureData({ 1, 1 }, { 255, 0, 255, 255 });
-        mImportStamp = HASH_INVALID;
     }
 
 #ifdef EDITOR
     /// stamp an import of the texture would have now, from its importer and the meta of its asset info
-    Hash CurrentImportStamp() const
+    Hash ImportStamp() const
     {
         auto assetInfoExpected = AssetManager::GetAssetInfo(mOwner.Path());
         return assetInfoExpected ? TextureImporter::Stamp(mOwner.Path(), assetInfoExpected.Value()->Meta()) : HASH_INVALID;
@@ -141,26 +139,15 @@ public:
         out["Width"] = mInfo.mWidth;
         out["Height"] = mInfo.mHeight;
         out["Pixels"] = Serialized::Type::binary(std::vector<byte>(begin, begin + mTextureData.size()));
-        out[Serialized::cImportStampToken] = mImportStamp;
     }
 
-    /// deserialize texture, throws on bad data, and in the editor when it was imported with other settings or another version of its importer
-    /// than an import would use now
+    /// deserialize texture, throws on bad data
     void Deserialize(const Serialized::Type &in, bool packed)
     {
         if (!in.is_object() || !in.contains("Width") || !in.contains("Height") || !in.contains("Pixels"))
         {
             throw std::runtime_error("texture data is incomplete");
         }
-        auto stampIt = in.find(Serialized::cImportStampToken);
-        const Hash importStamp = ((stampIt != in.end()) && stampIt->is_number_unsigned()) ? stampIt->get<Hash>() : HASH_INVALID;
-#ifdef EDITOR
-        // the source file did not change but its .info or its importer may have, a game build never imports and keeps what it has
-        if (importStamp != CurrentImportStamp())
-        {
-            throw OutOfDate("the import settings or the importer changed");
-        }
-#endif
         const int width = in["Width"].get<int>();
         const int height = in["Height"].get<int>();
         const auto &pixels = in["Pixels"];
@@ -176,7 +163,6 @@ public:
         }
 
         PushTextureData({width, height}, binary);
-        mImportStamp = importStamp;
     }
 
     /// push texture data
@@ -223,9 +209,6 @@ public:
 
     /// texture data
     UniqueByteArray mTextureData;
-
-    /// stamp of the import that made the pixels, stored in the Library entry, HASH_INVALID when unknown (a builtin or a placeholder)
-    Hash mImportStamp = HASH_INVALID;
 
     /// engine texture id
     Id::Type mTextureId;
@@ -278,6 +261,14 @@ bool Texture::SupportsLibrary() const
 {
     return true;
 }
+
+#ifdef EDITOR
+/// stamp an import of the texture would have now, from the importer of its path and the meta of its asset info, HASH_INVALID for a builtin texture
+Hash Texture::ImportStamp() const
+{
+    return mImpl->ImportStamp();
+}
+#endif
 
 /// serialize
 void Texture::Serialize(Serialized::Type &out, bool packed) const

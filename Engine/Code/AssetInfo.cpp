@@ -5,8 +5,21 @@
 //==============================================================================================================================================================================
 
 #include "lAssetInfo.h"
+#include "lFileSystem.h"
 
 using namespace Lumen;
+
+/// stamp of what the asset is made from, the last write time (100 ns ticks) and the size of the source file, null when the source is no file
+Serialized::Type AssetInfo::SourceStamp() const
+{
+    const FileSystem::FileAttributes source = FileSystem::GetAttributes(Path());
+    if (!source.mFlags.Has(FileSystem::Flag::File))
+    {
+        return Serialized::Type();
+    }
+    // both unsigned, a stamp read back from the packed entry compares equal to one made now
+    return Serialized::Type::array({ static_cast<uint64_t>(source.mLastWrite.time_since_epoch().count()), static_cast<uint64_t>(source.mSize) });
+}
 
 /// serialize the asset info
 void AssetInfo::Serialize(Serialized::Type &out, bool packed) const

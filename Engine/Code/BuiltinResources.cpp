@@ -40,6 +40,9 @@ public:
     /// get the meta, the stub in code that stands for the .info file a builtin asset does not have
     [[nodiscard]] const Serialized::Type &Meta() const override { return mMeta; }
 
+    /// stamp of what the asset is made from, the version of the code that generates it: its Library entry is used while the version is the same
+    [[nodiscard]] Serialized::Type SourceStamp() const override { return Serialized::Type::array({ "Builtin", mVersion }); }
+
     /// create the empty asset
     [[nodiscard]] virtual Expected<AssetPtr> Create(EngineWeakPtr &engine) const = 0;
 
@@ -47,10 +50,11 @@ public:
     [[nodiscard]] virtual Expected<AssetPtr> Generate(const AssetPtr &asset) const { return asset; }
 
 protected:
-    /// constructs a builtin info, called by derived classes
-    explicit BuiltinInfo(std::string_view name, std::string_view path, HashType type, Lumen::UUID uuid,
+    /// constructs a builtin info, called by derived classes, the version is the one of the code that generates the asset: bump it when what it
+    /// generates changes, the Library entry is then generated again
+    explicit BuiltinInfo(std::string_view name, std::string_view path, HashType type, Lumen::UUID uuid, uint32_t version,
         Serialized::Type meta = Serialized::Type::object()) :
-        mName(name), mPath(path), mType(type), mUUID(uuid), mMeta(std::move(meta)) {}
+        mName(name), mPath(path), mType(type), mUUID(uuid), mVersion(version), mMeta(std::move(meta)) {}
 
 private:
     /// name
@@ -64,6 +68,9 @@ private:
 
     /// static UUID
     const Lumen::UUID mUUID;
+
+    /// version of the code that generates the asset
+    const uint32_t mVersion;
 
     /// meta, the settings of the importer
     const Serialized::Type mMeta;
@@ -99,7 +106,7 @@ public:
 
 private:
     /// constructs a sphere mesh info, the meta is the size and tessellation of the sphere: a diameter of 1, 16 rings of 32 segments
-    explicit SphereMeshInfo() : BuiltinInfo("Sphere", "|Procedural|Sphere", Mesh::Type(), 0x0000000000000001ull,
+    explicit SphereMeshInfo() : BuiltinInfo("Sphere", "|Procedural|Sphere", Mesh::Type(), static_cast<Lumen::UUID>(1), 1,
         Serialized::Type { { Importer::cImportKey, { { "Radius", 0.5f }, { "Segments", 32 }, { "Rings", 16 } } } }) {}
 };
 
@@ -155,7 +162,7 @@ public:
 
 private:
     /// constructs a checker gray texture info
-    explicit CheckerGrayTextureInfo() : BuiltinInfo("Checker-Gray", "|Procedural|Checker-Gray", Texture::Type(), 0x0000000000000002ull) {}
+    explicit CheckerGrayTextureInfo() : BuiltinInfo("Checker-Gray", "|Procedural|Checker-Gray", Texture::Type(), static_cast<Lumen::UUID>(2), 1) {}
 };
 
 /// SimpleDiffuseShaderInfo class
@@ -178,7 +185,7 @@ public:
 
 private:
     /// constructs a simple diffuse shader info
-    explicit SimpleDiffuseShaderInfo() : BuiltinInfo("Simple/Diffuse", "|Procedural|Simple-Diffuse", Shader::Type(), 0x0000000000000003ull) {}
+    explicit SimpleDiffuseShaderInfo() : BuiltinInfo("Simple/Diffuse", "|Procedural|Simple-Diffuse", Shader::Type(), static_cast<Lumen::UUID>(3), 1) {}
 };
 
 /// DefaultMaterialInfo class
@@ -225,7 +232,7 @@ public:
 
 private:
     /// constructs a default material info
-    explicit DefaultMaterialInfo() : BuiltinInfo("Default-Material", "|Procedural|Default-Material", Material::Type(), 0x0000000000000004ull) {}
+    explicit DefaultMaterialInfo() : BuiltinInfo("Default-Material", "|Procedural|Default-Material", Material::Type(), static_cast<Lumen::UUID>(4), 1) {}
 };
 
 //==============================================================================================================================================================================
@@ -283,6 +290,12 @@ public:
                     break;
                 }
                 AssetPtr asset = assetExpected.Value();
+
+                // an entry made by the same version of the builtin (and the same import, for an imported one) is used as it is
+                if (AssetManager::LoadFromLibrary(*asset))
+                {
+                    return asset;
+                }
 
                 // the procedural generation is the truth, refresh the Library entry so game builds can load the asset without it,
                 // this must happen before the renderer consumes the texture pixels

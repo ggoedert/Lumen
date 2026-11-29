@@ -59,6 +59,12 @@ namespace Lumen
         /// textures are cached in the Library
         [[nodiscard]] bool SupportsLibrary() const override;
 
+#ifdef EDITOR
+        /// stamp an import of the texture would have now, from the importer of its path and the meta of its asset info, HASH_INVALID for a
+        /// builtin texture
+        [[nodiscard]] Hash ImportStamp() const override;
+#endif
+
         /// serialize texture, throws if not available
         void Serialize(Serialized::Type &out, bool packed) const override;
 

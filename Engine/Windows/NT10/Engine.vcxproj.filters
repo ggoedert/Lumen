@@ -131,6 +131,9 @@
     <ClInclude Include="..\..\Include\lCamera.h">
       <Filter>Header Files\Components</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Include\lLight.h">
+      <Filter>Header Files\Components</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Include\lCameraBase.h">
       <Filter>Header Files\Components</Filter>
     </ClInclude>
@@ -320,6 +323,9 @@
       <Filter>Source Files\Systems\Windows</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Code\Camera.cpp">
+      <Filter>Source Files\Components</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Code\Light.cpp">
       <Filter>Source Files\Components</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Code\CameraBase.cpp">

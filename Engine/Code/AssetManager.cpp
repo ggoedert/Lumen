@@ -418,7 +418,7 @@ namespace Lumen::Hidden
 
             // Library entries are always packed, they hold the asset info and the asset
             Serialized::Type entry;
-            if (!Library::Read(assetInfo->UUID(), assetInfo->Path(), entry))
+            if (!Library::Read(assetInfo->UUID(), assetInfo->Path(), assetInfo->SourceStamp(), entry))
             {
                 return false;
             }
@@ -447,15 +447,23 @@ namespace Lumen::Hidden
                 return false;
             }
 
+#ifdef EDITOR
+            // the source did not change but its .info or its importer may have: a routine rebuild, the source replaces the entry, a game build
+            // never imports and keeps what it has
+            Serialized::Type stampData;
+            const Hash entryStamp =
+                (Serialized::DeserializeValue(entry, true, Serialized::cImportStampToken, Serialized::cImportStampTokenPacked, stampData) && stampData.is_number_unsigned())
+                ? stampData.get<Hash>() : HASH_INVALID;
+            if (entryStamp != asset.ImportStamp())
+            {
+                Lumen::DebugLog::Detail("Library entry of {} is out of date, the import settings or the importer changed", assetInfo->Path().generic_string());
+                return false;
+            }
+#endif
+
             try
             {
                 asset.Deserialize(data, true);
-            }
-            catch (const Asset::OutOfDate &e)
-            {
-                // a routine rebuild (the import settings or the importer changed), the source replaces the entry
-                Lumen::DebugLog::Detail("Library entry of {} is out of date, {}, it is made again", assetInfo->Path().generic_string(), e.what());
-                return false;
             }
             catch (const std::exception &e)
             {
@@ -500,6 +508,15 @@ namespace Lumen::Hidden
             Serialized::Type entry = Serialized::Type::array();
             Serialized::SerializeValue(entry, true, Serialized::cAssetInfoToken, Serialized::cAssetInfoTokenPacked, infoData);
             Serialized::SerializeValue(entry, true, Serialized::cAssetToken, Serialized::cAssetTokenPacked, data);
+
+            // what only the editor reads goes after the asset, apart from it: the stamps that tell whether the entry is still up to date
+            Library::StampSource(assetInfo->SourceStamp(), entry);
+#ifdef EDITOR
+            if (const Hash importStamp = asset.ImportStamp(); importStamp != HASH_INVALID)
+            {
+                Serialized::SerializeValue(entry, true, Serialized::cImportStampToken, Serialized::cImportStampTokenPacked, importStamp);
+            }
+#endif
             return Library::Write(assetInfo->UUID(), entry);
         }
 

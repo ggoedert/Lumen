@@ -13,6 +13,7 @@
 #include "lDrawLines.h"
 #include "lDrawSprites.h"
 #include "lCamera.h"
+#include "lLight.h"
 #include "lEntity.h"
 #include "lTransform.h"
 #include "lSceneManager.h"
@@ -103,6 +104,7 @@ public:
             Projection projection;
             if (projection.Set(mCamera, viewportPanelSize.y))
             {
+                RunSelectedLight(*engine, projection);
                 RunGizmos(*engine, projection);
             }
         }
@@ -294,6 +296,134 @@ private:
         engine.PostRenderCommand(DrawLines::MakeUniquePtr(mViewId, std::move(points), DrawMode::All, sDrawColor, sDrawHiddenColor));
     }
 
+    /// a world position offset along two axes
+    static Math::Vector3 Offset(const Math::Vector3 &position, const Math::Vector3 &axisA, float a, const Math::Vector3 &axisB, float b)
+    {
+        return Math::Vector3(position.x + axisA.x * a + axisB.x * b, position.y + axisA.y * a + axisB.y * b, position.z + axisA.z * a + axisB.z * b);
+    }
+
+    /// axis of a world matrix with a unit length, a light is not scaled by its entity, false when the axis has no length
+    static bool UnitRow(const Math::Matrix44 &world, size_t index, Math::Vector3 &axis)
+    {
+        axis = Projection::Row(world, index);
+        const float length = std::sqrt(Projection::Dot(axis, axis));
+        if (length <= 0.f)
+        {
+            return false;
+        }
+        axis = Math::Vector3(axis.x / length, axis.y / length, axis.z / length);
+        return true;
+    }
+
+    /// add the lines of a circle to a line list, around a center in the plane of two unit axes
+    static void AddCircle(std::vector<Math::Vector3> &points, const Math::Vector3 &center, const Math::Vector3 &axisU, const Math::Vector3 &axisV, float radius)
+    {
+        for (size_t segment = 0; segment < sCircleSegments; segment++)
+        {
+            const float angle0 = 2.f * Math::PI * static_cast<float>(segment) / static_cast<float>(sCircleSegments);
+            const float angle1 = 2.f * Math::PI * static_cast<float>(segment + 1) / static_cast<float>(sCircleSegments);
+            points.push_back(Offset(center, axisU, std::cos(angle0) * radius, axisV, std::sin(angle0) * radius));
+            points.push_back(Offset(center, axisU, std::cos(angle1) * radius, axisV, std::sin(angle1) * radius));
+        }
+    }
+
+    /// draw the shape of the light of the selected entity, drawn in the view of the panel with the scene, dimmer where an object is in front of
+    /// it: the rays of a directional light, the three circles of the range of a point light, the outer cone of a spot light (and its inner
+    /// cone), nothing is drawn when the selection is no entity with a light
+    void RunSelectedLight(Engine &engine, const Projection &projection)
+    {
+        EntityPtr entity = mSelectedEntity.lock();
+        ComponentPtr component = entity ? entity->Component(Light::Type()).lock() : nullptr;
+        if (!component)
+        {
+            return;
+        }
+        auto light = std::static_pointer_cast<Light>(component);
+        Math::Matrix44 world;
+        light->GetWorldMatrix(world);
+        Math::Vector3 right;
+        Math::Vector3 up;
+        Math::Vector3 forward;
+        if (!UnitRow(world, 0, right) || !UnitRow(world, 1, up) || !UnitRow(world, 2, forward))
+        {
+            return;
+        }
+        const Math::Vector3 position = Projection::Row(world, 3);
+
+        // a shape without a size of its own covers a size of the screen at the depth of the light
+        float screenLength = 0.f;
+        if (!projection.PixelsToWorld(position, sLightShapeSize * ImGui::GetFontSize(), screenLength))
+        {
+            screenLength = 1.f;
+        }
+
+        std::vector<Math::Vector3> points;
+        switch (light->GetKind())
+        {
+        case Light::Kind::Directional:
+        {
+            // a circle around the light and the parallel rays from it along the direction of the light
+            const float radius = screenLength * 0.25f;
+            AddCircle(points, position, right, up, radius);
+            for (size_t ray = 0; ray < 8; ray++)
+            {
+                const float angle = 2.f * Math::PI * static_cast<float>(ray) / 8.f;
+                const Math::Vector3 start = Offset(position, right, std::cos(angle) * radius, up, std::sin(angle) * radius);
+                points.push_back(start);
+                points.push_back(Offset(start, forward, screenLength, forward, 0.f));
+            }
+            break;
+        }
+
+        case Light::Kind::Point:
+            // the sphere of the range, a point light without range has no shape
+            if (light->GetRange() > 0.f)
+            {
+                AddCircle(points, position, right, up, light->GetRange());
+                AddCircle(points, position, up, forward, light->GetRange());
+                AddCircle(points, position, forward, right, light->GetRange());
+            }
+            break;
+
+        case Light::Kind::Spot:
+        {
+            // the outer cone to its range, or to a size of the screen without range, with four edges from the light, and the circle of the inner cone
+            const float length = (light->GetRange() > 0.f) ? light->GetRange() : screenLength;
+            const Math::Vector3 end = Offset(position, forward, length, forward, 0.f);
+            const float outerRadius = length * std::tan(Math::ToRadians(light->GetOuterConeAngle()));
+            if (light->GetOuterConeAngle() < Light::cMaxConeAngle)
+            {
+                AddCircle(points, end, right, up, outerRadius);
+                const float edges[4][2] = { { 1.f, 0.f }, { 0.f, 1.f }, { -1.f, 0.f }, { 0.f, -1.f } };
+                for (const auto &edge : edges)
+                {
+                    points.push_back(position);
+                    points.push_back(Offset(end, right, edge[0] * outerRadius, up, edge[1] * outerRadius));
+                }
+            }
+            else
+            {
+                // a cone of a half space has no end, its edge is the circle around the light
+                AddCircle(points, position, right, up, length);
+            }
+            if (light->GetInnerConeAngle() > 0.f)
+            {
+                AddCircle(points, end, right, up, length * std::tan(Math::ToRadians(light->GetInnerConeAngle())));
+            }
+            points.push_back(position);
+            points.push_back(end);
+            break;
+        }
+
+        case Light::Kind::Count:
+            break;
+        }
+        if (!points.empty())
+        {
+            engine.PostRenderCommand(DrawLines::MakeUniquePtr(mViewId, std::move(points), DrawMode::All, sLightDrawColor, sLightDrawHiddenColor));
+        }
+    }
+
     /// a text drawn as sprites of the glyphs of a font, at a position of the world, with a size in pixels and the corner of the text in
     /// pixels from the position
     struct GizmoText
@@ -392,24 +522,36 @@ private:
         const float fontSize = ImGui::GetFontSize();
         std::vector<GizmoText> texts;
 
-        // the icon of every camera, a dark copy under it keeps it readable on a light background
+        // the icon of every camera and every light, a dark copy under it keeps it readable on a light background
         const EntityPtr selected = mSelectedEntity.lock();
         if (iconFont)
         {
+            const auto addIcon = [&](const char *icon, const Math::Matrix44 &world, bool isSelected)
+            {
+                const Math::Vector3 position = Projection::Row(world, 3);
+                const Math::Vector4 &color = isSelected ? sIconSelectedColor : sIconColor;
+                texts.push_back({ iconFont, sIconSize * fontSize, icon, position, Math::Vector2(1.f, 1.f), true, sIconShadowColor, HiddenColor(sIconShadowColor) });
+                texts.push_back({ iconFont, sIconSize * fontSize, icon, position, Math::Vector2(0.f, 0.f), true, color, HiddenColor(color) });
+            };
             for (const ComponentWeakPtr &component : SceneManager::GetComponents(Camera::Type()))
             {
-                auto camera = std::static_pointer_cast<Camera>(component.lock());
-                if (!camera)
+                if (auto camera = std::static_pointer_cast<Camera>(component.lock()))
                 {
-                    continue;
+                    Math::Matrix44 world;
+                    camera->GetWorldMatrix(world);
+                    addIcon(MATERIAL_ICONS_CAMERA, world, selected && (camera->Entity().lock() == selected));
                 }
-                Math::Matrix44 world;
-                camera->GetWorldMatrix(world);
-                const Math::Vector3 position = Projection::Row(world, 3);
-                const Math::Vector4 &color = (selected && (camera->Entity().lock() == selected)) ? sCameraIconSelectedColor : sCameraIconColor;
-                texts.push_back({ iconFont, sCameraIconSize * fontSize, MATERIAL_ICONS_CAMERA, position, Math::Vector2(1.f, 1.f), true,
-                    sCameraIconShadowColor, HiddenColor(sCameraIconShadowColor) });
-                texts.push_back({ iconFont, sCameraIconSize * fontSize, MATERIAL_ICONS_CAMERA, position, Math::Vector2(0.f, 0.f), true, color, HiddenColor(color) });
+            }
+            for (const ComponentWeakPtr &component : SceneManager::GetComponents(Light::Type()))
+            {
+                if (auto light = std::static_pointer_cast<Light>(component.lock()))
+                {
+                    static const char *sLightIcons[static_cast<size_t>(Light::Kind::Count)] = { MATERIAL_ICONS_LIGHT_DIRECTIONAL, MATERIAL_ICONS_LIGHT_POINT,
+                        MATERIAL_ICONS_LIGHT_SPOT };
+                    Math::Matrix44 world;
+                    light->GetWorldMatrix(world);
+                    addIcon(sLightIcons[static_cast<size_t>(light->GetKind())], world, selected && (light->Entity().lock() == selected));
+                }
             }
         }
 
@@ -486,17 +628,29 @@ private:
     /// hidden draw color in the selected camera, the normal color seen through the object in front of it: its alpha blends it with the object
     inline static const Math::Vector4 sDrawHiddenColor = Math::Vector4(0.9f, 0.9f, 0.9f, 0.1f);
 
-    /// size of the icon of a camera, in font sizes
-    inline static constexpr float sCameraIconSize = 2.f;
+    /// draw color of the shape of the selected light
+    inline static const Math::Vector4 sLightDrawColor = Math::Vector4(1.f, 230.f / 255.f, 120.f / 255.f, 1.f);
 
-    /// color of the icon of a camera
-    inline static const Math::Vector4 sCameraIconColor = Math::Vector4(235.f / 255.f, 235.f / 255.f, 235.f / 255.f, 1.f);
+    /// hidden draw color of the shape of the selected light, its alpha blends it with the object in front of it
+    inline static const Math::Vector4 sLightDrawHiddenColor = Math::Vector4(1.f, 230.f / 255.f, 120.f / 255.f, 0.1f);
 
-    /// color of the icon of the selected camera
-    inline static const Math::Vector4 sCameraIconSelectedColor = Math::Vector4(1.f, 190.f / 255.f, 60.f / 255.f, 1.f);
+    /// size of the shape of a directional light, and of a point or a spot light without range, in font sizes
+    inline static constexpr float sLightShapeSize = 3.f;
 
-    /// color of the shadow under the icon of a camera
-    inline static const Math::Vector4 sCameraIconShadowColor = Math::Vector4(0.f, 0.f, 0.f, 160.f / 255.f);
+    /// number of segments of a circle of the shape of a light
+    inline static constexpr size_t sCircleSegments = 32;
+
+    /// size of the icon of a camera or a light, in font sizes
+    inline static constexpr float sIconSize = 2.f;
+
+    /// color of the icon of a camera or a light
+    inline static const Math::Vector4 sIconColor = Math::Vector4(235.f / 255.f, 235.f / 255.f, 235.f / 255.f, 1.f);
+
+    /// color of the icon of the selected camera or light
+    inline static const Math::Vector4 sIconSelectedColor = Math::Vector4(1.f, 190.f / 255.f, 60.f / 255.f, 1.f);
+
+    /// color of the shadow under the icon of a camera or a light
+    inline static const Math::Vector4 sIconShadowColor = Math::Vector4(0.f, 0.f, 0.f, 160.f / 255.f);
 
     /// how much of a gizmo is seen through the object in front of it, the alpha of its hidden part is its alpha times this
     inline static constexpr float sGizmoHiddenAlpha = 0.3f;

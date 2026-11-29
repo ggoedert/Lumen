@@ -87,6 +87,36 @@ namespace Lumen
         /// far plane token packed
         extern const Hash cFarPlaneTokenPacked;
 
+        /// color token, the color of a light
+        extern const std::string cColorToken;
+
+        /// color token packed
+        extern const Hash cColorTokenPacked;
+
+        /// intensity token, the intensity of a light
+        extern const std::string cIntensityToken;
+
+        /// intensity token packed
+        extern const Hash cIntensityTokenPacked;
+
+        /// range token, the range of a light
+        extern const std::string cRangeToken;
+
+        /// range token packed
+        extern const Hash cRangeTokenPacked;
+
+        /// inner cone angle token, the inner cone of a spot light
+        extern const std::string cInnerConeAngleToken;
+
+        /// inner cone angle token packed
+        extern const Hash cInnerConeAngleTokenPacked;
+
+        /// outer cone angle token, the outer cone of a spot light
+        extern const std::string cOuterConeAngleToken;
+
+        /// outer cone angle token packed
+        extern const Hash cOuterConeAngleTokenPacked;
+
         /// mesh type token
         extern const std::string cMeshTypeToken;
 
@@ -146,6 +176,12 @@ namespace Lumen
 
         /// asset token packed
         extern const Hash cAssetTokenPacked;
+
+        /// source token, the stamp of the source of a Library entry (its last write time and its size)
+        extern const std::string cSourceToken;
+
+        /// source token packed
+        extern const Hash cSourceTokenPacked;
 
         /// import stamp token, what an imported asset was imported with (its importer, the version of the importer and its settings)
         extern const std::string cImportStampToken;

@@ -36,6 +36,8 @@ namespace Lumen
             Vector3, ///< Math::Vector3
             Angles,  ///< Math::Vector3, the Euler angles about x, y and z, in degrees
             Color,   ///< Math::Vector4, red, green, blue and alpha
+            Color3,  ///< Math::Vector3, red, green and blue
+            Choice,  ///< int, the index of one of the choices of the property
             Asset,   ///< std::string, the path of an asset
             Object   ///< ObjectWeakPtr, an object that is shown under the name with the properties it has
         };
@@ -53,6 +55,14 @@ namespace Lumen
         {
             EditorProperty property(name, Type::Asset, path);
             property.mAssetType = static_cast<Hash>(assetType);
+            return property;
+        }
+
+        /// makes the property of a choice: the index of the chosen one, and the names of the choices
+        static EditorProperty MakeChoice(std::string_view name, int index, std::vector<std::string> choices)
+        {
+            EditorProperty property(name, Type::Choice, index);
+            property.mChoices = std::move(choices);
             return property;
         }
 
@@ -76,6 +86,9 @@ namespace Lumen
 
         /// type of the assets that can be picked for an Asset, without one the path is typed
         Hash mAssetType = HASH_INVALID;
+
+        /// names of the choices of a Choice, its value is the index of one
+        std::vector<std::string> mChoices;
     };
 
     /// properties of an object

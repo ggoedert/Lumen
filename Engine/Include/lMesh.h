@@ -71,6 +71,11 @@ namespace Lumen
         /// meshs are cached in the Library
         [[nodiscard]] bool SupportsLibrary() const override;
 
+#ifdef EDITOR
+        /// stamp an import of the mesh would have now, from the importer of its path and the meta of its asset info
+        [[nodiscard]] Hash ImportStamp() const override;
+#endif
+
         /// serialize the geometry, throws when the mesh has none
         void Serialize(Serialized::Type &out, bool packed) const override;
 

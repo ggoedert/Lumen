@@ -373,6 +373,37 @@ private:
             }
             break;
 
+        case EditorProperty::Type::Color3:
+            if (Math::Vector3 *value = std::get_if<Math::Vector3>(&property.mValue))
+            {
+                changed = ImGui::ColorEdit3("##Value", &value->x);
+            }
+            break;
+
+        case EditorProperty::Type::Choice:
+            if (int *value = std::get_if<int>(&property.mValue))
+            {
+                const bool valid = (*value >= 0) && (static_cast<size_t>(*value) < property.mChoices.size());
+                if (ImGui::BeginCombo("##Value", valid ? property.mChoices[static_cast<size_t>(*value)].c_str() : ""))
+                {
+                    for (size_t choice = 0; choice < property.mChoices.size(); choice++)
+                    {
+                        const bool chosen = valid && (static_cast<size_t>(*value) == choice);
+                        if (ImGui::Selectable(property.mChoices[choice].c_str(), chosen) && !chosen)
+                        {
+                            *value = static_cast<int>(choice);
+                            changed = true;
+                        }
+                        if (chosen)
+                        {
+                            ImGui::SetItemDefaultFocus();
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+            }
+            break;
+
         case EditorProperty::Type::Object:
             break;
         }

@@ -7,6 +7,7 @@
 #include "lSceneManager.h"
 #include "lCamera.h"
 #include "lGeometry.h"
+#include "lLight.h"
 #include "lRenderer.h"
 
 using namespace Lumen;
@@ -62,7 +63,7 @@ void SceneManager::Initialize()
     // library links an object file only when it is referenced: checking their makers by name references them
     const auto &makers = Hidden::GetComponentMakers();
     const std::pair<HashType, std::string_view> engineComponents[] = {
-        { Camera::Type(), Camera::Name() }, { Geometry::Type(), Geometry::Name() }, { Renderer::Type(), Renderer::Name() } };
+        { Camera::Type(), Camera::Name() }, { Geometry::Type(), Geometry::Name() }, { Light::Type(), Light::Name() }, { Renderer::Type(), Renderer::Name() } };
     for (const auto &[type, name] : engineComponents)
     {
         L_CHECK_MSG(makers.contains(type), "Component type '{}' has no maker", name);

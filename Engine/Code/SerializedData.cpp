@@ -52,6 +52,17 @@ const Hash        Serialized::cNearPlaneTokenPacked = PackToken(Serialized::cNea
 const std::string Serialized::cFarPlaneToken = std::string("FarPlane");
 const Hash        Serialized::cFarPlaneTokenPacked = PackToken(Serialized::cFarPlaneToken);
 
+const std::string Serialized::cColorToken = std::string("Color");
+const Hash        Serialized::cColorTokenPacked = PackToken(Serialized::cColorToken);
+const std::string Serialized::cIntensityToken = std::string("Intensity");
+const Hash        Serialized::cIntensityTokenPacked = PackToken(Serialized::cIntensityToken);
+const std::string Serialized::cRangeToken = std::string("Range");
+const Hash        Serialized::cRangeTokenPacked = PackToken(Serialized::cRangeToken);
+const std::string Serialized::cInnerConeAngleToken = std::string("InnerConeAngle");
+const Hash        Serialized::cInnerConeAngleTokenPacked = PackToken(Serialized::cInnerConeAngleToken);
+const std::string Serialized::cOuterConeAngleToken = std::string("OuterConeAngle");
+const Hash        Serialized::cOuterConeAngleTokenPacked = PackToken(Serialized::cOuterConeAngleToken);
+
 const std::string Serialized::cMeshTypeToken = std::string("Lumen::Mesh");
 const Hash        Serialized::cMeshTypeTokenPacked = PackToken(Serialized::cMeshTypeToken);
 
@@ -77,6 +88,9 @@ const Hash        Serialized::cPathTokenPacked = PackToken(Serialized::cPathToke
 
 const std::string Serialized::cAssetToken = std::string("Asset");
 const Hash        Serialized::cAssetTokenPacked = PackToken(Serialized::cAssetToken);
+
+const std::string Serialized::cSourceToken = std::string("Source");
+const Hash        Serialized::cSourceTokenPacked = PackToken(Serialized::cSourceToken);
 
 const std::string Serialized::cImportStampToken = std::string("ImportStamp");
 const Hash        Serialized::cImportStampTokenPacked = PackToken(Serialized::cImportStampToken);

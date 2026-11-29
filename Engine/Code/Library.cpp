@@ -53,8 +53,18 @@ namespace Lumen::Hidden
             return uuids;
         }
 
-        /// reads an entry, only when it is up to date with its source
-        bool Read(UUID uuid, const std::filesystem::path &sourcePath, Serialized::Type &data) const
+        /// add the stamp of the source of an entry to the entry, a packed array, nothing when the stamp is null
+        static void StampSource(const Serialized::Type &sourceStamp, Serialized::Type &entry)
+        {
+            if (!sourceStamp.is_null())
+            {
+                Serialized::SerializeValue(entry, true, Serialized::cSourceToken, Serialized::cSourceTokenPacked, sourceStamp);
+            }
+        }
+
+        /// reads an entry, only when it is up to date with its source: the entry stores the stamp the source has now, the path names the source
+        /// in the log
+        bool Read(UUID uuid, const std::filesystem::path &sourcePath, const Serialized::Type &sourceStamp, Serialized::Type &data) const
         {
             // a missing entry is a normal cache miss, stay silent
             const FileSystem::FileAttributes entry = FileSystem::GetAttributes(EntryPath(uuid));
@@ -63,21 +73,32 @@ namespace Lumen::Hidden
                 return false;
             }
 
-            // up to date only when strictly newer than the source, equal times (coarse file systems) rebuild to be safe
-            const FileSystem::FileAttributes source = FileSystem::GetAttributes(sourcePath);
-#ifdef EDITOR
-            // in the editor the source is the truth, a missing source is always out of date
-            bool outOfDate = source.mFlags.Has(FileSystem::Flag::File) ? (entry.mLastWrite < source.mLastWrite) : true;
-#else
-            // in a game build the source may not exist, a missing source is never out of date (the Library is the truth)
-            bool outOfDate = source.mFlags.Has(FileSystem::Flag::File) ? (entry.mLastWrite < source.mLastWrite) : false;
-#endif
-            if (outOfDate)
+            if (sourceStamp.is_null())
             {
-                Lumen::DebugLog::Detail("Library entry of {} is out of date", sourcePath.generic_string());
+#ifdef EDITOR
+                // in the editor the source is the truth, a missing source is always out of date
+                Lumen::DebugLog::Detail("Library entry of {} is out of date, it has no source", sourcePath.generic_string());
+                return false;
+#else
+                // in a game build the source may not exist, a missing source is never out of date (the Library is the truth)
+                return Read(uuid, data);
+#endif
+            }
+
+            // up to date only when the entry stores the stamp of now: a source file that was replaced by an older one (a backup, a copy keeps
+            // its time) is out of date as much as one that was edited, so is a builtin whose version changed, and an entry without a stamp
+            if (!Read(uuid, data))
+            {
                 return false;
             }
-            return Read(uuid, data);
+            Serialized::Type stamp;
+            if (!Serialized::DeserializeValue(data, true, Serialized::cSourceToken, Serialized::cSourceTokenPacked, stamp) || (stamp != sourceStamp))
+            {
+                Lumen::DebugLog::Detail("Library entry of {} is out of date", sourcePath.generic_string());
+                data = Serialized::Type();
+                return false;
+            }
+            return true;
         }
 
         /// reads an entry whatever the state of its source
@@ -163,10 +184,17 @@ std::vector<UUID> Library::Entries()
 }
 
 /// reads an entry, only when it is up to date with its source
-bool Library::Read(UUID uuid, const std::filesystem::path &sourcePath, Serialized::Type &data)
+bool Library::Read(UUID uuid, const std::filesystem::path &sourcePath, const Serialized::Type &sourceStamp, Serialized::Type &data)
 {
     L_ASSERT(Hidden::gLibraryImpl);
-    return Hidden::gLibraryImpl->Read(uuid, sourcePath, data);
+    return Hidden::gLibraryImpl->Read(uuid, sourcePath, sourceStamp, data);
+}
+
+/// add the stamp of the source of an entry to the entry, before the entry is written, nothing when the stamp is null
+void Library::StampSource(const Serialized::Type &sourceStamp, Serialized::Type &entry)
+{
+    L_ASSERT(Hidden::gLibraryImpl);
+    Hidden::LibraryImpl::StampSource(sourceStamp, entry);
 }
 
 /// reads an entry whatever the state of its source

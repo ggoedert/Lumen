@@ -71,24 +71,11 @@ public:
             Serialized::Type::binary(std::vector<byte>(vertices, vertices + mData.mVertices.size() * sizeof(Vertex))));
         Serialized::SerializeValue(out, packed, Serialized::cIndicesToken, Serialized::cIndicesTokenPacked,
             Serialized::Type::binary(std::vector<byte>(indices, indices + mData.mIndices.size() * sizeof(uint32_t))));
-        Serialized::SerializeValue(out, packed, Serialized::cImportStampToken, Serialized::cImportStampTokenPacked, mImportStamp);
     }
 
-    /// deserialize the geometry and push it, throws on bad data, and in the editor when it was imported with other settings or another
-    /// version of its importer than an import would use now
+    /// deserialize the geometry and push it, throws on bad data
     void Deserialize(const Serialized::Type &in, bool packed)
     {
-        Serialized::Type stamp;
-        const Hash importStamp = (Serialized::DeserializeValue(in, packed, Serialized::cImportStampToken, Serialized::cImportStampTokenPacked, stamp) &&
-            stamp.is_number_unsigned()) ? stamp.get<Hash>() : HASH_INVALID;
-#ifdef EDITOR
-        // the source file did not change but its .info or its importer may have, a game build never imports and keeps what it has
-        if (importStamp != CurrentImportStamp())
-        {
-            throw OutOfDate("the import settings or the importer changed");
-        }
-#endif
-
         Serialized::Type vertices;
         Serialized::Type indices;
         if (!Serialized::DeserializeValue(in, packed, Serialized::cVerticesToken, Serialized::cVerticesTokenPacked, vertices) ||
@@ -122,12 +109,11 @@ public:
         }
 
         PushMeshData(std::move(data));
-        mImportStamp = importStamp;
     }
 
 #ifdef EDITOR
     /// stamp an import of the mesh would have now, from its importer and the meta of its asset info
-    Hash CurrentImportStamp() const
+    Hash ImportStamp() const
     {
         auto assetInfoExpected = AssetManager::GetAssetInfo(mOwner.Path());
         return assetInfoExpected ? MeshImporter::Stamp(mOwner.Path(), assetInfoExpected.Value()->Meta()) : HASH_INVALID;
@@ -158,7 +144,6 @@ public:
         try
         {
             PushMeshData(std::move(dataExpected.Value()));
-            mImportStamp = MeshImporter::Stamp(path, meta);
         }
         catch (const std::exception &e)
         {
@@ -212,9 +197,6 @@ public:
     /// geometry, kept for the platform to build the mesh again (after a lost device) and for the Library
     Data mData;
 
-    /// stamp of the import that made the geometry, stored in the Library entry, HASH_INVALID when unknown
-    Hash mImportStamp = HASH_INVALID;
-
     /// engine mesh id
     Id::Type mMeshId;
 
@@ -264,6 +246,14 @@ bool Mesh::SupportsLibrary() const
 {
     return true;
 }
+
+#ifdef EDITOR
+/// stamp an import of the mesh would have now, from the importer of its path and the meta of its asset info
+Hash Mesh::ImportStamp() const
+{
+    return mImpl->ImportStamp();
+}
+#endif
 
 /// serialize the geometry, throws when the mesh has none
 void Mesh::Serialize(Serialized::Type &out, bool packed) const

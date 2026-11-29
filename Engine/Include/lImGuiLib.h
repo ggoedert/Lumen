@@ -11,22 +11,26 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 
-#define MATERIAL_ICONS_HAND   "\xee\x9d\xa4" // E764
-#define MATERIAL_ICONS_MOVE   "\xee\xa2\x9f" // E89F
-#define MATERIAL_ICONS_ROTATE "\xee\x80\xa8" // E028
-#define MATERIAL_ICONS_SCALE  "\xef\x87\x8e" // F1CE
+#define MATERIAL_ICONS_HAND              "\xee\x9d\xa4" // E764
+#define MATERIAL_ICONS_MOVE              "\xee\xa2\x9f" // E89F
+#define MATERIAL_ICONS_ROTATE            "\xee\x80\xa8" // E028
+#define MATERIAL_ICONS_SCALE             "\xef\x87\x8e" // F1CE
 
-#define MATERIAL_ICONS_PLAY   "\xee\x80\xb7" // E037
-#define MATERIAL_ICONS_PAUSE  "\xee\x80\xb4" // E034
-#define MATERIAL_ICONS_STEP   "\xee\x81\x84" // E044
+#define MATERIAL_ICONS_PLAY              "\xee\x80\xb7" // E037
+#define MATERIAL_ICONS_PAUSE             "\xee\x80\xb4" // E034
+#define MATERIAL_ICONS_STEP              "\xee\x81\x84" // E044
 
-#define MATERIAL_ICONS_CAMERA "\xee\x81\x8b" // E04B
-#define MATERIAL_ICONS_DOT    "\xee\x81\xa1" // E061
+#define MATERIAL_ICONS_DOT               "\xee\x81\xa1" // E061
 
-#define MATERIAL_ICONS_FILE   "\xee\x89\x8d" // E24D
-#define MATERIAL_ICONS_FOLDER "\xee\x8b\x87" // E2C7
-#define MATERIAL_ICONS_ASSET  "\xee\xa7\xbe" // E9FE
-#define MATERIAL_ICONS_SCRIPT "\xee\xa8\xa8" // EA28
+#define MATERIAL_ICONS_CAMERA            "\xee\x81\x8b" // E04B
+
+#define MATERIAL_ICONS_LIGHT_DIRECTIONAL "\xee\x90\xb0" // E430
+#define MATERIAL_ICONS_LIGHT_POINT       "\xee\x83\xb0" // E0F0
+#define MATERIAL_ICONS_LIGHT_SPOT        "\xee\x89\x9f" // E25F
+
+#define MATERIAL_ICONS_FILE              "\xee\x89\x8d" // E24D
+#define MATERIAL_ICONS_FOLDER            "\xee\x8b\x87" // E2C7
+#define MATERIAL_ICONS_ASSET             "\xee\xa7\xbe" // E9FE
 
 namespace Lumen::ImGuiLib
 {
