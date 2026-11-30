@@ -67,8 +67,6 @@ public:
         // the asset type of each source file extension, lets an asset be loaded from its asset info alone
         AssetManager::RegisterType(".lumen", Scene::Type());
         AssetManager::RegisterType(".material", Material::Type());
-        AssetManager::RegisterType(".texture", Texture::Type());
-        AssetManager::RegisterType(".mesh", Mesh::Type());
         AssetManager::RegisterType(".shader", Shader::Type());
         AssetManager::RegisterType(".glb", Mesh::Type());
         AssetManager::RegisterType(".gltf", Mesh::Type());

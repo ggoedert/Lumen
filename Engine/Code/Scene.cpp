@@ -274,7 +274,7 @@ public:
         return true;
     }
 
-    /// load scene
+    /// load scene from its source, a scene file in our own format
     bool Load()
     {
         const std::filesystem::path &path = mOwner.Path();
@@ -282,9 +282,7 @@ public:
 
         // loading twice must not duplicate the entities
         Release();
-
-        // Library first, then the source (which refreshes the Library)
-        return AssetManager::LoadSerialized(mOwner);
+        return AssetManager::DeserializeSource(mOwner);
     }
 
     /// release scene
@@ -342,9 +340,9 @@ Scene::~Scene()
 }
 
 /// creates a smart pointer version of the scene
-ScenePtr Scene::MakePtr(Lumen::Application &application, const std::filesystem::path &path)
+AssetPtr Scene::MakePtr(Lumen::Application &application, const std::filesystem::path &path)
 {
-    return ScenePtr(new Scene(application, path));
+    return AssetPtr(new Scene(application, path));
 }
 
 /// register scene name / path

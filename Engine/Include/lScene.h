@@ -39,7 +39,7 @@ namespace Lumen
         ~Scene() override;
 
         /// creates a smart pointer version of the scene
-        static ScenePtr MakePtr(Application &application, const std::filesystem::path &path);
+        static AssetPtr MakePtr(Application &application, const std::filesystem::path &path);
 
         /// register scene name / path
         static void Register(std::string_view name, std::string_view path);

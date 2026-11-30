@@ -520,8 +520,8 @@ namespace Lumen::Hidden
             return Library::Write(assetInfo->UUID(), entry);
         }
 
-        /// load the state of an asset, library first
-        bool LoadSerialized(Asset &asset)
+        /// load the state of an asset: its Library entry while it is up to date, else its source (Asset::Load), which writes the entry again
+        bool LoadAsset(Asset &asset)
         {
             if (LoadFromLibrary(asset))
             {
@@ -538,7 +538,26 @@ namespace Lumen::Hidden
             // note the source time before it is read, see below
             const auto sourceTime = FileSystem::GetAttributes(path).mLastWrite;
 
-            // read and deserialize the source
+            // make the asset from its source
+            if (!asset.Load())
+            {
+                return false;
+            }
+
+            // refresh the library, an asset that can not be cached now (a placeholder) is not written
+            AssignUUID(asset);
+            if (UpdateLibrary(asset) && (FileSystem::GetAttributes(path).mLastWrite != sourceTime))
+            {
+                // the source changed while it was read, the new entry has the stamp of the new source but holds the old data
+                Library::Remove(asset.GetUUID());
+            }
+            return true;
+        }
+
+        /// make an asset from a source in our own format, read and deserialized
+        bool DeserializeSource(Asset &asset)
+        {
+            const std::filesystem::path &path = asset.Path();
             Serialized::Type data;
             if (!FileSystem::ReadSerializedData(path, data))
             {
@@ -552,14 +571,6 @@ namespace Lumen::Hidden
             {
                 Lumen::DebugLog::Error("Unable to deserialize {}, {}", path.generic_string(), e.what());
                 return false;
-            }
-
-            // refresh the library
-            AssignUUID(asset);
-            if (UpdateLibrary(asset) && (FileSystem::GetAttributes(path).mLastWrite != sourceTime))
-            {
-                // the source changed while it was read, the new entry is newer than the source but holds the old data
-                Library::Remove(asset.GetUUID());
             }
             return true;
         }
@@ -628,29 +639,6 @@ namespace Lumen::Hidden
             PinInfo(key, assetInfo);
         }
 
-        /// register an importer
-        void RegisterImporter(std::string_view extension, AssetManager::Importer importer)
-        {
-            mImporters.insert_or_assign(ToLower(std::string(extension)), std::move(importer));
-        }
-
-        /// import asset
-        bool Import(const AssetInfoPtr &assetInfo)
-        {
-            if (!assetInfo)
-            {
-                return false;
-            }
-            auto importerIt = mImporters.find(ToLower(assetInfo->Path().extension().generic_string()));
-            if (importerIt != mImporters.end())
-            {
-                return importerIt->second(assetInfo);
-            }
-
-            // no importer, nothing to do: a stale Library entry is detected (and replaced) the next time the asset is loaded
-            return true;
-        }
-
         /// get the type of the asset of a path, the one of its extension or the one of the builtin asset it names
         [[nodiscard]] Hash GetAssetType(const std::filesystem::path &path) const
         {
@@ -683,20 +671,6 @@ namespace Lumen::Hidden
             }
             std::sort(paths.begin(), paths.end());
             return paths;
-        }
-
-        /// import the asset of a file change
-        void ImportAsset(const std::string &name, const FileSystem::FileAttributes &attributes)
-        {
-            if (!attributes.mFlags.Has(FileSystem::Flag::File))
-            {
-                return;
-            }
-            auto assetInfoExpected = GetAssetInfo(name);
-            if (assetInfoExpected.HasValue())
-            {
-                Import(assetInfoExpected.Value());
-            }
         }
 
         /// removes Library entries that no asset owns (assets deleted while the editor was not running, interrupted writes)
@@ -872,7 +846,6 @@ namespace Lumen::Hidden
 
                             assetBatch.push_back({ FileSystem::Change::Modified, attributes, name, "" });
                             Register(name);
-                            ImportAsset(name, attributes);
                         }
                     }
                     break;
@@ -883,7 +856,6 @@ namespace Lumen::Hidden
                         {
                             // the source changed, loaded instances and cached infos are out of date (the Library entry is detected as stale when used)
                             Invalidate(fileChange.mName);
-                            ImportAsset(fileChange.mName, fileChange.mAttributes);
                             assetBatch.push_back({ FileSystem::Change::Modified, fileChange.mAttributes, fileChange.mName, "" });
                         }
                         else
@@ -1189,9 +1161,6 @@ namespace Lumen::Hidden
         /// subscription id generator
         Id::Generator mReloadIds;
 
-        /// importers by (lower case) extension
-        std::unordered_map<std::string, AssetManager::Importer> mImporters;
-
         /// renames of asset info files made here, by new name, with the time until which the change they cause is skipped
         std::unordered_map<std::string, steady_clock::time_point> mSkipChanges;
 
@@ -1334,10 +1303,16 @@ bool AssetManager::LoadFromLibrary(Asset &asset)
     return Hidden::gAssetManagerImpl->LoadFromLibrary(asset);
 }
 
-/// load the state of an asset, library first, then the source
-bool AssetManager::LoadSerialized(Asset &asset)
+/// load the state of an asset: its Library entry while it is up to date, else its source (Asset::Load), which writes the entry again
+bool AssetManager::LoadAsset(Asset &asset)
 {
-    return Hidden::gAssetManagerImpl->LoadSerialized(asset);
+    return Hidden::gAssetManagerImpl->LoadAsset(asset);
+}
+
+/// make an asset from a source in our own format, read and deserialized
+bool AssetManager::DeserializeSource(Asset &asset)
+{
+    return Hidden::gAssetManagerImpl->DeserializeSource(asset);
 }
 
 /// write the Library entry of an asset
@@ -1353,12 +1328,6 @@ bool AssetManager::SamePath(const std::filesystem::path &path, const std::filesy
     return Hidden::Normalize(path) == Hidden::Normalize(otherPath);
 }
 
-/// register an importer for a specific asset extension
-void AssetManager::RegisterImporter(std::string_view extension, Importer importer)
-{
-    Hidden::gAssetManagerImpl->RegisterImporter(extension, std::move(importer));
-}
-
 /// get the type of the asset of a path
 Hash AssetManager::GetAssetType(const std::filesystem::path &path)
 {
@@ -1369,12 +1338,6 @@ Hash AssetManager::GetAssetType(const std::filesystem::path &path)
 std::vector<std::string> AssetManager::ListAssets(Hash type)
 {
     return Hidden::gAssetManagerImpl->ListAssets(type);
-}
-
-/// import asset
-bool AssetManager::Import(const AssetInfoPtr &assetInfo)
-{
-    return Hidden::gAssetManagerImpl->Import(assetInfo);
 }
 
 /// process file changes

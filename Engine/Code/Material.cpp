@@ -237,13 +237,11 @@ public:
         return true;
     }
 
-    /// load material
+    /// load material from its source, a material file in our own format
     bool Load()
     {
         Lumen::DebugLog::Info("Material::Impl::Load {}", mOwner.Path().generic_string());
-
-        // Library first, then the source (which refreshes the Library)
-        return AssetManager::LoadSerialized(mOwner);
+        return AssetManager::DeserializeSource(mOwner);
     }
 
     /// release material

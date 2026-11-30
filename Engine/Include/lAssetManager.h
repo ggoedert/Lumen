@@ -105,27 +105,21 @@ namespace Lumen
         /// load asset from its Library when there is no valid entry
         bool LoadFromLibrary(Asset &asset);
 
-        /// load the state of an asset, library first, then the source
-        bool LoadSerialized(Asset &asset);
+        /// load the state of an asset
+        bool LoadAsset(Asset &asset);
+
+        /// make an asset from a source in our own format
+        bool DeserializeSource(Asset &asset);
 
         /// write the Library entry of an asset
         bool UpdateLibrary(const Asset &asset);
 
 #ifdef EDITOR
-        /// custom Importer type
-        using Importer = std::function<bool(const AssetInfoPtr &assetInfo)>;
-
         /// register the asset info of a builtin asset (procedural, no source in a file system), defined in code, its UUID is in the reserved builtin range
         void RegisterBuiltin(const AssetInfoPtr &assetInfo);
 
         /// whether two paths name the same asset
         [[nodiscard]] bool SamePath(const std::filesystem::path &path, const std::filesystem::path &otherPath);
-
-        /// register an importer for a specific asset extension
-        void RegisterImporter(std::string_view extension, Importer importer);
-
-        /// import asset
-        bool Import(const AssetInfoPtr &assetInfo);
 
         /// get the type of the asset of a path, the one of its extension or the one of the builtin asset it names, HASH_INVALID when it has none
         [[nodiscard]] Hash GetAssetType(const std::filesystem::path &path);

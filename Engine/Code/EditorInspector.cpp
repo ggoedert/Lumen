@@ -230,15 +230,11 @@ private:
             mDirty = true;
         }
 
-        // Refresh saves what was changed, as a change of the selection does, and the selection stays: the scene then shows the asset
-        // as it is here
-        ImGui::Spacing();
-        ImGui::BeginDisabled(!mDirty);
-        if (ImGui::Button("Refresh"))
+        // save if changed
+        if (mDirty)
         {
             Save();
         }
-        ImGui::EndDisabled();
     }
 
     /// run the properties of an object, returns whether one of them was changed

@@ -60,7 +60,7 @@ public:
     }
 
     /// load texture, it imports the source with the importer of its path and the meta of its asset info, a texture that can not be imported
-    /// is a magenta pixel and the load fails
+    /// is a magenta pixel: the load gives that placeholder, which is not cached (the next load tries the import again)
     bool Load()
     {
 #ifdef EDITOR
@@ -70,7 +70,7 @@ public:
         {
             Lumen::DebugLog::Error("Unable to import texture {}, {}", path.generic_string(), assetInfoExpected.Error());
             PushPlaceholder();
-            return false;
+            return true;
         }
         const Serialized::Type &meta = assetInfoExpected.Value()->Meta();
         auto dataExpected = TextureImporter::Import(path, meta);
@@ -78,7 +78,7 @@ public:
         {
             Lumen::DebugLog::Error("Unable to import texture {}, {}", path.generic_string(), dataExpected.Error());
             PushPlaceholder();
-            return false;
+            return true;
         }
         Data &data = dataExpected.Value();
         try
@@ -92,16 +92,17 @@ public:
         }
         return true;
 #else
-        // a game build never imports, a texture comes from its Library entry
+        // a game build never imports, a texture comes from its Library entry, else it is the placeholder
         PushPlaceholder();
-        return false;
+        return true;
 #endif
     }
 
-    /// push the magenta pixel of a texture that has no pixels of its own
+    /// push the magenta pixel of a texture that has no pixels of its own, the texture is a placeholder until it gets pixels of its own
     void PushPlaceholder()
     {
         PushTextureData({ 1, 1 }, { 255, 0, 255, 255 });
+        mPlaceholder = true;
     }
 
 #ifdef EDITOR
@@ -184,6 +185,7 @@ public:
         }
 
         mTextureData = std::move(textureData);
+        mPlaceholder = false;
     }
 
     /// pop texture data
@@ -209,6 +211,9 @@ public:
 
     /// texture data
     UniqueByteArray mTextureData;
+
+    /// the pixels are the magenta placeholder of a texture that could not be imported, it is not cached in the Library
+    bool mPlaceholder = false;
 
     /// engine texture id
     Id::Type mTextureId;
@@ -256,10 +261,10 @@ bool Texture::Shareable() const
     return true;
 }
 
-/// textures are cached in the Library
+/// textures are cached in the Library, except the magenta placeholder of a texture that could not be imported, the next load tries again
 bool Texture::SupportsLibrary() const
 {
-    return true;
+    return !mImpl->mPlaceholder;
 }
 
 #ifdef EDITOR

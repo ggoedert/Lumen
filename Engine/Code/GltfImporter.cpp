@@ -25,8 +25,22 @@ using namespace Lumen;
 /// Lumen Hidden namespace
 namespace Lumen::Hidden
 {
-    /// the only required extension the importer reads, cgltf_accessor_unpack_floats turns quantized attributes back into floats
-    static constexpr const char *cGltfQuantization = "KHR_mesh_quantization";
+    /// the required extensions that store the geometry in a form the importer can not read: compressed buffers cgltf does not decode, any
+    /// other required extension (lights, materials, textures, quantization that cgltf_accessor_unpack_floats reads) leaves the geometry as it is
+    static constexpr const char *cGltfGeometryCompressions[] = { "KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_meshopt_compression" };
+
+    /// whether a required extension stores the geometry in a compressed form
+    static bool IsGltfGeometryCompression(const char *extension)
+    {
+        for (const char *compression : cGltfGeometryCompressions)
+        {
+            if (std::strcmp(extension, compression) == 0)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
 
     /// read a file for cgltf through the file systems, the glTF file and the buffers it refers to
     static cgltf_result GltfRead(const cgltf_memory_options *memory, const cgltf_file_options *, const char *path, cgltf_size *size, void **data)
@@ -319,11 +333,17 @@ Expected<Mesh::Data> GltfImporter::Import(const std::filesystem::path &path, con
     {
         return Expected<Mesh::Data>::Unexpected(std::format("Unable to parse {}, {}", pathString, Hidden::GltfResultText(result)));
     }
+    // only a compressed geometry can not be read, the other required extensions are about what the mesh importer ignores (lights, materials)
     for (cgltf_size extension = 0; extension < data->extensions_required_count; extension++)
     {
-        if (std::strcmp(data->extensions_required[extension], Hidden::cGltfQuantization) != 0)
+        const char *name = data->extensions_required[extension];
+        if (Hidden::IsGltfGeometryCompression(name))
         {
-            return Expected<Mesh::Data>::Unexpected(std::format("{} requires the unsupported extension {}", pathString, data->extensions_required[extension]));
+            return Expected<Mesh::Data>::Unexpected(std::format("{} requires the unsupported geometry compression {}", pathString, name));
+        }
+        if (std::strcmp(name, "KHR_mesh_quantization") != 0)
+        {
+            Lumen::DebugLog::Detail("{} requires the extension {}, the mesh importer ignores it", pathString, name);
         }
     }
     result = cgltf_load_buffers(&options, data.get(), pathString.c_str());

@@ -44,20 +44,42 @@ public:
     /// load asset
     [[nodiscard]] Expected<AssetPtr> Load(EngineWeakPtr &engine, HashType type, const std::filesystem::path &path) const
     {
+        Expected<AssetPtr> assetExpected = MakeAsset(engine, type, path);
+        if (!assetExpected)
+        {
+            return assetExpected;
+        }
+        AssetPtr asset = assetExpected.Value();
+        if (!AssetManager::LoadAsset(*asset))
+        {
+            return Expected<AssetPtr>::Unexpected(FileSystem::Exists(path) ?
+                std::format("Unable to load {} from its source", path.generic_string()) :
+                std::format("No up to date Library entry for {}, and it has no source", path.generic_string()));
+        }
+        return asset;
+    }
+
+private:
+    /// make the empty asset of a type
+    [[nodiscard]] static Expected<AssetPtr> MakeAsset(EngineWeakPtr &engine, HashType type, const std::filesystem::path &path)
+    {
+        if (type == Mesh::Type())
+        {
+            return Mesh::MakePtr(engine, path);
+        }
+        if (type == Texture::Type())
+        {
+            return Texture::MakePtr(engine, path);
+        }
         if (type == Material::Type())
         {
-            auto materialExpected = Material::MakePtr(path);
-            if (!materialExpected)
-            {
-                return Expected<AssetPtr>::Unexpected(materialExpected.Error());
-            }
-            if (!materialExpected.Value()->Load())
-            {
-                return Expected<AssetPtr>::Unexpected(std::format("Unable to load material resource, {}", path.generic_string()));
-            }
-            return materialExpected;
+            return Material::MakePtr(path);
         }
-        else if (type == Scene::Type())
+        if (type == Shader::Type())
+        {
+            return Shader::MakePtr(engine, path, "");
+        }
+        if (type == Scene::Type())
         {
             // a scene needs the application it is loaded into
             auto engineLock = engine.lock();
@@ -66,78 +88,7 @@ public:
             {
                 return Expected<AssetPtr>::Unexpected(std::format("Unable to load scene resource, no application, {}", path.generic_string()));
             }
-            ScenePtr scene = Scene::MakePtr(*applicationLock, path);
-            if (!scene->Load())
-            {
-                return Expected<AssetPtr>::Unexpected(std::format("Unable to load scene resource, {}", path.generic_string()));
-            }
-            return scene;
-        }
-        else if (type == Texture::Type())
-        {
-            TexturePtr texture = static_pointer_cast<Texture>(Texture::MakePtr(engine, path));
-
-            // the pixels come from the Library when it has a valid entry for this texture
-            if (AssetManager::LoadFromLibrary(*texture))
-            {
-                return texture;
-            }
-
-            // an asset without a source only has its Library entry
-            if (!FileSystem::Exists(path))
-            {
-                return Expected<AssetPtr>::Unexpected(std::format("No valid Library entry for texture resource, {}", path.generic_string()));
-            }
-
-            // import the source (the editor only, a game build never imports), a texture that can not be imported is a magenta pixel that is
-            // not cached, so the next load tries again
-            if (!texture->Load())
-            {
-                return texture;
-            }
-
-            // cache the pixels, this must happen before the renderer consumes them
-            AssetManager::UpdateLibrary(*texture);
-
-            return texture;
-        }
-        else if (type == Mesh::Type())
-        {
-            AssetPtr mesh = Mesh::MakePtr(engine, path);
-
-            // the geometry comes from the Library when it has a valid entry for this mesh
-            if (AssetManager::LoadFromLibrary(*mesh))
-            {
-                return mesh;
-            }
-
-            // an asset without a source only has its Library entry
-            if (!FileSystem::Exists(path))
-            {
-                return Expected<AssetPtr>::Unexpected(std::format("No valid Library entry for mesh resource, {}", path.generic_string()));
-            }
-
-            // import the source (the editor only, a game build never imports) and cache the geometry
-            if (!mesh->Load())
-            {
-                return Expected<AssetPtr>::Unexpected(std::format("Unable to import mesh resource, {}", path.generic_string()));
-            }
-            AssetManager::UpdateLibrary(*mesh);
-            return mesh;
-        }
-        else if (type == Shader::Type())
-        {
-            // there is no shader source format yet, a shader comes from its Library entry (which holds its name)
-            auto shaderExpected = Shader::MakePtr(engine, path, "");
-            if (!shaderExpected)
-            {
-                return shaderExpected;
-            }
-            if (!AssetManager::LoadFromLibrary(*shaderExpected.Value()))
-            {
-                return Expected<AssetPtr>::Unexpected(std::format("No valid Library entry for shader resource, {}", path.generic_string()));
-            }
-            return shaderExpected;
+            return Scene::MakePtr(*applicationLock, path);
         }
         return Expected<AssetPtr>::Unexpected(std::format("Unknown resource type, {}", path.generic_string()));
     }

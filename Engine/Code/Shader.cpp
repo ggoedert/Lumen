@@ -51,10 +51,10 @@ public:
         return true;
     }
 
-    /// load a shader
+    /// load a shader from its source, a shader has no source format yet: it comes only from its Library entry or from code
     bool Load()
     {
-        return true;
+        return false;
     }
 
     // release a shader
