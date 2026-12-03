@@ -5,6 +5,8 @@
 //==============================================================================================================================================================================
 
 #include "lGeometry.h"
+#include "lRenderer.h"
+#include "lEntity.h"
 #include "lAssetManager.h"
 #include "lSceneManager.h"
 
@@ -165,9 +167,20 @@ void Geometry::GetEditorProperties(EditorProperties &properties) const
     mImpl->GetEditorProperties(properties);
 }
 
-/// apply a property that was changed in the editor
+/// apply a property that was changed in the editor, a new mesh fits the materials of the renderer of the entity to its sub-meshes
 bool Geometry::SetEditorProperty(const EditorProperty &property)
 {
-    return mImpl->SetEditorProperty(property);
+    if (!mImpl->SetEditorProperty(property))
+    {
+        return false;
+    }
+    const MeshPtr mesh = mImpl->GetMesh();
+    const EntityPtr entity = Entity().lock();
+    const RendererPtr renderer = entity ? std::static_pointer_cast<Renderer>(entity->Component(Renderer::Type()).lock()) : nullptr;
+    if (mesh && renderer)
+    {
+        renderer->FitMaterials(mesh->SubMeshCount());
+    }
+    return true;
 }
 #endif

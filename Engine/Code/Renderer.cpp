@@ -199,7 +199,8 @@ public:
     }
 
     /// get the properties the editor shows, a material per sub-mesh of the mesh of the geometry (one at least), and the ones of the list
-    /// past them, each named by its number and the name of its sub-mesh ("1 Yellow_Rubber"), or "(unused)" past the sub-meshes
+    /// past them, each named by its number and the name of its sub-mesh ("1 Yellow_Rubber"), or "(unused)" past the sub-meshes, a sub-mesh
+    /// shows the material that draws it
     void GetEditorProperties(EditorProperties &properties) const
     {
         MeshPtr mesh = EntityMesh();
@@ -217,7 +218,8 @@ public:
             {
                 name += (subMeshCount == 0) ? " Material" : " (unused)";
             }
-            const MaterialPtr material = (slot < mMaterials.size()) ? mMaterials[slot] : nullptr;
+            // a sub-mesh past the end of the list shows the last material, which draws it
+            const MaterialPtr material = (slot < subMeshCount) ? MaterialOf(slot) : ((slot < mMaterials.size()) ? mMaterials[slot] : nullptr);
             properties.push_back(EditorProperty::MakeAsset(name, Material::Type(), material ? material->Path().generic_string() : std::string()));
         }
     }
@@ -247,12 +249,26 @@ public:
             }
             material = static_pointer_cast<Material>(materialExp.Value());
         }
+        // the slots before it that the list did not reach keep the last material, which drew them
         if (slot >= mMaterials.size())
         {
-            mMaterials.resize(slot + 1);
+            const MaterialPtr last = mMaterials.empty() ? nullptr : mMaterials.back();
+            mMaterials.resize(slot + 1, last);
         }
         mMaterials[slot] = material;
         return true;
+    }
+
+    /// fit the list to a mesh of a number of sub-meshes, the materials past it are dropped and the missing ones are the last material, which
+    /// drew them, an empty list or a mesh without sub-meshes leaves it as it is
+    void FitMaterials(size_t subMeshCount)
+    {
+        if (mMaterials.empty() || (subMeshCount == 0))
+        {
+            return;
+        }
+        const MaterialPtr last = mMaterials.back();
+        mMaterials.resize(subMeshCount, last);
     }
 #endif
 
@@ -313,5 +329,11 @@ void Renderer::GetEditorProperties(EditorProperties &properties) const
 bool Renderer::SetEditorProperty(const EditorProperty &property)
 {
     return mImpl->SetEditorProperty(property);
+}
+
+/// fit the materials to a mesh of a number of sub-meshes
+void Renderer::FitMaterials(size_t subMeshCount)
+{
+    mImpl->FitMaterials(subMeshCount);
 }
 #endif
