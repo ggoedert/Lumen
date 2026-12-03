@@ -67,7 +67,7 @@ public:
         Serialized::SerializeValue(out, packed, Serialized::cMaterialsToken, Serialized::cMaterialsTokenPacked, materials);
     }
 
-    /// deserialize the materials, a renderer saved with the one material of before ("Lumen::Material") has a list of one
+    /// deserialize the materials, a null entry is a sub-mesh without material, a renderer without "Materials" has none
     void Deserialize(const Serialized::Type &in, bool packed)
     {
         mMaterials.clear();
@@ -83,14 +83,6 @@ public:
             {
                 mMaterials.push_back(reference.is_null() ? MaterialPtr() : LoadMaterial(reference, packed));
             }
-            return;
-        }
-
-        // the one material of before
-        Serialized::Type reference = {};
-        if (Serialized::DeserializeValue(in, packed, Serialized::cMaterialTypeToken, Serialized::cMaterialTypeTokenPacked, reference))
-        {
-            mMaterials.push_back(LoadMaterial(reference, packed));
         }
     }
 

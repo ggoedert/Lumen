@@ -63,17 +63,15 @@ const Hash        Serialized::cInnerConeAngleTokenPacked = PackToken(Serialized:
 const std::string Serialized::cOuterConeAngleToken = std::string("OuterConeAngle");
 const Hash        Serialized::cOuterConeAngleTokenPacked = PackToken(Serialized::cOuterConeAngleToken);
 
-const std::string Serialized::cMeshTypeToken = std::string("Lumen::Mesh");
+const std::string Serialized::cMeshTypeToken = std::string("Mesh");
 const Hash        Serialized::cMeshTypeTokenPacked = PackToken(Serialized::cMeshTypeToken);
 
-const std::string Serialized::cMaterialTypeToken = std::string("Lumen::Material");
-const Hash        Serialized::cMaterialTypeTokenPacked = PackToken(Serialized::cMaterialTypeToken);
 const std::string Serialized::cPropertiesToken = std::string("Properties");
 const Hash        Serialized::cPropertiesTokenPacked = PackToken(Serialized::cPropertiesToken);
-const std::string Serialized::cTextureTypeToken = std::string("Lumen::Texture");
+const std::string Serialized::cTextureTypeToken = std::string("Texture");
 const Hash        Serialized::cTextureTypeTokenPacked = PackToken(Serialized::cTextureTypeToken);
 
-const std::string Serialized::cShaderTypeToken = std::string("Lumen::Shader");
+const std::string Serialized::cShaderTypeToken = std::string("Shader");
 const Hash        Serialized::cShaderTypeTokenPacked = PackToken(Serialized::cShaderTypeToken);
 const std::string Serialized::cNameToken = std::string("Name");
 const Hash        Serialized::cNameTokenPacked = PackToken(Serialized::cNameToken);

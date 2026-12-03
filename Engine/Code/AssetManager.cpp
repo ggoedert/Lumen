@@ -1176,7 +1176,10 @@ namespace Lumen::Hidden
                         assetChange = { FileSystem::Change::Added, fileChange.mAttributes, fileChange.mName, "" };
                         if (hasInfo)
                         {
+                            // a source written again by deleting it first (a revert by git) is added back with its asset info file, so with
+                            // its UUID, what was loaded from the old file is out of date
                             assetBatch.push_back(assetChange);
+                            Invalidate(assetChange.mName);
                             Register(assetChange.mName);
                             SyncSubAssets(assetChange.mName);
                         }
@@ -1361,10 +1364,11 @@ namespace Lumen::Hidden
                 }
             }
 
-            // the holders of an asset that changed or moved load it again, the holders of the sub-assets of a package too
+            // the holders of an asset that changed, moved or was added back (deleted and written again, keeping its asset info file) load it
+            // again, the holders of the sub-assets of a package too
             for (const auto &assetChange : assetBatch)
             {
-                if (assetChange.mChange == FileSystem::Change::Modified)
+                if ((assetChange.mChange == FileSystem::Change::Modified) || (assetChange.mChange == FileSystem::Change::Added))
                 {
                     NotifyReload(assetChange.mName, assetChange.mName);
                     for (const std::string &subKey : SubAssetsOf(Normalize(assetChange.mName)))
@@ -1374,9 +1378,16 @@ namespace Lumen::Hidden
                 }
                 else if (assetChange.mChange == FileSystem::Change::Renamed)
                 {
-                    NotifyReload(assetChange.mOldName, assetChange.mName);
+                    // a file renamed over a source (a save through a temporary file) replaces it, its holders load it again before the holders
+                    // of the old name move to it
                     const std::string key = Normalize(assetChange.mName);
                     const std::string oldKey = Normalize(assetChange.mOldName);
+                    NotifyReload(assetChange.mName, assetChange.mName);
+                    for (const std::string &subKey : SubAssetsOf(key))
+                    {
+                        NotifyReload(subKey, subKey);
+                    }
+                    NotifyReload(assetChange.mOldName, assetChange.mName);
                     for (const std::string &subKey : SubAssetsOf(key))
                     {
                         NotifyReload(oldKey + subKey.substr(key.size()), subKey);

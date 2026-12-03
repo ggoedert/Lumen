@@ -1,8 +1,8 @@
 {
-    "Lumen::Shader": "0000000000000005",
+    "Shader": "0000000000000005",
     "Properties": {
         "baseColorTex": {
-            "Lumen::Texture": "0000000000000002"
+            "Texture": "0000000000000002"
         }
     }
 }

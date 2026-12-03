@@ -123,12 +123,6 @@ namespace Lumen
         /// mesh type token packed
         extern const Hash cMeshTypeTokenPacked;
 
-        /// material type token
-        extern const std::string cMaterialTypeToken;
-
-        /// material type token packed
-        extern const Hash cMaterialTypeTokenPacked;
-
         /// properties token
         extern const std::string cPropertiesToken;
 
