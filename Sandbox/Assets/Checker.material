@@ -1,7 +1,7 @@
 {
-    "Lumen::Shader": "0000000000000003",
+    "Lumen::Shader": "0000000000000005",
     "Properties": {
-        "diffuseTex": {
+        "baseColorTex": {
             "Lumen::Texture": "0000000000000002"
         }
     }

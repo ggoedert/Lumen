@@ -165,27 +165,28 @@ private:
     explicit CheckerGrayTextureInfo() : BuiltinInfo("Checker-Gray", "|Procedural|Checker-Gray", Texture::Type(), static_cast<Lumen::UUID>(2), 1) {}
 };
 
-/// SimpleDiffuseShaderInfo class
-class SimpleDiffuseShaderInfo : public BuiltinInfo
+/// StandardShaderInfo class, the shader of the material of glTF, its slots are declared by Shader::Slots (UUID 3 was the simple diffuse shader,
+/// it is retired and never used again)
+class StandardShaderInfo : public BuiltinInfo
 {
 public:
-    /// creates a smart pointer version of the simple diffuse shader info
+    /// creates a smart pointer version of the standard shader info
     static BuiltinInfoPtr MakePtr()
     {
-        auto ptr = new SimpleDiffuseShaderInfo();
+        auto ptr = new StandardShaderInfo();
         Shader::Register(ptr->Name(), ptr->Path().generic_string());
         return BuiltinInfoPtr(ptr);
     }
 
-    /// create the simple diffuse shader, the platform builds it
+    /// create the standard shader, the platform builds it
     [[nodiscard]] Expected<AssetPtr> Create(EngineWeakPtr &engine) const override
     {
         return Shader::MakePtr(engine, Path(), Name());
     }
 
 private:
-    /// constructs a simple diffuse shader info
-    explicit SimpleDiffuseShaderInfo() : BuiltinInfo("Simple/Diffuse", "|Procedural|Simple-Diffuse", Shader::Type(), static_cast<Lumen::UUID>(3), 1) {}
+    /// constructs a standard shader info
+    explicit StandardShaderInfo() : BuiltinInfo(Shader::cStandardName, "|Procedural|Standard", Shader::Type(), static_cast<Lumen::UUID>(5), 1) {}
 };
 
 /// DefaultMaterialInfo class
@@ -206,33 +207,26 @@ public:
         return Material::MakePtr(Path());
     }
 
-    /// generate the default material, the simple diffuse shader with the checker gray texture
+    /// generate the default material, the standard shader in plain light gray, without texture
     [[nodiscard]] Expected<AssetPtr> Generate(const AssetPtr &asset) const override
     {
         MaterialPtr material = static_pointer_cast<Material>(asset);
 
         // set shader
-        Expected<AssetPtr> shaderExp = AssetManager::Load(Shader::Type(), "|Procedural|Simple-Diffuse");
+        Expected<AssetPtr> shaderExp = AssetManager::Load(Shader::Type(), "|Procedural|Standard");
         if (!shaderExp.HasValue())
         {
             return shaderExp;
         }
         material->SetShader(static_pointer_cast<Shader>(shaderExp.Value()));
-
-        // set texture
-        Expected<AssetPtr> textureExp = AssetManager::Load(Texture::Type(), "|Procedural|Checker-Gray");
-        if (!textureExp.HasValue())
-        {
-            return textureExp;
-        }
-        material->SetProperty("diffuseTex", static_pointer_cast<Texture>(textureExp.Value()));
+        material->SetProperty("baseColor", Math::Vector4(0.8f, 0.8f, 0.8f, 1.f));
 
         return material;
     }
 
 private:
     /// constructs a default material info
-    explicit DefaultMaterialInfo() : BuiltinInfo("Default-Material", "|Procedural|Default-Material", Material::Type(), static_cast<Lumen::UUID>(4), 1) {}
+    explicit DefaultMaterialInfo() : BuiltinInfo("Default-Material", "|Procedural|Default-Material", Material::Type(), static_cast<Lumen::UUID>(4), 2) {}
 };
 
 //==============================================================================================================================================================================
@@ -250,7 +244,7 @@ public:
     {
         mBuiltinInfos.push_back(SphereMeshInfo::MakePtr());
         mBuiltinInfos.push_back(CheckerGrayTextureInfo::MakePtr());
-        mBuiltinInfos.push_back(SimpleDiffuseShaderInfo::MakePtr());
+        mBuiltinInfos.push_back(StandardShaderInfo::MakePtr());
         mBuiltinInfos.push_back(DefaultMaterialInfo::MakePtr());
 
         // the asset manager tracks the builtin assets like the ones in the file systems, through their BuiltinInfo

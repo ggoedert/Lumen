@@ -90,8 +90,8 @@ public:
         TextureImporter::Register(".jpeg", 1, ImageImporter::Import);
         TextureImporter::Register(".glb", 1, GltfImporter::ImportTexture);
         TextureImporter::Register(".gltf", 1, GltfImporter::ImportTexture);
-        MaterialImporter::Register(".glb", 1, GltfImporter::ImportMaterial);
-        MaterialImporter::Register(".gltf", 1, GltfImporter::ImportMaterial);
+        MaterialImporter::Register(".glb", 2, GltfImporter::ImportMaterial);
+        MaterialImporter::Register(".gltf", 2, GltfImporter::ImportMaterial);
 
         // the listers of the sub-assets of packages
         PackageImporter::Register(".glb", 1, GltfImporter::List);

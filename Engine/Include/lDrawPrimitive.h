@@ -21,10 +21,11 @@ namespace Lumen
         OBJECT_TYPEINFO;
 
     public:
-        /// construct unique pointer
-        static DrawPrimitiveUniquePtr MakeUniquePtr(Id::Type meshId, Id::Type shaderId, Id::Type texId, const Math::Matrix44 &world)
+        /// construct unique pointer, the texture may be Id::Invalid, the platform then draws with a white texture of its own
+        static DrawPrimitiveUniquePtr MakeUniquePtr(Id::Type meshId, Id::Type shaderId, Id::Type texId, const Math::Matrix44 &world,
+            const Math::Vector4 &color = Math::Vector4(1.f, 1.f, 1.f, 1.f), const Math::Vector3 &emissive = Math::Vector3(0.f, 0.f, 0.f))
         {
-            return DrawPrimitiveUniquePtr(new DrawPrimitive(meshId, shaderId, texId, world));
+            return DrawPrimitiveUniquePtr(new DrawPrimitive(meshId, shaderId, texId, world, color, emissive));
         };
 
         /// destroys draw primitive
@@ -36,15 +37,22 @@ namespace Lumen
         /// shader
         Id::Type mShaderId;
 
-        //texture
+        /// texture, Id::Invalid when the material has none
         Id::Type mTexId;
 
-        //world matrix
+        /// world matrix
         Math::Matrix44 mWorld;
+
+        /// color the texture is multiplied by, the base color of the material (its alpha is not drawn yet)
+        Math::Vector4 mColor;
+
+        /// color the surface gives off, the emissive color of the material
+        Math::Vector3 mEmissive;
 
     private:
         /// constructor
-        explicit DrawPrimitive(Id::Type meshId, Id::Type shaderId, Id::Type texId, const Math::Matrix44 &world) :
-            RenderCommand(Type()), mMeshId(meshId), mShaderId(shaderId), mTexId(texId), mWorld(world) {}
+        explicit DrawPrimitive(Id::Type meshId, Id::Type shaderId, Id::Type texId, const Math::Matrix44 &world, const Math::Vector4 &color,
+            const Math::Vector3 &emissive) :
+            RenderCommand(Type()), mMeshId(meshId), mShaderId(shaderId), mTexId(texId), mWorld(world), mColor(color), mEmissive(emissive) {}
     };
 }

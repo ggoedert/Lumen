@@ -88,6 +88,15 @@ public:
     /// set material
     void SetMaterial(const MaterialPtr &material) { mMaterial = material; }
 
+    /// value of a property of the material, the one it sets or the default of its shader, the fallback when it has none of the type
+    template <typename T>
+    [[nodiscard]] T MaterialValue(std::string_view name, const T &fallback) const
+    {
+        auto value = mMaterial->GetValue(name);
+        const T *typed = value.HasValue() ? std::get_if<T>(&value.Value()) : nullptr;
+        return typed ? *typed : fallback;
+    }
+
     /// render with a geometry
     void Render()
     {
@@ -104,20 +113,21 @@ public:
                 {
                     MeshPtr mesh = geometry->GetMesh();
                     ShaderPtr shader = mMaterial->GetShader();
-                    TexturePtr texture;
-                    auto textureProperty = mMaterial->GetProperty("diffuseTex");
-                    if (textureProperty.HasValue())
+                    // the base color texture is optional, the platform draws without one in white, a material of before the standard
+                    // shader has its texture as diffuseTex
+                    TexturePtr texture = MaterialValue<TexturePtr>("baseColorTex", TexturePtr());
+                    if (!texture)
                     {
-                        if (auto pTexture = std::get_if<TexturePtr>(&textureProperty.Value()))
-                        {
-                            texture = *pTexture;
-                        }
+                        texture = MaterialValue<TexturePtr>("diffuseTex", TexturePtr());
                     }
-                    if (mesh && shader && texture)
+                    const Math::Vector4 color = MaterialValue<Math::Vector4>("baseColor", Math::Vector4(1.f, 1.f, 1.f, 1.f));
+                    const Math::Vector3 emissive = MaterialValue<Math::Vector3>("emissive", Math::Vector3(0.f, 0.f, 0.f));
+                    if (mesh && shader)
                     {
                         Math::Matrix44 world;
                         entity->Transform().lock()->GetWorldMatrix(world);
-                        engineLock->PostRenderCommand(DrawPrimitive::MakeUniquePtr(mesh->GetMeshId(), shader->GetShaderId(), texture->GetTextureId(), world));
+                        engineLock->PostRenderCommand(DrawPrimitive::MakeUniquePtr(mesh->GetMeshId(), shader->GetShaderId(),
+                            texture ? texture->GetTextureId() : Id::Invalid, world, color, emissive));
                     }
                 }
             }

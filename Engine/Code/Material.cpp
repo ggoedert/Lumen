@@ -81,6 +81,18 @@ public:
             {
                 propertiesObj[key] = std::get<float>(value);
             }
+            else if (const bool *boolValue = std::get_if<bool>(&value))
+            {
+                propertiesObj[key] = *boolValue;
+            }
+            else if (const Math::Vector3 *color3 = std::get_if<Math::Vector3>(&value))
+            {
+                propertiesObj[key] = Serialized::Type::array({ color3->x, color3->y, color3->z });
+            }
+            else if (const Math::Vector4 *color = std::get_if<Math::Vector4>(&value))
+            {
+                propertiesObj[key] = Serialized::Type::array({ color->x, color->y, color->z, color->w });
+            }
             else if (std::holds_alternative<Lumen::TexturePtr>(value))
             {
                 Serialized::Type textureValue = {};
@@ -127,13 +139,35 @@ public:
             for (auto &inProperty : propertiesObj.items())
             {
                 const Serialized::Type &value = inProperty.value();
-                if (value.is_number_integer())
+                const Shader::Slot *slot = mShader->FindSlot(inProperty.key());
+                if (value.is_number() && slot && (slot->mKind == Shader::Slot::Kind::Float))
+                {
+                    // a float slot written as a whole number (1 rather than 1.0) is still a float
+                    SetProperty(inProperty.key(), value.get<float>());
+                }
+                else if (value.is_number_integer())
                 {
                     SetProperty(inProperty.key(), value.get<int>());
                 }
                 else if (value.is_number_float())
                 {
                     SetProperty(inProperty.key(), value.get<float>());
+                }
+                else if (value.is_boolean())
+                {
+                    SetProperty(inProperty.key(), value.get<bool>());
+                }
+                else if (IsColor(value))
+                {
+                    // a color, an array of 3 or 4 numbers (a packed texture reference is an array too, of a key and binary bytes)
+                    if (value.size() == 3)
+                    {
+                        SetProperty(inProperty.key(), Math::Vector3(value[0].get<float>(), value[1].get<float>(), value[2].get<float>()));
+                    }
+                    else
+                    {
+                        SetProperty(inProperty.key(), Math::Vector4(value[0].get<float>(), value[1].get<float>(), value[2].get<float>(), value[3].get<float>()));
+                    }
                 }
                 else if (value.is_null() || value.is_structured())
                 {
@@ -212,6 +246,53 @@ public:
             return it->second;
         }
         return Expected<PropertyValue>::Unexpected(std::format("Property '{}' not found", name));
+    }
+
+    /// get the value of a property, the one the material sets, else the default of the slot of its shader
+    [[nodiscard]] Expected<PropertyValue> GetValue(std::string_view name) const
+    {
+        auto it = mProperties.find(name);
+        if (it != mProperties.end())
+        {
+            return it->second;
+        }
+        if (const Shader::Slot *slot = mShader ? mShader->FindSlot(name) : nullptr)
+        {
+            return SlotDefault(*slot);
+        }
+        return Expected<PropertyValue>::Unexpected(std::format("Property '{}' not found", name));
+    }
+
+    /// default value of a slot, as the type a material keeps it as
+    static PropertyValue SlotDefault(const Shader::Slot &slot)
+    {
+        switch (slot.mKind)
+        {
+        case Shader::Slot::Kind::Float:
+            return slot.mDefault.x;
+        case Shader::Slot::Kind::Int:
+        case Shader::Slot::Kind::Choice:
+            return static_cast<int>(slot.mDefault.x);
+        case Shader::Slot::Kind::Bool:
+            return slot.mDefault.x != 0.f;
+        case Shader::Slot::Kind::Color:
+            return PropertyValue(std::in_place_type<Math::Vector4>, slot.mDefault);
+        case Shader::Slot::Kind::Color3:
+            return PropertyValue(std::in_place_type<Math::Vector3>, slot.mDefault.x, slot.mDefault.y, slot.mDefault.z);
+        case Shader::Slot::Kind::Texture:
+            break;
+        }
+        return TexturePtr();
+    }
+
+    /// whether a serialized value is a color, an array of 3 or 4 numbers
+    static bool IsColor(const Serialized::Type &value)
+    {
+        if (!value.is_array() || ((value.size() != 3) && (value.size() != 4)))
+        {
+            return false;
+        }
+        return std::all_of(value.begin(), value.end(), [](const Serialized::Type &item) { return item.is_number(); });
     }
 
     /// save material
@@ -306,39 +387,76 @@ public:
     void SetShader(const ShaderPtr &shader) { mShader = shader; }
 
 #ifdef EDITOR
-    /// list the properties the editor shows: the shader, then each property by its name, a shader and a texture are the path of their asset
+    /// list the properties the editor shows: the shader, the slots of the shader in its order, each with the value the material sets or the
+    /// default of the slot, then the properties the shader has no slot for, sorted by name, a shader and a texture are the path of their asset
     void GetEditorProperties(EditorProperties &properties) const
     {
         properties.push_back(EditorProperty::MakeAsset(sShaderProperty, Shader::Type(), mShader ? mShader->Path().generic_string() : std::string()));
+
+        // the slots of the shader, a slot the material does not set shows its default
+        std::span<const Shader::Slot> slots = mShader ? mShader->Slots() : std::span<const Shader::Slot>();
+        for (const Shader::Slot &slot : slots)
+        {
+            auto it = mProperties.find(slot.mName);
+            const PropertyValue value = (it != mProperties.end()) ? it->second : SlotDefault(slot);
+            if (slot.mKind == Shader::Slot::Kind::Choice)
+            {
+                const int *index = std::get_if<int>(&value);
+                properties.push_back(EditorProperty::MakeChoice(slot.mName, index ? *index : 0, std::vector<std::string>(slot.mChoices.begin(), slot.mChoices.end())));
+                continue;
+            }
+            AddEditorProperty(properties, slot.mName, value, slot.mMin, slot.mMax);
+        }
 
         // the map has no order, the names are sorted so the list is the same on every frame
         std::vector<std::string_view> names;
         names.reserve(mProperties.size());
         for (const auto &[name, value] : mProperties)
         {
-            names.push_back(name);
+            if (!mShader || !mShader->FindSlot(name))
+            {
+                names.push_back(name);
+            }
         }
         std::sort(names.begin(), names.end());
         for (std::string_view name : names)
         {
-            const PropertyValue &value = mProperties.find(name)->second;
-            if (const int *intValue = std::get_if<int>(&value))
-            {
-                properties.push_back({ name, EditorProperty::Type::Int, *intValue });
-            }
-            else if (const float *floatValue = std::get_if<float>(&value))
-            {
-                properties.push_back({ name, EditorProperty::Type::Float, *floatValue });
-            }
-            else if (const TexturePtr *texture = std::get_if<TexturePtr>(&value))
-            {
-                properties.push_back(EditorProperty::MakeAsset(name, Texture::Type(), *texture ? (*texture)->Path().generic_string() : std::string()));
-            }
+            AddEditorProperty(properties, name, mProperties.find(name)->second, 0.f, 0.f);
         }
     }
 
-    /// apply a property that was changed in the editor, a property keeps the type it has, the asset of a path is loaded and the one
-    /// in use stays when it does not load, an empty path leaves a texture property without texture, a material always has a shader
+    /// add the editor property of a value, shown as the type it holds
+    static void AddEditorProperty(EditorProperties &properties, std::string_view name, const PropertyValue &value, float min, float max)
+    {
+        if (const int *intValue = std::get_if<int>(&value))
+        {
+            properties.push_back({ name, EditorProperty::Type::Int, *intValue });
+        }
+        else if (const float *floatValue = std::get_if<float>(&value))
+        {
+            properties.push_back({ name, EditorProperty::Type::Float, *floatValue, min, max });
+        }
+        else if (const bool *boolValue = std::get_if<bool>(&value))
+        {
+            properties.push_back({ name, EditorProperty::Type::Bool, *boolValue });
+        }
+        else if (const Math::Vector3 *color3 = std::get_if<Math::Vector3>(&value))
+        {
+            properties.push_back({ name, EditorProperty::Type::Color3, *color3 });
+        }
+        else if (const Math::Vector4 *color = std::get_if<Math::Vector4>(&value))
+        {
+            properties.push_back({ name, EditorProperty::Type::Color, *color });
+        }
+        else if (const TexturePtr *texture = std::get_if<TexturePtr>(&value))
+        {
+            properties.push_back(EditorProperty::MakeAsset(name, Texture::Type(), *texture ? (*texture)->Path().generic_string() : std::string()));
+        }
+    }
+
+    /// apply a property that was changed in the editor, a property keeps the type it has, a slot of the shader the material does not set
+    /// yet takes the type of the slot, the asset of a path is loaded and the one in use stays when it does not load, an empty path leaves
+    /// a texture property without texture, a material always has a shader
     bool SetEditorProperty(const EditorProperty &property)
     {
         const std::string *path = std::get_if<std::string>(&property.mValue);
@@ -363,45 +481,70 @@ public:
             return true;
         }
 
+        // the type the value is kept as: the one it has, else the one of the slot
+        PropertyValue current;
         auto propertyIt = mProperties.find(property.mName);
-        if (propertyIt == mProperties.end())
+        if (propertyIt != mProperties.end())
+        {
+            current = propertyIt->second;
+        }
+        else if (const Shader::Slot *slot = mShader ? mShader->FindSlot(property.mName) : nullptr)
+        {
+            current = SlotDefault(*slot);
+        }
+        else
         {
             return false;
         }
-        if (std::holds_alternative<int>(propertyIt->second))
+
+        if (std::holds_alternative<TexturePtr>(current))
         {
-            const int *value = std::get_if<int>(&property.mValue);
-            if (value)
+            if (!path)
             {
-                propertyIt->second = *value;
+                return false;
             }
-            return value != nullptr;
-        }
-        if (std::holds_alternative<float>(propertyIt->second))
-        {
-            const float *value = std::get_if<float>(&property.mValue);
-            if (value)
+            if (path->empty())
             {
-                propertyIt->second = *value;
+                mProperties.insert_or_assign(property.mName, TexturePtr());
+                return true;
             }
-            return value != nullptr;
-        }
-        if (!path)
-        {
-            return false;
-        }
-        if (path->empty())
-        {
-            propertyIt->second = TexturePtr();
+            Expected<AssetPtr> textureExp = AssetManager::Load(Texture::Type(), *path);
+            if (!textureExp.HasValue())
+            {
+                DebugLog::Warning("Unable to load texture {}, {}", *path, textureExp.Error());
+                return false;
+            }
+            mProperties.insert_or_assign(property.mName, static_pointer_cast<Texture>(textureExp.Value()));
             return true;
         }
-        Expected<AssetPtr> textureExp = AssetManager::Load(Texture::Type(), *path);
-        if (!textureExp.HasValue())
+
+        // the editor sends the value as the type it showed, which is the type the material keeps
+        PropertyValue value;
+        if (const int *intValue = std::get_if<int>(&property.mValue); intValue && std::holds_alternative<int>(current))
         {
-            DebugLog::Warning("Unable to load texture {}, {}", *path, textureExp.Error());
+            value = *intValue;
+        }
+        else if (const float *floatValue = std::get_if<float>(&property.mValue); floatValue && std::holds_alternative<float>(current))
+        {
+            value = *floatValue;
+        }
+        else if (const bool *boolValue = std::get_if<bool>(&property.mValue); boolValue && std::holds_alternative<bool>(current))
+        {
+            value = *boolValue;
+        }
+        else if (const Math::Vector3 *color3 = std::get_if<Math::Vector3>(&property.mValue); color3 && std::holds_alternative<Math::Vector3>(current))
+        {
+            value = *color3;
+        }
+        else if (const Math::Vector4 *color = std::get_if<Math::Vector4>(&property.mValue); color && std::holds_alternative<Math::Vector4>(current))
+        {
+            value = *color;
+        }
+        else
+        {
             return false;
         }
-        propertyIt->second = static_pointer_cast<Texture>(textureExp.Value());
+        mProperties.insert_or_assign(property.mName, value);
         return true;
     }
 
@@ -502,6 +645,9 @@ void Material::SetProperty(std::string_view name, const PropertyValue &property)
 
 /// get property
 [[nodiscard]] Expected<Material::PropertyValue> Material::GetProperty(std::string_view name) const { return mImpl->GetProperty(name); }
+
+/// get the value of a property, the one the material sets, else the default of the slot of its shader
+[[nodiscard]] Expected<Material::PropertyValue> Material::GetValue(std::string_view name) const { return mImpl->GetValue(name); }
 
 /// get shader
 ShaderPtr Material::GetShader() const

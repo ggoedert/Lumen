@@ -589,32 +589,39 @@ Expected<Serialized::Type> GltfImporter::ImportMaterial(const std::filesystem::p
     }
     const cgltf_material &material = data.materials[index];
 
-    // the shader and the texture of a material without one are builtin assets, referenced by their UUID like any other asset
-    auto shaderInfo = AssetManager::GetAssetInfo("|Procedural|Simple-Diffuse");
+    // the standard shader, and the checker that marks a texture that is not an asset, are builtin assets referenced by their UUID
+    auto shaderInfo = AssetManager::GetAssetInfo("|Procedural|Standard");
     auto checkerInfo = AssetManager::GetAssetInfo("|Procedural|Checker-Gray");
     if (!shaderInfo || !checkerInfo)
     {
         return Expected<Serialized::Type>::Unexpected("The builtin shader or texture of an imported material is not registered");
     }
 
-    // the base color texture: an image of the file is a sub-asset of the package, an image a .gltf refers to is an asset next to it
-    Lumen::UUID textureUUID = checkerInfo.Value()->UUID();
-    const cgltf_texture *texture = material.has_pbr_metallic_roughness ? material.pbr_metallic_roughness.base_color_texture.texture :
-        (material.has_pbr_specular_glossiness ? material.pbr_specular_glossiness.diffuse_texture.texture : nullptr);
-    if (texture && texture->image)
+    // the slots of the standard shader by their glTF names, a texture only when the material has it, every factor so the material is
+    // exact whatever the defaults of the shader are
+    Serialized::Type properties = Serialized::Type::object();
+
+    // a texture: an image of the file is a sub-asset of the package, an image a .gltf refers to is an asset next to it, one that is
+    // neither gets the checker
+    const auto setTexture = [&](const char *name, const cgltf_texture_view &view)
     {
-        const size_t imageIndex = cgltf_image_index(&data, texture->image);
+        if (!view.texture || !view.texture->image)
+        {
+            return;
+        }
+        const size_t imageIndex = cgltf_image_index(&data, view.texture->image);
         std::filesystem::path texturePath;
         if (!keys.mTextures[imageIndex].empty())
         {
             texturePath = AssetPath::SubAssetPath(source, keys.mTextures[imageIndex]);
         }
-        else if (texture->image->uri)
+        else if (view.texture->image->uri)
         {
-            std::string uri = texture->image->uri;
+            std::string uri = view.texture->image->uri;
             uri.resize(cgltf_decode_uri(uri.data()));
             texturePath = FileSystem::NormalizeFilePath(source.parent_path() / uri);
         }
+        Lumen::UUID textureUUID = checkerInfo.Value()->UUID();
         auto textureInfo = texturePath.empty() ? Expected<AssetInfoPtr>::Unexpected("the image has no data") : AssetManager::GetAssetInfo(texturePath);
         if (textureInfo)
         {
@@ -622,29 +629,55 @@ Expected<Serialized::Type> GltfImporter::ImportMaterial(const std::filesystem::p
         }
         else
         {
-            Lumen::DebugLog::Warning("The base color texture of {} is not an asset, it gets the checker, {}", path.generic_string(), textureInfo.Error());
+            Lumen::DebugLog::Warning("The {} of {} is not an asset, it gets the checker, {}", name, path.generic_string(), textureInfo.Error());
         }
+        Serialized::Type reference = Serialized::Type::object();
+        Serialized::SerializeValue(reference, false, Serialized::cTextureTypeToken, Serialized::cTextureTypeTokenPacked, UUIDToString(textureUUID));
+        properties[name] = reference;
+    };
+
+    // base color, metallic and roughness, a specular glossiness material gives its diffuse color and texture, and 1 - glossiness
+    if (material.has_pbr_metallic_roughness)
+    {
+        const cgltf_pbr_metallic_roughness &pbr = material.pbr_metallic_roughness;
+        properties["baseColor"] = Serialized::Type::array({ pbr.base_color_factor[0], pbr.base_color_factor[1], pbr.base_color_factor[2], pbr.base_color_factor[3] });
+        setTexture("baseColorTex", pbr.base_color_texture);
+        properties["metallic"] = pbr.metallic_factor;
+        properties["roughness"] = pbr.roughness_factor;
+        setTexture("metallicRoughnessTex", pbr.metallic_roughness_texture);
+    }
+    else if (material.has_pbr_specular_glossiness)
+    {
+        const cgltf_pbr_specular_glossiness &pbr = material.pbr_specular_glossiness;
+        properties["baseColor"] = Serialized::Type::array({ pbr.diffuse_factor[0], pbr.diffuse_factor[1], pbr.diffuse_factor[2], pbr.diffuse_factor[3] });
+        setTexture("baseColorTex", pbr.diffuse_texture);
+        properties["metallic"] = 0.f;
+        properties["roughness"] = 1.f - pbr.glossiness_factor;
+    }
+    else
+    {
+        // the defaults of glTF
+        properties["baseColor"] = Serialized::Type::array({ 1.f, 1.f, 1.f, 1.f });
+        properties["metallic"] = 1.f;
+        properties["roughness"] = 1.f;
     }
 
-    // the factors, the base color of a specular glossiness material is its diffuse color
-    const float *baseColor = material.has_pbr_metallic_roughness ? material.pbr_metallic_roughness.base_color_factor :
-        (material.has_pbr_specular_glossiness ? material.pbr_specular_glossiness.diffuse_factor : nullptr);
-    const float metallic = material.has_pbr_metallic_roughness ? material.pbr_metallic_roughness.metallic_factor : 0.f;
-    const float roughness = material.has_pbr_metallic_roughness ? material.pbr_metallic_roughness.roughness_factor :
-        (material.has_pbr_specular_glossiness ? 1.f - material.pbr_specular_glossiness.glossiness_factor : 1.f);
+    // normal, occlusion (cgltf keeps its strength in the scale of the view) and emissive, made brighter by KHR_materials_emissive_strength
+    setTexture("normalTex", material.normal_texture);
+    properties["normalScale"] = material.normal_texture.texture ? material.normal_texture.scale : 1.f;
+    setTexture("occlusionTex", material.occlusion_texture);
+    properties["occlusionStrength"] = material.occlusion_texture.texture ? material.occlusion_texture.scale : 1.f;
+    const float emissiveStrength = material.has_emissive_strength ? material.emissive_strength.emissive_strength : 1.f;
+    properties["emissive"] = Serialized::Type::array({ material.emissive_factor[0] * emissiveStrength, material.emissive_factor[1] * emissiveStrength,
+        material.emissive_factor[2] * emissiveStrength });
+    setTexture("emissiveTex", material.emissive_texture);
+
+    // alpha, the index of the mode in the choices of the slot (Opaque, Mask, Blend), and the faces
+    properties["alphaMode"] = (material.alpha_mode == cgltf_alpha_mode_mask) ? 1 : ((material.alpha_mode == cgltf_alpha_mode_blend) ? 2 : 0);
+    properties["alphaCutoff"] = material.alpha_cutoff;
+    properties["doubleSided"] = material.double_sided != 0;
 
     // the unpacked data of a .material file, read by the material like its own file
-    Serialized::Type diffuseTex = Serialized::Type::object();
-    Serialized::SerializeValue(diffuseTex, false, Serialized::cTextureTypeToken, Serialized::cTextureTypeTokenPacked, UUIDToString(textureUUID));
-    Serialized::Type properties = Serialized::Type::object();
-    properties["diffuseTex"] = diffuseTex;
-    properties["baseColorR"] = baseColor ? baseColor[0] : 1.f;
-    properties["baseColorG"] = baseColor ? baseColor[1] : 1.f;
-    properties["baseColorB"] = baseColor ? baseColor[2] : 1.f;
-    properties["baseColorA"] = baseColor ? baseColor[3] : 1.f;
-    properties["metallic"] = metallic;
-    properties["roughness"] = roughness;
-
     Serialized::Type out = Serialized::Type::object();
     Serialized::SerializeValue(out, false, Serialized::cShaderTypeToken, Serialized::cShaderTypeTokenPacked, UUIDToString(shaderInfo.Value()->UUID()));
     Serialized::SerializeValue(out, false, Serialized::cPropertiesToken, Serialized::cPropertiesTokenPacked, properties);

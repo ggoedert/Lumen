@@ -197,6 +197,12 @@ namespace Lumen::Windows::NT10
 
         std::unique_ptr<DynamicDescriptorHeap> mResourceDescriptors;
 
+        /// 1 × 1 white texture a primitive is drawn with when its material has no texture, made with the device
+        Microsoft::WRL::ComPtr<ID3D12Resource> mWhiteTexture;
+
+        /// descriptor of the white texture
+        DynamicDescriptorHeap::IndexType mWhiteTextureIndex = DynamicDescriptorHeap::InvalidIndex;
+
 #ifdef EDITOR
         /// render view, a target the scene is drawn into for a panel of the editor to show (Scene -> Texture)
         struct RenderView
@@ -827,12 +833,17 @@ namespace Lumen::Windows::NT10
                 ShaderData *shaderData = mShaders.Find(drawPrimitiveData.mShaderId);
                 TextureData *textureData = mTextures.Find(drawPrimitiveData.mTexId);
 
-                // nothing is drawn unless its mesh, shader and texture are known and built: a handle released after the command was posted
-                // is not found, and a texture has no descriptor when the heap was full
-                if (meshData && meshData->mShape && shaderData && shaderData->mEffect && textureData && (textureData->mIndex != DynamicDescriptorHeap::InvalidIndex))
+                // nothing is drawn unless its mesh and shader are known and built, a handle released after the command was posted is not
+                // found, a primitive without texture, or whose texture is not built (or got no descriptor when the heap was full), is drawn
+                // with the white texture
+                const DynamicDescriptorHeap::IndexType textureIndex = (textureData && (textureData->mIndex != DynamicDescriptorHeap::InvalidIndex)) ?
+                    textureData->mIndex : mWhiteTextureIndex;
+                if (meshData && meshData->mShape && shaderData && shaderData->mEffect && (textureIndex != DynamicDescriptorHeap::InvalidIndex))
                 {
                     BasicEffect *basicEffect = static_cast<BasicEffect *>(shaderData->mEffect.get());
-                    basicEffect->SetTexture(mResourceDescriptors->GetGpuHandle(textureData->mIndex), mStates->AnisotropicWrap());
+                    basicEffect->SetTexture(mResourceDescriptors->GetGpuHandle(textureIndex), mStates->AnisotropicWrap());
+                    basicEffect->SetDiffuseColor(XMVectorSet(drawPrimitiveData.mColor.x, drawPrimitiveData.mColor.y, drawPrimitiveData.mColor.z, 1.f));
+                    basicEffect->SetEmissiveColor(XMVectorSet(drawPrimitiveData.mEmissive.x, drawPrimitiveData.mEmissive.y, drawPrimitiveData.mEmissive.z, 0.f));
                     basicEffect->SetWorld(world);
                     basicEffect->Apply(commandList);
                     meshData->mShape->Draw(commandList);
@@ -1327,11 +1338,13 @@ namespace Lumen::Windows::NT10
         RenderTargetState rtState(mDeviceResources->GetBackBufferFormat(),
             mDeviceResources->GetDepthBufferFormat());
 
+        // only the front faces are drawn: a mesh has its front faces clockwise (Mesh::Data), the front of Direct3D, so the counterclockwise
+        // ones are culled, a double sided material draws one sided until it has a pipeline of its own
         EffectPipelineStateDescription pd(
             &GeometricPrimitive::VertexType::InputLayout,
             CommonStates::Opaque,
             CommonStates::DepthDefault,
-            CommonStates::CullNone,
+            CommonStates::CullCounterClockwise,
             rtState);
 
         for (Id::Type shaderId : mNewShaders)
@@ -1347,7 +1360,7 @@ namespace Lumen::Windows::NT10
 
             if (auto shaderPtr = shaderData->mShader.lock())
             {
-                bool nIsSimpleDiffuse = shaderPtr->Name() == "Simple/Diffuse"; //@REVIEW@ FIXME: detected shader
+                bool nIsStandard = shaderPtr->Name() == Shader::cStandardName; //@REVIEW@ FIXME: detected shader
             }
 
             shaderData->mEffect = std::make_unique<BasicEffect>(device, EffectFlags::PerPixelLighting | EffectFlags::Texture, pd);
@@ -1411,6 +1424,17 @@ namespace Lumen::Windows::NT10
         mSpriteBatch = std::make_unique<SpriteBatch>(device, spriteUpload, spritePipeline);
         const SpriteBatchPipelineStateDescription hiddenSpritePipeline(lineTarget, &CommonStates::NonPremultiplied, &hiddenLineDepth, &lineRasterizer);
         mHiddenSpriteBatch = std::make_unique<SpriteBatch>(device, spriteUpload, hiddenSpritePipeline);
+
+        // the texture of a primitive whose material has none, white, so the color of the material is drawn as it is
+        static constexpr uint32_t cWhitePixel = 0xffffffff;
+        const D3D12_SUBRESOURCE_DATA whiteData = { &cWhitePixel, sizeof(cWhitePixel), sizeof(cWhitePixel) };
+        mWhiteTextureIndex = mResourceDescriptors->Allocate();
+        if ((mWhiteTextureIndex == DynamicDescriptorHeap::InvalidIndex) ||
+            FAILED(CreateTextureFromMemory(device, spriteUpload, 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, whiteData, mWhiteTexture.ReleaseAndGetAddressOf())))
+        {
+            throw std::runtime_error("Unable to create the white texture");
+        }
+        CreateShaderResourceView(device, mWhiteTexture.Get(), mResourceDescriptors->GetCpuHandle(mWhiteTextureIndex));
         spriteUpload.End(mDeviceResources->GetCommandQueue()).wait();
 
         CreateNewDeviceDependentResources();
@@ -1621,6 +1645,8 @@ namespace Lumen::Windows::NT10
         mLineBatch.reset();
         mHiddenLineEffect.reset();
         mLineEffect.reset();
+        mWhiteTexture.Reset();
+        mWhiteTextureIndex = DynamicDescriptorHeap::InvalidIndex;
         mResourceDescriptors.reset();
         mStates.reset();
         mGraphicsMemory.reset();

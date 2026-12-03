@@ -9,6 +9,7 @@
 #include "lExpected.h"
 #include "lAsset.h"
 #include "lTexture.h"
+#include "lMath.h"
 
 /// Lumen namespace
 namespace Lumen
@@ -25,8 +26,8 @@ namespace Lumen
         OBJECT_TYPEINFO;
 
     public:
-        /// property value type
-        using PropertyValue = std::variant<int, float, Lumen::TexturePtr>;
+        /// property value type: a Choice of a shader slot is an int, a Color a Vector4, a Color3 a Vector3
+        using PropertyValue = std::variant<int, float, Lumen::TexturePtr, bool, Math::Vector3, Math::Vector4>;
 
         /// creates a smart pointer version of the Material
         static Expected<AssetPtr> MakePtr(const std::filesystem::path &path);
@@ -64,8 +65,12 @@ namespace Lumen
         /// set property
         void SetProperty(std::string_view name, const PropertyValue &property);
 
-        /// get property
+        /// get property, only one the material sets
         [[nodiscard]] Expected<PropertyValue> GetProperty(std::string_view name) const;
+
+        /// get the value of a property: the one the material sets, else the default of the slot of its shader, an error when neither has it
+        /// (a texture slot left unset is an empty TexturePtr)
+        [[nodiscard]] Expected<PropertyValue> GetValue(std::string_view name) const;
 
         /// get shader
         [[nodiscard]] ShaderPtr GetShader() const;

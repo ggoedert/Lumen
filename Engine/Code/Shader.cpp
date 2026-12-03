@@ -9,6 +9,32 @@
 
 using namespace Lumen;
 
+namespace Lumen::Hidden
+{
+    /// names of the alpha modes of the standard shader, those of glTF
+    static constexpr const char *cAlphaModes[] = { "Opaque", "Mask", "Blend" };
+
+    /// slots of the standard shader, the core material of glTF by its names, every texture is optional, metallic is 0 by default (glTF has
+    /// 1) so a new material is not a metal, an imported one sets it
+    static const Shader::Slot cStandardSlots[] =
+    {
+        { "baseColor",            Shader::Slot::Kind::Color,   Math::Vector4(1.f, 1.f, 1.f, 1.f) },
+        { "baseColorTex",         Shader::Slot::Kind::Texture },
+        { "metallic",             Shader::Slot::Kind::Float,   Math::Vector4(0.f), 0.f, 1.f },
+        { "roughness",            Shader::Slot::Kind::Float,   Math::Vector4(1.f), 0.f, 1.f },
+        { "metallicRoughnessTex", Shader::Slot::Kind::Texture },
+        { "normalTex",            Shader::Slot::Kind::Texture },
+        { "normalScale",          Shader::Slot::Kind::Float,   Math::Vector4(1.f) },
+        { "occlusionTex",         Shader::Slot::Kind::Texture },
+        { "occlusionStrength",    Shader::Slot::Kind::Float,   Math::Vector4(1.f), 0.f, 1.f },
+        { "emissive",             Shader::Slot::Kind::Color3,  Math::Vector4(0.f) },
+        { "emissiveTex",          Shader::Slot::Kind::Texture },
+        { "alphaMode",            Shader::Slot::Kind::Choice,  Math::Vector4(0.f), 0.f, 0.f, cAlphaModes },
+        { "alphaCutoff",          Shader::Slot::Kind::Float,   Math::Vector4(0.5f), 0.f, 1.f },
+        { "doubleSided",          Shader::Slot::Kind::Bool,    Math::Vector4(0.f) },
+    };
+}
+
 /// Shader::Impl class
 class Shader::Impl
 {
@@ -211,6 +237,29 @@ void Shader::Release()
 const std::string &Shader::Name()
 {
     return mImpl->Name();
+}
+
+/// slots of the shader, by its name, none for a shader that declares none
+std::span<const Shader::Slot> Shader::Slots() const
+{
+    if (mImpl->mName == cStandardName)
+    {
+        return Hidden::cStandardSlots;
+    }
+    return {};
+}
+
+/// slot of the shader with the name, nullptr when it has none
+const Shader::Slot *Shader::FindSlot(std::string_view name) const
+{
+    for (const Slot &slot : Slots())
+    {
+        if (slot.mName == name)
+        {
+            return &slot;
+        }
+    }
+    return nullptr;
 }
 /// get shader id
 Id::Type Shader::GetShaderId()

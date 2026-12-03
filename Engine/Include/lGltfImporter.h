@@ -35,9 +35,8 @@ namespace Lumen
         /// import the "Texture/<image>" sub-asset of a glTF file, the PNG or JPEG image decoded like the one of a file
         [[nodiscard]] Expected<Texture::Data> ImportTexture(const std::filesystem::path &path, const Serialized::Type &settings);
 
-        /// import the "Material/<material>" sub-asset of a glTF file, as the data of a .material file: the simple diffuse shader, its base color
-        /// texture as diffuseTex (the builtin checker when it has none) and its factors as float properties (baseColorR, baseColorG, baseColorB,
-        /// baseColorA, metallic, roughness) for the materials to come, nothing draws them yet
+        /// import the "Material/<material>" sub-asset of a glTF file, as the data of a .material file: the standard shader with the slots of
+        /// the glTF material, every factor, and each texture it has (the builtin checker for one that is not an asset)
         [[nodiscard]] Expected<Serialized::Type> ImportMaterial(const std::filesystem::path &path, const Serialized::Type &settings);
     }
 }
