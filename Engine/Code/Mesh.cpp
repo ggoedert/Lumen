@@ -253,6 +253,18 @@ Hash Mesh::ImportStamp() const
 {
     return mImpl->ImportStamp();
 }
+
+/// list the size of the geometry for the editor, read only, a mesh has nothing to edit
+void Mesh::GetEditorProperties(EditorProperties &properties) const
+{
+    const Data &data = GetMeshData();
+    EditorProperty vertices("Vertices", EditorProperty::Type::Int, static_cast<int>(data.mVertices.size()));
+    vertices.mReadOnly = true;
+    properties.push_back(vertices);
+    EditorProperty triangles("Triangles", EditorProperty::Type::Int, static_cast<int>(data.mIndices.size() / 3));
+    triangles.mReadOnly = true;
+    properties.push_back(triangles);
+}
 #endif
 
 /// serialize the geometry, throws when the mesh has none

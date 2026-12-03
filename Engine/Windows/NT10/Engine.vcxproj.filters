@@ -116,6 +116,21 @@
     <ClInclude Include="..\..\Include\lTextureImporter.h">
       <Filter>Header Files\Assets</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Include\lMaterialImporter.h">
+      <Filter>Header Files\Assets</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Include\lPackageImporter.h">
+      <Filter>Header Files\Assets</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Include\lGltfImporter.h">
+      <Filter>Header Files\Assets</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Include\lAssetPath.h">
+      <Filter>Header Files\Assets</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Include\lSubAssetInfo.h">
+      <Filter>Header Files\Assets</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Include\lScene.h">
       <Filter>Header Files\Assets</Filter>
     </ClInclude>
@@ -359,6 +374,15 @@
       <Filter>Source Files\Assets</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Code\ImageImporter.cpp">
+      <Filter>Source Files\Assets</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Code\MaterialImporter.cpp">
+      <Filter>Source Files\Assets</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Code\PackageImporter.cpp">
+      <Filter>Source Files\Assets</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Code\SubAssetInfo.cpp">
       <Filter>Source Files\Assets</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Code\SphereImporter.cpp">

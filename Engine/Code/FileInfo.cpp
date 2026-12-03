@@ -171,3 +171,9 @@ const Serialized::Type &FileInfo::Meta() const
 {
     return mImpl->mMeta;
 }
+
+/// set the meta, written to the .info file by the next Save
+void FileInfo::SetMeta(const Serialized::Type &meta)
+{
+    mImpl->mMeta = meta.is_object() ? meta : Serialized::Type::object();
+}

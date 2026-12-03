@@ -15,6 +15,7 @@
 
 /// \cond
 #include <cstdint>
+#include <cstddef>
 #include <filesystem>
 #include <string_view>
 /// \endcond
@@ -41,11 +42,15 @@ namespace Lumen
         [[nodiscard]] Hash Stamp(const std::filesystem::path &path, const Serialized::Type &meta);
     }
 
-    /// ImageImporter namespace, PNG and JPEG images decoded with stb_image
+    /// ImageImporter namespace, PNG and JPEG images decoded with stb_image, the image of a file and an image inside a package (a glTF file)
+    /// decode the same way
     namespace ImageImporter
     {
         /// decode the image of a path into RGBA pixels, whatever its channels (gray, gray and alpha, RGB, RGBA), it has no settings yet
         [[nodiscard]] Expected<Texture::Data> Import(const std::filesystem::path &path, const Serialized::Type &settings);
+
+        /// decode an image in memory into RGBA pixels, whatever its channels, the name of the image is for the errors
+        [[nodiscard]] Expected<Texture::Data> Decode(const byte *bytes, size_t size, std::string_view name);
     }
 }
 

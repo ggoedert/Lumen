@@ -8,6 +8,7 @@
 #ifdef EDITOR
 
 #include "lDefs.h"
+#include "lAssetPath.h"
 #include "lExpected.h"
 #include "lHash.h"
 #include "lSerializedData.h"
@@ -29,8 +30,8 @@ namespace Lumen
     /// from the Library)
     namespace Importer
     {
-        /// key of the importer settings in a meta, { "Import": { ... } }, the other keys of a meta are not for the importer ("SubAssets" is
-        /// reserved for the assets a source holds besides its main one)
+        /// key of the importer settings in a meta, { "Import": { ... } }, the other keys of a meta are not for the importer ("SubAssets" holds the
+        /// entries of the assets inside a package, AssetPath::cSubAssetsKey)
         inline constexpr const char *cImportKey = "Import";
 
         /// importer settings of a meta, its "Import" object, an empty object when it has none
@@ -46,7 +47,8 @@ namespace Lumen
         [[nodiscard]] int SettingInt(const Serialized::Type &settings, const char *key, int fallback);
 
         /// registry of the importers of one asset type, each chosen by a key: an exact path (a builtin one, "|Procedural|Sphere") or an
-        /// extension (".glb"), matched whatever their case, the exact path first
+        /// extension (".glb"), matched whatever their case, the exact path first, the extension of a sub-asset is the one of its package (the
+        /// importer of ".glb" imports "Assets/duck.glb|Texture/DuckSkin", it reads the key of the sub-asset from the path)
         template<typename Result>
         class Registry
         {
@@ -84,6 +86,12 @@ namespace Lumen
                 return entry ? Importer::Stamp(entry->mKey, entry->mVersion, meta) : HASH_INVALID;
             }
 
+            /// whether an importer matches a path
+            [[nodiscard]] bool Has(const std::filesystem::path &path) const
+            {
+                return Find(path) != nullptr;
+            }
+
         private:
             /// importer registered for a key
             struct Entry
@@ -104,7 +112,7 @@ namespace Lumen
                 auto entryIt = mEntries.find(ToLower(path.generic_string()));
                 if (entryIt == mEntries.end())
                 {
-                    entryIt = mEntries.find(ToLower(path.extension().generic_string()));
+                    entryIt = mEntries.find(ToLower(AssetPath::SourcePath(path).extension().generic_string()));
                 }
                 return ((entryIt != mEntries.end()) && entryIt->second.mFunction) ? &entryIt->second : nullptr;
             }

@@ -6,13 +6,20 @@
 
 #include "lAssetInfo.h"
 #include "lFileSystem.h"
+#include "lAssetPath.h"
 
 using namespace Lumen;
 
 /// stamp of what the asset is made from, the last write time (100 ns ticks) and the size of the source file, null when the source is no file
 Serialized::Type AssetInfo::SourceStamp() const
 {
-    const FileSystem::FileAttributes source = FileSystem::GetAttributes(Path());
+    return FileStamp(AssetPath::SourcePath(Path()));
+}
+
+/// stamp of a source file, the last write time (100 ns ticks) and the size of the file, null when it is no file
+Serialized::Type AssetInfo::FileStamp(const std::filesystem::path &path)
+{
+    const FileSystem::FileAttributes source = FileSystem::GetAttributes(path);
     if (!source.mFlags.Has(FileSystem::Flag::File))
     {
         return Serialized::Type();

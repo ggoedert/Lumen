@@ -31,6 +31,9 @@
 #define MATERIAL_ICONS_FILE              "\xee\x89\x8d" // E24D
 #define MATERIAL_ICONS_FOLDER            "\xee\x8b\x87" // E2C7
 #define MATERIAL_ICONS_ASSET             "\xee\xa7\xbe" // E9FE
+#define MATERIAL_ICONS_TEXTURE           "\xee\x8f\xb4" // E3F4
+#define MATERIAL_ICONS_MATERIAL          "\xee\x90\x8a" // E40A
+#define MATERIAL_ICONS_MESH              "\xee\xa1\xab" // E86B
 
 namespace Lumen::ImGuiLib
 {

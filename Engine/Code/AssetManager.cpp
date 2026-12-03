@@ -5,11 +5,15 @@
 //==============================================================================================================================================================================
 
 #include "lAssetManager.h"
+#include "lAssetPath.h"
 #include "lFileInfo.h"
+#include "lSubAssetInfo.h"
+#include "lPackageImporter.h"
 #include "lLibrary.h"
 #include "lEngine.h"
 
 /// \cond
+#include <algorithm>
 #include <map>
 #include <unordered_set>
 /// \endcond
@@ -37,6 +41,12 @@ namespace Lumen::Hidden
     inline bool IsInfoName(const std::string &name)
     {
         return (name.size() > 5) && (ToLower(name.substr(name.size() - 5)) == ".info");
+    }
+
+    /// whether the source of an asset exists, the package of a sub-asset (a sub-asset path is no file name), the file of any other asset
+    inline bool SourceExists(const std::string &key)
+    {
+        return FileSystem::Exists(AssetPath::SourcePath(key));
     }
 
     /// AssetManagerImpl class
@@ -89,6 +99,10 @@ namespace Lumen::Hidden
                 if (!IsInfoName(entry.mName) && names.contains(entry.mName + ".info"))
                 {
                     Register(entryPath);
+#ifdef EDITOR
+                    // a package may have changed while the editor was not running, its sub-asset entries follow what it holds now
+                    SyncSubAssets(entryPath);
+#endif
                 }
                 if (entry.mAttributes.mFlags.Has(FileSystem::Flag::Directory))
                 {
@@ -108,6 +122,34 @@ namespace Lumen::Hidden
         void RegisterType(std::string_view extension, HashType type)
         {
             mAssetTypes.insert_or_assign(ToLower(std::string(extension)), type);
+        }
+
+        /// register the extension of a package
+        void RegisterPackage(std::string_view extension)
+        {
+            mPackageExtensions.insert(ToLower(std::string(extension)));
+        }
+
+        /// whether a path is the path of a package, by its extension
+        [[nodiscard]] bool IsPackage(const std::string &key) const
+        {
+            return !AssetPath::IsSubAsset(key) && mPackageExtensions.contains(ToLower(std::filesystem::path(key).extension().generic_string()));
+        }
+
+        /// the paths of the registered sub-assets of a package, sorted
+        [[nodiscard]] std::vector<std::string> SubAssetsOf(const std::string &key) const
+        {
+            std::vector<std::string> paths;
+            const std::string prefix = key + AssetPath::cSubAssetSeparator;
+            for (const auto &[path, uuid] : mAssetUUIDs)
+            {
+                if (path.starts_with(prefix))
+                {
+                    paths.push_back(path);
+                }
+            }
+            std::sort(paths.begin(), paths.end());
+            return paths;
         }
 
         /// generates a UUID that is not used by any known asset
@@ -143,7 +185,7 @@ namespace Lumen::Hidden
             // a UUID must identify one asset, copying an asset together with its .info file creates a duplicate, the builtin range is reserved
             auto owner = mAssetPaths.find(uuid);
             const bool reserved = UUIDIsBuiltin(uuid);
-            if (reserved || ((owner != mAssetPaths.end()) && (owner->second != key) && FileSystem::Exists(owner->second)))
+            if (reserved || ((owner != mAssetPaths.end()) && (owner->second != key) && SourceExists(owner->second)))
             {
                 const std::string other = reserved ? std::string("the builtin assets") : owner->second;
 #ifdef EDITOR
@@ -174,14 +216,124 @@ namespace Lumen::Hidden
 
             mAssetPaths[uuid] = key;
             mAssetUUIDs[key] = uuid;
+
+            // the sub-assets of a package are in the same .info file
+            if (IsPackage(key))
+            {
+                RegisterSubAssets(key, infoFile, uuid, data);
+            }
         }
 
-        /// drops what is cached for a path that changed on disk: the loaded instance and the asset info
+        /// register the sub-assets of a package from the entries of its meta, "SubAssets": { "<uuid>": { "Key": ..., "Type": ..., ... } }, the
+        /// UUID of an entry follows the rule of the UUID of a file (a package copied with its .info file gives the copy new ones), the sub-assets
+        /// the meta no longer has are removed in the editor, a game build keeps the ones of its Library entries
+        void RegisterSubAssets(const std::string &key, const std::filesystem::path &infoFile, Lumen::UUID packageUUID, Serialized::Type &meta)
+        {
+            std::unordered_set<std::string> registered;
+            [[maybe_unused]] bool renewed = false;
+            auto entriesIt = meta.find(AssetPath::cSubAssetsKey);
+            if ((entriesIt != meta.end()) && entriesIt->is_object())
+            {
+                Serialized::Type entries = Serialized::Type::object();
+                for (const auto &item : entriesIt->items())
+                {
+                    Lumen::UUID uuid = UUIDFromString(item.key());
+                    const Serialized::Type &entry = item.value();
+                    auto keyIt = entry.is_object() ? entry.find(AssetPath::cSubAssetKeyKey) : entry.end();
+                    auto typeIt = entry.is_object() ? entry.find(AssetPath::cSubAssetTypeKey) : entry.end();
+                    if ((uuid == UUID_INVALID) || (keyIt == entry.end()) || !keyIt->is_string() || keyIt->get<std::string>().empty() ||
+                        (typeIt == entry.end()) || !typeIt->is_string())
+                    {
+                        Lumen::DebugLog::Warning("Sub-asset entry {} of {} is unusable, skipped", item.key(), infoFile.generic_string());
+                        continue;
+                    }
+                    const std::string subKey = Normalize(AssetPath::SubAssetPath(key, keyIt->get<std::string>()));
+                    if (registered.contains(subKey))
+                    {
+                        Lumen::DebugLog::Warning("Sub-asset {} has two entries in {}, the second one is skipped", subKey, infoFile.generic_string());
+                        continue;
+                    }
+
+                    // the same rule as the UUID of a file, a sibling or the package itself already holds the UUID of an entry copied by hand
+                    auto owner = mAssetPaths.find(uuid);
+                    if (UUIDIsBuiltin(uuid) || ((owner != mAssetPaths.end()) && (owner->second != subKey) && SourceExists(owner->second)))
+                    {
+                        const std::string other = UUIDIsBuiltin(uuid) ? std::string("the builtin assets") : owner->second;
+#ifdef EDITOR
+                        Lumen::UUID fresh = UUID_INVALID;
+                        do
+                        {
+                            fresh = NewUUID();
+                        }
+                        while (entries.contains(UUIDToString(fresh)) || (fresh == packageUUID));
+                        Lumen::DebugLog::Warning("Duplicate UUID of {} and {}, {} got a new UUID", other, subKey, subKey);
+                        uuid = fresh;
+                        renewed = true;
+#else
+                        Lumen::DebugLog::Error("Duplicate UUID of {} and {}, ignoring {}", other, subKey, subKey);
+                        continue;
+#endif
+                    }
+
+                    // the previous owner of the UUID is gone, as for a file
+                    auto previous = mAssetPaths.find(uuid);
+                    if ((previous != mAssetPaths.end()) && (previous->second != subKey))
+                    {
+                        mAssetUUIDs.erase(previous->second);
+                        mAssetInfos.erase(previous->second);
+                        mSubAssetTypes.erase(previous->second);
+                    }
+
+                    // a sub-asset that had another UUID (its entry was edited) leaves it
+                    auto former = mAssetUUIDs.find(subKey);
+                    if ((former != mAssetUUIDs.end()) && (former->second != uuid))
+                    {
+                        mAssetPaths.erase(former->second);
+#ifdef EDITOR
+                        Library::Remove(former->second);
+#endif
+                    }
+
+                    mAssetPaths[uuid] = subKey;
+                    mAssetUUIDs[subKey] = uuid;
+                    mSubAssetTypes.insert_or_assign(subKey, EncodeType(typeIt->get<std::string>().c_str()));
+                    registered.insert(subKey);
+                    entries[UUIDToString(uuid)] = entry;
+                }
+#ifdef EDITOR
+                if (renewed)
+                {
+                    meta[AssetPath::cSubAssetsKey] = entries;
+                    if (!FileSystem::WriteAssetInfo(infoFile, packageUUID, meta))
+                    {
+                        Lumen::DebugLog::Error("Unable to write the new UUIDs of the sub-assets of {}", key);
+                    }
+                }
+#endif
+            }
+
+#ifdef EDITOR
+            for (const std::string &subKey : SubAssetsOf(key))
+            {
+                if (!registered.contains(subKey))
+                {
+                    Remove(subKey);
+                }
+            }
+#endif
+        }
+
+        /// drops what is cached for a path that changed on disk: the loaded instance and the asset info, the ones of the sub-assets of a package too
         void Invalidate(const std::string &path)
         {
             const std::string key = Normalize(path);
             mLoaded.erase(key);
             mAssetInfos.erase(key);
+            for (const std::string &subKey : SubAssetsOf(key))
+            {
+                mLoaded.erase(subKey);
+                mAssetInfos.erase(subKey);
+            }
         }
 
         /// rename asset info
@@ -203,13 +355,35 @@ namespace Lumen::Hidden
                 mAssetUUIDs[newKey] = uuid;
                 mAssetPaths[uuid] = newKey;
             }
+
+            // the sub-assets of a package move with it and keep their UUIDs (the Library entry stores the path, it is written again on load)
+            for (const std::string &oldSubKey : SubAssetsOf(oldKey))
+            {
+                const std::string newSubKey = newKey + oldSubKey.substr(oldKey.size());
+                const Lumen::UUID uuid = mAssetUUIDs[oldSubKey];
+                mAssetUUIDs.erase(oldSubKey);
+                mAssetUUIDs[newSubKey] = uuid;
+                mAssetPaths[uuid] = newSubKey;
+                auto typeIt = mSubAssetTypes.find(oldSubKey);
+                if (typeIt != mSubAssetTypes.end())
+                {
+                    const HashType type = typeIt->second;
+                    mSubAssetTypes.erase(typeIt);
+                    mSubAssetTypes.insert_or_assign(newSubKey, type);
+                }
+            }
         }
 
-        /// remove asset info
+        /// remove asset info, the sub-assets of a package too
         void Remove(const std::string &path)
         {
             const std::string key = Normalize(path);
+            for (const std::string &subKey : SubAssetsOf(key))
+            {
+                Remove(subKey);
+            }
             Invalidate(key);
+            mSubAssetTypes.erase(key);
 
             auto assetUUIDIt = mAssetUUIDs.find(key);
             if (assetUUIDIt != mAssetUUIDs.end())
@@ -238,6 +412,12 @@ namespace Lumen::Hidden
                 mAssetInfos.erase(assetInfoIt);
             }
 
+            // a sub-asset has its entry in the .info file of its package
+            if (AssetPath::IsSubAsset(key))
+            {
+                return GetSubAssetInfo(key);
+            }
+
             // custom deleter, cleans up the cache when the last AssetInfoPtr is destroyed
             // it goes through the global pointer (not this) so an info that outlives the asset manager is still safe to destroy,
             // and only drops an expired entry, the key may already map to a newer info (after an Invalidate)
@@ -253,6 +433,7 @@ namespace Lumen::Hidden
             FileInfoPtr assetInfoPtr = FileInfo::MakePtr(key, hashType, deleter);
 
             const std::filesystem::path infoFile = std::filesystem::path(key).concat(".info");
+            [[maybe_unused]] bool created = false;
             if (!FileSystem::Exists(infoFile))
             {
 #ifdef EDITOR
@@ -278,6 +459,7 @@ namespace Lumen::Hidden
                 mAssetUUIDs[key] = assetInfoPtr->UUID();
 
                 DebugLog::Info("Created asset info file: {}", infoFile.generic_string());
+                created = true;
 #else
                 // a game build never writes into the assets
                 return Expected<AssetInfoPtr>::Unexpected(std::format("Missing asset info file, {}", infoFile.generic_string()));
@@ -294,7 +476,51 @@ namespace Lumen::Hidden
             }
 
             mAssetInfos[key] = assetInfoPtr;
+#ifdef EDITOR
+            // a new package gets the entries of its sub-assets
+            if (created)
+            {
+                SyncSubAssets(key);
+            }
+#endif
             return assetInfoPtr;
+        }
+
+        /// create the asset info of a sub-asset, from its entry in the .info file of its package, with the importer settings of the package
+        /// under its own
+        Expected<AssetInfoPtr> GetSubAssetInfo(const std::string &key)
+        {
+            auto uuidIt = mAssetUUIDs.find(key);
+            if (uuidIt == mAssetUUIDs.end())
+            {
+                return Expected<AssetInfoPtr>::Unexpected(std::format("Asset not found, {}", key));
+            }
+            const Lumen::UUID uuid = uuidIt->second;
+            const std::filesystem::path source = AssetPath::SourcePath(key);
+            auto packageExpected = GetAssetInfo(source);
+            if (!packageExpected)
+            {
+                return packageExpected;
+            }
+            const Serialized::Type &packageMeta = packageExpected.Value()->Meta();
+            auto entriesIt = packageMeta.find(AssetPath::cSubAssetsKey);
+            auto entryIt = ((entriesIt != packageMeta.end()) && entriesIt->is_object()) ? entriesIt->find(UUIDToString(uuid)) : packageMeta.end();
+            if ((entriesIt == packageMeta.end()) || !entriesIt->is_object() || (entryIt == entriesIt->end()))
+            {
+                return Expected<AssetInfoPtr>::Unexpected(std::format("The asset info file of {} has no entry for {}", source.generic_string(), key));
+            }
+            auto typeIt = mSubAssetTypes.find(key);
+            const HashType type = (typeIt != mSubAssetTypes.end()) ? typeIt->second : GetHashType(HASH_INVALID);
+
+            // the same cache as the asset info of a file
+            auto deleter = [key](SubAssetInfo *ptr)
+            {
+                delete ptr;
+                ForgetAssetInfo(key);
+            };
+            SubAssetInfoPtr assetInfoPtr = SubAssetInfo::MakePtr(key, uuid, type, SubAssetInfo::MergeMeta(packageMeta, *entryIt), deleter);
+            mAssetInfos[key] = assetInfoPtr;
+            return AssetInfoPtr(assetInfoPtr);
         }
 
         /// update asset info
@@ -528,15 +754,15 @@ namespace Lumen::Hidden
                 return true;
             }
 
-            // no source to fall back to, a builtin asset (or one a game build only has in the Library)
-            const std::filesystem::path &path = asset.Path();
-            if (!FileSystem::Exists(path))
+            // no source to fall back to, a builtin asset (or one a game build only has in the Library), the source of a sub-asset is its package
+            const std::filesystem::path source = AssetPath::SourcePath(asset.Path());
+            if (!FileSystem::Exists(source))
             {
                 return false;
             }
 
             // note the source time before it is read, see below
-            const auto sourceTime = FileSystem::GetAttributes(path).mLastWrite;
+            const auto sourceTime = FileSystem::GetAttributes(source).mLastWrite;
 
             // make the asset from its source
             if (!asset.Load())
@@ -546,7 +772,7 @@ namespace Lumen::Hidden
 
             // refresh the library, an asset that can not be cached now (a placeholder) is not written
             AssignUUID(asset);
-            if (UpdateLibrary(asset) && (FileSystem::GetAttributes(path).mLastWrite != sourceTime))
+            if (UpdateLibrary(asset) && (FileSystem::GetAttributes(source).mLastWrite != sourceTime))
             {
                 // the source changed while it was read, the new entry has the stamp of the new source but holds the old data
                 Library::Remove(asset.GetUUID());
@@ -643,6 +869,12 @@ namespace Lumen::Hidden
         [[nodiscard]] Hash GetAssetType(const std::filesystem::path &path) const
         {
             const std::string key = Normalize(path);
+            if (AssetPath::IsSubAsset(key))
+            {
+                // the type of a sub-asset is in its entry
+                auto subTypeIt = mSubAssetTypes.find(key);
+                return (subTypeIt != mSubAssetTypes.end()) ? static_cast<Hash>(subTypeIt->second) : HASH_INVALID;
+            }
             auto typeIt = mAssetTypes.find(ToLower(std::filesystem::path(key).extension().generic_string()));
             if (typeIt != mAssetTypes.end())
             {
@@ -681,7 +913,125 @@ namespace Lumen::Hidden
             {
                 return;
             }
-            Library::CollectGarbage([this](UUID uuid) { return mAssetPaths.contains(uuid); });
+            // a package has no Library entry of its own, its sub-assets have them
+            Library::CollectGarbage([this](UUID uuid)
+            {
+                auto pathIt = mAssetPaths.find(uuid);
+                return (pathIt != mAssetPaths.end()) && !IsPackage(pathIt->second);
+            });
+        }
+
+        /// update the sub-asset entries of a package to what its source holds now: a key that is still there keeps its UUID and its meta, a new
+        /// key gets a new UUID, an entry whose key is gone is dropped (its Library entry with it), the .info file is written only when the
+        /// entries changed
+        void SyncSubAssets(const std::string &path)
+        {
+            const std::string key = Normalize(path);
+            if (!IsPackage(key) || !PackageImporter::Has(key) || !FileSystem::Exists(key) ||
+                !FileSystem::Exists(std::filesystem::path(key).concat(".info")))
+            {
+                return;
+            }
+            auto assetInfoExpected = GetAssetInfo(key);
+            if (!assetInfoExpected)
+            {
+                Lumen::DebugLog::Warning("Unable to update the sub-assets of {}, {}", key, assetInfoExpected.Error());
+                return;
+            }
+            // the asset info of a file is a FileInfo
+            FileInfoPtr fileInfo = static_pointer_cast<FileInfo>(assetInfoExpected.Value());
+            Serialized::Type meta = fileInfo->Meta();
+            auto contentsExpected = PackageImporter::List(key, meta);
+            if (!contentsExpected)
+            {
+                Lumen::DebugLog::Warning("Unable to list the sub-assets of {}, {}", key, contentsExpected.Error());
+                return;
+            }
+
+            // the entries there are, by key
+            std::unordered_map<std::string, std::pair<std::string, Serialized::Type>> previous;
+            const Serialized::Type current = (meta.contains(AssetPath::cSubAssetsKey) && meta[AssetPath::cSubAssetsKey].is_object()) ?
+                meta[AssetPath::cSubAssetsKey] : Serialized::Type::object();
+            for (const auto &item : current.items())
+            {
+                const Serialized::Type &entry = item.value();
+                auto keyIt = entry.is_object() ? entry.find(AssetPath::cSubAssetKeyKey) : entry.end();
+                if ((keyIt != entry.end()) && keyIt->is_string())
+                {
+                    previous.try_emplace(keyIt->get<std::string>(), item.key(), entry);
+                }
+            }
+
+            // the entries there should be, in the order of the package
+            Serialized::Type entries = Serialized::Type::object();
+            for (const PackageImporter::Item &item : contentsExpected.Value())
+            {
+                const std::string typeName = DecodeType(item.mType);
+                auto previousIt = previous.find(item.mKey);
+                if (previousIt != previous.end())
+                {
+                    Serialized::Type entry = previousIt->second.second;
+                    entry[AssetPath::cSubAssetTypeKey] = typeName;
+                    entries[previousIt->second.first] = entry;
+                    continue;
+                }
+                Lumen::UUID uuid = UUID_INVALID;
+                do
+                {
+                    uuid = NewUUID();
+                }
+                while (entries.contains(UUIDToString(uuid)) || current.contains(UUIDToString(uuid)));
+                Serialized::Type entry = Serialized::Type::object();
+                entry[AssetPath::cSubAssetKeyKey] = item.mKey;
+                entry[AssetPath::cSubAssetTypeKey] = typeName;
+                entry[Importer::cImportKey] = Serialized::Type::object();
+                entries[UUIDToString(uuid)] = entry;
+            }
+            if (entries == current)
+            {
+                return;
+            }
+
+            // the .info file of the package, then the sub-assets it names now
+            if (entries.empty())
+            {
+                meta.erase(AssetPath::cSubAssetsKey);
+            }
+            else
+            {
+                meta[AssetPath::cSubAssetsKey] = entries;
+            }
+            fileInfo->SetMeta(meta);
+            if (!fileInfo->Save())
+            {
+                Lumen::DebugLog::Error("Unable to write the sub-assets of {}", key);
+                return;
+            }
+            Lumen::DebugLog::Info("Updated the sub-assets of {}, {} of them", key, entries.size());
+            RegisterSubAssets(key, std::filesystem::path(key).concat(".info"), fileInfo->UUID(), meta);
+            for (const std::string &subKey : SubAssetsOf(key))
+            {
+                // their asset infos hold the meta they had
+                mAssetInfos.erase(subKey);
+            }
+        }
+
+        /// read the sub-asset entries of a package again, after its .info file changed
+        void RefreshSubAssets(const std::string &path)
+        {
+            const std::string key = Normalize(path);
+            auto uuidIt = mAssetUUIDs.find(key);
+            if (!IsPackage(key) || (uuidIt == mAssetUUIDs.end()))
+            {
+                return;
+            }
+            const std::filesystem::path infoFile = std::filesystem::path(key).concat(".info");
+            Lumen::UUID uuid = UUID_INVALID;
+            Serialized::Type data;
+            if (FileSystem::ReadAssetInfo(infoFile, uuid, &data))
+            {
+                RegisterSubAssets(key, infoFile, uuidIt->second, data);
+            }
         }
 
         /// whether two paths have the same extension, the extension gives the type of an asset
@@ -712,8 +1062,9 @@ namespace Lumen::Hidden
                 const std::string entryPath = Normalize(path / entry.mName);
                 if (names.contains(entry.mName + ".info"))
                 {
-                    // nothing is read for an asset that is already registered
+                    // nothing is read for an asset that is already registered, a package lists what it holds now
                     Register(entryPath);
+                    SyncSubAssets(entryPath);
                 }
                 else
                 {
@@ -745,7 +1096,7 @@ namespace Lumen::Hidden
             std::vector<std::string> removed;
             for (const auto &[key, uuid] : mAssetUUIDs)
             {
-                if (inFolder(key) && !FileSystem::Exists(key))
+                if (inFolder(key) && !SourceExists(key))
                 {
                     removed.push_back(key);
                 }
@@ -827,6 +1178,7 @@ namespace Lumen::Hidden
                         {
                             assetBatch.push_back(assetChange);
                             Register(assetChange.mName);
+                            SyncSubAssets(assetChange.mName);
                         }
                         else
                         {
@@ -845,7 +1197,10 @@ namespace Lumen::Hidden
                                 attributes.mLastWrite > fileChange.mAttributes.mLastWrite ? attributes.mLastWrite : fileChange.mAttributes.mLastWrite;
 
                             assetBatch.push_back({ FileSystem::Change::Modified, attributes, name, "" });
+                            Invalidate(name);
                             Register(name);
+                            RefreshSubAssets(name);
+                            SyncSubAssets(name);
                         }
                     }
                     break;
@@ -854,8 +1209,10 @@ namespace Lumen::Hidden
                     {
                         if (hasInfo)
                         {
-                            // the source changed, loaded instances and cached infos are out of date (the Library entry is detected as stale when used)
+                            // the source changed, loaded instances and cached infos are out of date (the Library entry is detected as stale when used),
+                            // a package may hold other sub-assets now
                             Invalidate(fileChange.mName);
+                            SyncSubAssets(fileChange.mName);
                             assetBatch.push_back({ FileSystem::Change::Modified, fileChange.mAttributes, fileChange.mName, "" });
                         }
                         else
@@ -868,8 +1225,11 @@ namespace Lumen::Hidden
                     {
                         if (hasBase)
                         {
+                            // the meta changed, the entries of the sub-assets of a package too, maybe
                             std::string name = fileChange.mName.substr(0, fileChange.mName.size() - 5);
                             Invalidate(name);
+                            RefreshSubAssets(name);
+                            SyncSubAssets(name);
                             assetBatch.push_back({ FileSystem::Change::Modified, fileChange.mAttributes, name, "" });
                         }
                     }
@@ -886,6 +1246,7 @@ namespace Lumen::Hidden
                             Invalidate(fileChange.mName);
                             Register(fileChange.mName);
                             Remove(fileChange.mOldName);
+                            SyncSubAssets(fileChange.mName);
                         }
                         else
                         {
@@ -1000,16 +1361,26 @@ namespace Lumen::Hidden
                 }
             }
 
-            // the holders of an asset that changed or moved load it again
+            // the holders of an asset that changed or moved load it again, the holders of the sub-assets of a package too
             for (const auto &assetChange : assetBatch)
             {
                 if (assetChange.mChange == FileSystem::Change::Modified)
                 {
                     NotifyReload(assetChange.mName, assetChange.mName);
+                    for (const std::string &subKey : SubAssetsOf(Normalize(assetChange.mName)))
+                    {
+                        NotifyReload(subKey, subKey);
+                    }
                 }
                 else if (assetChange.mChange == FileSystem::Change::Renamed)
                 {
                     NotifyReload(assetChange.mOldName, assetChange.mName);
+                    const std::string key = Normalize(assetChange.mName);
+                    const std::string oldKey = Normalize(assetChange.mOldName);
+                    for (const std::string &subKey : SubAssetsOf(key))
+                    {
+                        NotifyReload(oldKey + subKey.substr(key.size()), subKey);
+                    }
                 }
             }
 
@@ -1084,14 +1455,14 @@ namespace Lumen::Hidden
                 }
             }
 
-            if (!FileSystem::Exists(key))
+            if (!SourceExists(key))
             {
 #ifdef EDITOR
                 // no source, no asset (and no stray .info file for a path that was never an asset)
                 return nullptr;
 #else
                 // a game build may ship the Library without the sources, the asset info alone identifies the entry
-                if (!FileSystem::Exists(std::filesystem::path(key).concat(".info")))
+                if (!FileSystem::Exists(AssetPath::SourcePath(key).concat(".info")))
                 {
                     return nullptr;
                 }
@@ -1135,6 +1506,12 @@ namespace Lumen::Hidden
 
         /// asset types by (lower case) extension
         std::unordered_map<std::string, HashType> mAssetTypes;
+
+        /// extensions of the packages (lower case), source files that hold several assets
+        std::unordered_set<std::string> mPackageExtensions;
+
+        /// types of the registered sub-assets, by normalized path
+        std::unordered_map<std::string, HashType> mSubAssetTypes;
 
         /// asset infos
         std::unordered_map<std::string, AssetInfoWeakPtr> mAssetInfos;
@@ -1238,6 +1615,12 @@ void AssetManager::RegisterType(std::string_view extension, HashType type)
     Hidden::gAssetManagerImpl->RegisterType(extension, type);
 }
 
+/// register the extension of a package, a source file that holds several assets
+void AssetManager::RegisterPackage(std::string_view extension)
+{
+    Hidden::gAssetManagerImpl->RegisterPackage(extension);
+}
+
 #ifdef EDITOR
 /// register the asset info of a builtin asset
 void AssetManager::RegisterBuiltin(const AssetInfoPtr &assetInfo)
@@ -1338,6 +1721,18 @@ Hash AssetManager::GetAssetType(const std::filesystem::path &path)
 std::vector<std::string> AssetManager::ListAssets(Hash type)
 {
     return Hidden::gAssetManagerImpl->ListAssets(type);
+}
+
+/// whether a path is the path of a package
+bool AssetManager::IsPackage(const std::filesystem::path &path)
+{
+    return Hidden::gAssetManagerImpl->IsPackage(Hidden::Normalize(path));
+}
+
+/// list the paths of the sub-assets of a package
+std::vector<std::string> AssetManager::ListSubAssets(const std::filesystem::path &path)
+{
+    return Hidden::gAssetManagerImpl->SubAssetsOf(Hidden::Normalize(path));
 }
 
 /// process file changes

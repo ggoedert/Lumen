@@ -13,6 +13,10 @@
 #include "lEntity.h"
 #include "lScene.h"
 #include "lAssetManager.h"
+#include "lAssetPath.h"
+#include "lTexture.h"
+#include "lMaterial.h"
+#include "lMesh.h"
 
 using namespace Lumen;
 
@@ -24,6 +28,22 @@ class EditorInspector::Impl
     CLASS_PTR_UNIQUEMAKER(Impl);
 
 public:
+    /// an asset of the selected package, shown under a header with its properties
+    struct SubAsset
+    {
+        /// path of the asset, its package, '|' and its key
+        std::string mPath;
+
+        /// name in the package, its key without the kind ("Texture/DuckSkin" is DuckSkin)
+        std::string mName;
+
+        /// icon of its type
+        const char *mIcon;
+
+        /// the asset, empty when it could not be loaded
+        AssetPtr mAsset;
+    };
+
     /// constructs editor inspector
     explicit Impl(const EditorSelectionPtr &selection) :
         mSelection(selection), mWindowOpen(true), mReload([this](const std::string &oldPath, const std::string &path) { OnReload(oldPath, path); })
@@ -42,6 +62,7 @@ public:
     {
         Save();
         mAsset.reset();
+        mSubAssets.clear();
         mObject.reset();
     }
 
@@ -137,14 +158,68 @@ private:
 
         Save();
         mAsset.reset();
+        mSubAssets.clear();
+        mPackage = false;
+        mSubAssetsChanged = false;
         mDirty = false;
         mObject = entity;
         mAssetPath = assetPath;
         mAssetNote.clear();
-        if (!mAssetPath.empty())
+        if (mAssetPath.empty())
+        {
+            return;
+        }
+        if (AssetManager::IsPackage(mAssetPath))
+        {
+            mPackage = true;
+            LoadSubAssets();
+        }
+        else
         {
             LoadAsset();
         }
+    }
+
+    /// load the assets of the selected package to show them, one that is not loaded shows a note
+    void LoadSubAssets()
+    {
+        mSubAssets.clear();
+        mSubAssetsChanged = false;
+        for (const std::string &path : AssetManager::ListSubAssets(mAssetPath))
+        {
+            const std::string key = AssetPath::SubKey(path);
+            SubAsset subAsset { path, key.substr(key.find('/') + 1), SubAssetIcon(AssetManager::GetAssetType(path)), nullptr };
+            Expected<AssetInfoPtr> assetInfoExp = AssetManager::GetAssetInfo(path);
+            Expected<AssetPtr> assetExp = assetInfoExp.HasValue() ? AssetManager::Load(assetInfoExp.Value()) :
+                Expected<AssetPtr>::Unexpected(assetInfoExp.Error());
+            if (assetExp.HasValue())
+            {
+                subAsset.mAsset = assetExp.Value();
+            }
+            else
+            {
+                DebugLog::Warning("Unable to load asset {}, {}", path, assetExp.Error());
+            }
+            mSubAssets.push_back(std::move(subAsset));
+        }
+    }
+
+    /// icon of an asset in a package, by its type
+    static const char *SubAssetIcon(Hash type)
+    {
+        if (type == static_cast<Hash>(Texture::Type()))
+        {
+            return MATERIAL_ICONS_TEXTURE;
+        }
+        if (type == static_cast<Hash>(Material::Type()))
+        {
+            return MATERIAL_ICONS_MATERIAL;
+        }
+        if (type == static_cast<Hash>(Mesh::Type()))
+        {
+            return MATERIAL_ICONS_MESH;
+        }
+        return MATERIAL_ICONS_ASSET;
     }
 
     /// load the selected asset to edit it, an asset that is not loaded has a note that says why
@@ -170,6 +245,12 @@ private:
     /// called when the source of an asset changed or moved: the asset that is edited is loaded again, what was changed in it here is kept
     void OnReload(const std::string &oldPath, const std::string &path)
     {
+        // the assets of the selected package are listed and loaded again on the next run, its source changed and what it holds may too
+        if (mPackage && (AssetManager::SamePath(AssetPath::SourcePath(oldPath), mAssetPath) || AssetManager::SamePath(oldPath, mAssetPath)))
+        {
+            mSubAssetsChanged = true;
+            return;
+        }
         if (!mAsset || !AssetManager::SamePath(mAsset->Path(), oldPath))
         {
             return;
@@ -211,6 +292,11 @@ private:
         ImGui::Text("%s%s", name.c_str(), mDirty ? " *" : "");
         ImGui::TextDisabled("%s", mAssetPath.c_str());
         ImGui::Separator();
+        if (mPackage)
+        {
+            RunPackage();
+            return;
+        }
         if (!mAsset)
         {
             ImGui::TextDisabled("%s", mAssetNote.c_str());
@@ -234,6 +320,73 @@ private:
         if (mDirty)
         {
             Save();
+        }
+    }
+
+    /// run the selected package: each asset it holds under a header, with its icon, its name and its properties, read only since the package
+    /// is their source, a header is dragged to a field like an asset of the Content panel
+    void RunPackage()
+    {
+        if (mSubAssetsChanged)
+        {
+            LoadSubAssets();
+        }
+        if (mSubAssets.empty())
+        {
+            ImGui::TextDisabled("Holds no assets");
+            return;
+        }
+        ImGui::TextDisabled("Read only, drag an asset to a field to use it");
+
+        for (size_t i = 0; i < mSubAssets.size(); i++)
+        {
+            const SubAsset &subAsset = mSubAssets[i];
+            ImGui::PushID(static_cast<int>(i));
+
+            // the header has no label of its own, the icon font is not the font of the text, the icon and the name are drawn over it where
+            // the label goes, after the arrow
+            const bool open = ImGui::CollapsingHeader("##SubAsset", ImGuiTreeNodeFlags_DefaultOpen);
+            const ImVec2 headerMin = ImGui::GetItemRectMin();
+            const ImGuiStyle &style = ImGui::GetStyle();
+            const float fontSize = ImGui::GetFontSize();
+            const ImVec2 iconPosition(headerMin.x + fontSize + style.FramePadding.x * 3.f, headerMin.y + style.FramePadding.y);
+            const ImU32 textColor = ImGui::GetColorU32(ImGuiCol_Text);
+            ImDrawList *drawList = ImGui::GetWindowDrawList();
+            drawList->AddText(ImGuiLib::gMaterialIconsFont, fontSize, iconPosition, textColor, subAsset.mIcon);
+            drawList->AddText(ImVec2(iconPosition.x + fontSize + style.ItemInnerSpacing.x, iconPosition.y), textColor, subAsset.mName.c_str());
+
+            if (ImGui::BeginDragDropSource())
+            {
+                ImGui::TextUnformatted(subAsset.mName.c_str());
+                ImGui::SetDragDropPayload(EditorContent::AssetPayload(), subAsset.mPath.c_str(), subAsset.mPath.size() + 1);
+                ImGui::EndDragDropSource();
+            }
+
+            if (open)
+            {
+                if (!subAsset.mAsset)
+                {
+                    ImGui::TextDisabled("Unable to load the asset");
+                }
+                else
+                {
+                    EditorProperties properties;
+                    subAsset.mAsset->GetEditorProperties(properties);
+                    for (EditorProperty &property : properties)
+                    {
+                        property.mReadOnly = true;
+                    }
+                    if (properties.empty())
+                    {
+                        ImGui::TextDisabled("Nothing to show");
+                    }
+                    else
+                    {
+                        RunProperties(*subAsset.mAsset, properties);
+                    }
+                }
+            }
+            ImGui::PopID();
         }
     }
 
@@ -504,6 +657,15 @@ private:
 
     /// why the selected asset is not loaded
     std::string mAssetNote;
+
+    /// whether the selected asset is a package, its assets are shown instead of its own
+    bool mPackage = false;
+
+    /// assets of the selected package
+    std::vector<SubAsset> mSubAssets;
+
+    /// whether the source of the selected package changed, its assets are listed and loaded again on the next run
+    bool mSubAssetsChanged = false;
 
     /// whether the asset was changed since it was loaded or saved
     bool mDirty = false;

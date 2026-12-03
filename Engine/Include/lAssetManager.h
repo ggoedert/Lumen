@@ -84,6 +84,10 @@ namespace Lumen
         /// register the asset type stored in files with the given extension
         void RegisterType(std::string_view extension, HashType type);
 
+        /// register the extension of a package, a source file that holds several assets (its sub-assets, "<package>|<key>"), the entries of its
+        /// sub-assets are in its .info file, a package has no asset of its own (no RegisterType for its extension)
+        void RegisterPackage(std::string_view extension);
+
         /// scan assets
         void Scan();
 
@@ -124,8 +128,14 @@ namespace Lumen
         /// get the type of the asset of a path, the one of its extension or the one of the builtin asset it names, HASH_INVALID when it has none
         [[nodiscard]] Hash GetAssetType(const std::filesystem::path &path);
 
-        /// list the paths of the known assets of a type, the builtin ones too, sorted
+        /// list the paths of the known assets of a type, the builtin ones and the sub-assets too, sorted
         [[nodiscard]] std::vector<std::string> ListAssets(Hash type);
+
+        /// whether a path is the path of a package, by its extension
+        [[nodiscard]] bool IsPackage(const std::filesystem::path &path);
+
+        /// list the paths of the sub-assets of a package, sorted, empty for any other path
+        [[nodiscard]] std::vector<std::string> ListSubAssets(const std::filesystem::path &path);
 
         /// AssetChange struct
         struct AssetChange

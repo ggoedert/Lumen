@@ -11,6 +11,8 @@
 #include "lRenderer.h"
 #include "lShader.h"
 #include "lAssetManager.h"
+#include "lAssetPath.h"
+#include "lMaterialImporter.h"
 
 /// \cond
 #include <algorithm>
@@ -217,6 +219,11 @@ public:
     {
         const std::filesystem::path &path = mOwner.Path();
         Lumen::DebugLog::Info("Material::Impl::Save {}", path.generic_string());
+        if (AssetPath::IsSubAsset(path))
+        {
+            Lumen::DebugLog::Error("Unable to save material {}, it is part of its package, which is its source", path.generic_string());
+            return false;
+        }
         if (!mShader)
         {
             Lumen::DebugLog::Error("Unable to save material {}, it has no shader", path.generic_string());
@@ -237,12 +244,57 @@ public:
         return true;
     }
 
-    /// load material from its source, a material file in our own format
+    /// load material from its source, a material file in our own format, or a material inside a package (a glTF file) that its importer makes
+    /// as the data of a material file
     bool Load()
     {
-        Lumen::DebugLog::Info("Material::Impl::Load {}", mOwner.Path().generic_string());
-        return AssetManager::DeserializeSource(mOwner);
+        const std::filesystem::path &path = mOwner.Path();
+        Lumen::DebugLog::Info("Material::Impl::Load {}", path.generic_string());
+        if (!AssetPath::IsSubAsset(path))
+        {
+            return AssetManager::DeserializeSource(mOwner);
+        }
+#ifdef EDITOR
+        auto assetInfoExpected = AssetManager::GetAssetInfo(path);
+        if (!assetInfoExpected)
+        {
+            Lumen::DebugLog::Error("Unable to import material {}, {}", path.generic_string(), assetInfoExpected.Error());
+            return false;
+        }
+        auto dataExpected = MaterialImporter::Import(path, assetInfoExpected.Value()->Meta());
+        if (!dataExpected)
+        {
+            Lumen::DebugLog::Error("Unable to import material {}, {}", path.generic_string(), dataExpected.Error());
+            return false;
+        }
+        try
+        {
+            Deserialize(dataExpected.Value(), false);
+        }
+        catch (const std::exception &e)
+        {
+            Lumen::DebugLog::Error("Unable to import material {}, {}", path.generic_string(), e.what());
+            return false;
+        }
+        return true;
+#else
+        // a game build never imports, a material inside a package comes from its Library entry
+        return false;
+#endif
     }
+
+#ifdef EDITOR
+    /// stamp an import of the material would have now, for a material inside a package, HASH_INVALID for a material file, which is not imported
+    Hash ImportStamp() const
+    {
+        if (!AssetPath::IsSubAsset(mOwner.Path()))
+        {
+            return HASH_INVALID;
+        }
+        auto assetInfoExpected = AssetManager::GetAssetInfo(mOwner.Path());
+        return assetInfoExpected ? MaterialImporter::Stamp(mOwner.Path(), assetInfoExpected.Value()->Meta()) : HASH_INVALID;
+    }
+#endif
 
     /// release material
     void Release() {}
@@ -406,6 +458,14 @@ bool Material::SupportsLibrary() const
 {
     return true;
 }
+
+#ifdef EDITOR
+/// stamp an import of the material would have now, HASH_INVALID for a material file
+Hash Material::ImportStamp() const
+{
+    return mImpl->ImportStamp();
+}
+#endif
 
 /// serialize
 void Material::Serialize(Serialized::Type &out, bool packed) const

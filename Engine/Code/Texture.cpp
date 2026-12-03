@@ -273,6 +273,17 @@ Hash Texture::ImportStamp() const
 {
     return mImpl->ImportStamp();
 }
+
+/// list the size of the texture for the editor, read only, a texture has nothing to edit
+void Texture::GetEditorProperties(EditorProperties &properties) const
+{
+    EditorProperty width("Width", EditorProperty::Type::Int, mImpl->mInfo.mWidth);
+    width.mReadOnly = true;
+    properties.push_back(width);
+    EditorProperty height("Height", EditorProperty::Type::Int, mImpl->mInfo.mHeight);
+    height.mReadOnly = true;
+    properties.push_back(height);
+}
 #endif
 
 /// serialize

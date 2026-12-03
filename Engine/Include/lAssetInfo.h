@@ -48,8 +48,12 @@ namespace Lumen
         }
 
         /// stamp of what the asset is made from, its Library entry stores it and is up to date while the stamp is the same: by default the last
-        /// write time and the size of the source file, null when the source is no file
+        /// write time and the size of the source file (the package of a sub-asset, so its sub-assets are out of date with it), null when the
+        /// source is no file
         [[nodiscard]] virtual Serialized::Type SourceStamp() const;
+
+        /// stamp of a source file, its last write time and its size, null when it is no file
+        [[nodiscard]] static Serialized::Type FileStamp(const std::filesystem::path &path);
 
         /// serialize the asset info, it is stored in the Library entry of the asset, next to the asset itself
         void Serialize(Serialized::Type &out, bool packed) const;

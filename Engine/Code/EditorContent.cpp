@@ -198,6 +198,11 @@ public:
                     {
                         mVisibleAssets.push_back({ MATERIAL_ICONS_FOLDER, child.mData.mFilename, path });
                     }
+                    else if (AssetManager::IsPackage(path))
+                    {
+                        // a package, the Inspector lists the assets it holds when it is selected
+                        mVisibleAssets.push_back({ MATERIAL_ICONS_ASSET, child.mData.mFilename, path });
+                    }
                     else if (AssetManager::GetAssetType(path) != HASH_INVALID)
                     {
                         mVisibleAssets.push_back({ MATERIAL_ICONS_ASSET, child.mData.mFilename, path });

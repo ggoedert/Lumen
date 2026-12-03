@@ -13,6 +13,7 @@
 #include "lEngine.h"
 #include "lFileSystem.h"
 #include "lAssetManager.h"
+#include "lAssetPath.h"
 #include "lFileSystemResources.h"
 
 using namespace Lumen;
@@ -33,11 +34,13 @@ public:
     /// check if asset exists
     [[nodiscard]] bool Exists(const std::filesystem::path &path) const
     {
+        // the source of a sub-asset is its package, a sub-asset path is no file name
+        const std::filesystem::path source = AssetPath::SourcePath(path);
 #ifdef EDITOR
-        return FileSystem::Exists(path);
+        return FileSystem::Exists(source);
 #else
         // a game build also has the assets that only exist in the Library (the builtin ones at least), their FileInfo comes from their entry
-        return FileSystem::Exists(path) || AssetManager::GetAssetInfo(path).HasValue();
+        return FileSystem::Exists(source) || AssetManager::GetAssetInfo(path).HasValue();
 #endif
     }
 
@@ -52,7 +55,7 @@ public:
         AssetPtr asset = assetExpected.Value();
         if (!AssetManager::LoadAsset(*asset))
         {
-            return Expected<AssetPtr>::Unexpected(FileSystem::Exists(path) ?
+            return Expected<AssetPtr>::Unexpected(FileSystem::Exists(AssetPath::SourcePath(path)) ?
                 std::format("Unable to load {} from its source", path.generic_string()) :
                 std::format("No up to date Library entry for {}, and it has no source", path.generic_string()));
         }

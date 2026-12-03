@@ -1,11 +1,15 @@
 //==============================================================================================================================================================================
 /// \file
-/// \brief     glTF importer, the meshes of glTF 2.0 files read with cgltf, editor only
+/// \brief     glTF importer, glTF 2.0 files read with cgltf as packages of their images, materials and meshes, editor only
 /// \copyright Copyright (c) Gustavo Goedert. All rights reserved.
 //==============================================================================================================================================================================
 #ifdef EDITOR
 
-#include "lMeshImporter.h"
+#include "lGltfImporter.h"
+#include "lTextureImporter.h"
+#include "lMaterial.h"
+#include "lAssetManager.h"
+#include "lAssetPath.h"
 #include "lGltfLib.h"
 #include "lFileSystem.h"
 #include "lDebugLog.h"
@@ -15,8 +19,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <format>
+#include <functional>
 #include <memory>
 #include <string>
+#include <unordered_set>
 #include <vector>
 /// \endcond
 
@@ -105,7 +111,7 @@ namespace Lumen::Hidden
         }
     }
 
-    /// builds one mesh from the primitives of the meshes the nodes place
+    /// builds one mesh from the primitives of a mesh of the file
     class GltfMeshBuilder
     {
     public:
@@ -118,21 +124,6 @@ namespace Lumen::Hidden
             for (cgltf_size primitive = 0; primitive < mesh.primitives_count; primitive++)
             {
                 AddPrimitive(mesh.primitives[primitive], matrix);
-            }
-        }
-
-        /// add a node, the mesh it places and its children
-        void AddNode(const cgltf_node &node)
-        {
-            if (node.mesh)
-            {
-                float matrix[16];
-                cgltf_node_transform_world(&node, matrix);
-                AddMesh(*node.mesh, matrix);
-            }
-            for (cgltf_size child = 0; child < node.children_count; child++)
-            {
-                AddNode(*node.children[child]);
             }
         }
 
@@ -312,49 +303,206 @@ namespace Lumen::Hidden
         /// primitives skipped because they have no positions or unreadable data
         size_t mSkippedBroken = 0;
     };
+
+    /// a glTF file read by cgltf, freed with it
+    using GltfDataPtr = std::unique_ptr<cgltf_data, decltype(&cgltf_free)>;
+
+    /// read a glTF file through the file systems and validate it, its buffers too when asked (the data of the meshes and of the images), the
+    /// geometry check refuses a file whose geometry is compressed and logs the other required extensions, which the meshes do not need
+    static Expected<GltfDataPtr> GltfOpen(const std::string &pathString, bool loadBuffers, bool checkGeometry)
+    {
+        // every file goes through the file systems, cgltf never opens one itself
+        cgltf_options options = {};
+        options.file.read = &GltfRead;
+        options.file.release = &GltfRelease;
+
+        cgltf_data *parsed = nullptr;
+        cgltf_result result = cgltf_parse_file(&options, pathString.c_str(), &parsed);
+        GltfDataPtr data(parsed, &cgltf_free);
+        if (result != cgltf_result_success)
+        {
+            return Expected<GltfDataPtr>::Unexpected(std::format("Unable to parse {}, {}", pathString, GltfResultText(result)));
+        }
+        if (checkGeometry)
+        {
+            // only a compressed geometry can not be read, the other required extensions are about what a mesh does not hold (lights, materials)
+            for (cgltf_size extension = 0; extension < data->extensions_required_count; extension++)
+            {
+                const char *name = data->extensions_required[extension];
+                if (IsGltfGeometryCompression(name))
+                {
+                    return Expected<GltfDataPtr>::Unexpected(std::format("{} requires the unsupported geometry compression {}", pathString, name));
+                }
+                if (std::strcmp(name, "KHR_mesh_quantization") != 0)
+                {
+                    Lumen::DebugLog::Detail("{} requires the extension {}, the mesh importer ignores it", pathString, name);
+                }
+            }
+        }
+        if (loadBuffers)
+        {
+            result = cgltf_load_buffers(&options, data.get(), pathString.c_str());
+            if (result != cgltf_result_success)
+            {
+                return Expected<GltfDataPtr>::Unexpected(std::format("Unable to load the buffers of {}, {}", pathString, GltfResultText(result)));
+            }
+        }
+        result = cgltf_validate(data.get());
+        if (result != cgltf_result_success)
+        {
+            return Expected<GltfDataPtr>::Unexpected(std::format("{} is not valid, {}", pathString, GltfResultText(result)));
+        }
+        return data;
+    }
+
+    /// the keys of the sub-assets of a glTF file, by the index of the image, the material and the mesh in the file, an image whose pixels are
+    /// not in the file has an empty key
+    struct GltfKeys
+    {
+        /// keys of the images, "Texture/<image>"
+        std::vector<std::string> mTextures;
+
+        /// keys of the materials, "Material/<material>"
+        std::vector<std::string> mMaterials;
+
+        /// keys of the meshes, "Mesh/<mesh>"
+        std::vector<std::string> mMeshes;
+    };
+
+    /// whether the pixels of an image are in the file, in a buffer view or a data URI, an image a .gltf refers to by its file name is an asset of
+    /// its own
+    static bool GltfImageInFile(const cgltf_image &image)
+    {
+        return image.buffer_view || (image.uri && (std::strncmp(image.uri, "data:", 5) == 0));
+    }
+
+    /// the name of an item of a glTF file in its key, without the characters of a path, its index when it has none
+    static std::string GltfKeyName(const char *name, size_t index)
+    {
+        std::string result = name ? name : "";
+        for (char &c : result)
+        {
+            if ((c == '/') || (c == '\\') || (c == AssetPath::cSubAssetSeparator) || (c == ':'))
+            {
+                c = '_';
+            }
+        }
+        if (result.empty() || (result == ".") || (result == ".."))
+        {
+            result = std::to_string(index);
+        }
+        return result;
+    }
+
+    /// the keys of the items of one kind, a name used twice gets a number (" 2", " 3"), an item that is not listed has an empty key
+    static std::vector<std::string> GltfKindKeys(const char *kind, size_t count, const std::function<const char *(size_t)> &name,
+        const std::function<bool(size_t)> &listed)
+    {
+        std::vector<std::string> keys;
+        std::unordered_set<std::string> used;
+        for (size_t index = 0; index < count; index++)
+        {
+            if (!listed(index))
+            {
+                keys.emplace_back();
+                continue;
+            }
+            const std::string base = std::format("{}/{}", kind, GltfKeyName(name(index), index));
+            std::string key = base;
+            for (int number = 2; used.contains(key); number++)
+            {
+                key = std::format("{} {}", base, number);
+            }
+            used.insert(key);
+            keys.push_back(key);
+        }
+        return keys;
+    }
+
+    /// the keys of the sub-assets of a glTF file
+    static GltfKeys GltfMakeKeys(const cgltf_data &data)
+    {
+        GltfKeys keys;
+        keys.mTextures = GltfKindKeys("Texture", data.images_count, [&data](size_t index) { return data.images[index].name; },
+            [&data](size_t index) { return GltfImageInFile(data.images[index]); });
+        keys.mMaterials = GltfKindKeys("Material", data.materials_count, [&data](size_t index) { return data.materials[index].name; },
+            [](size_t) { return true; });
+        keys.mMeshes = GltfKindKeys("Mesh", data.meshes_count, [&data](size_t index) { return data.meshes[index].name; },
+            [](size_t) { return true; });
+        return keys;
+    }
+
+    /// index of a key among the keys of a kind, npos when it is not there
+    static size_t GltfFindKey(const std::vector<std::string> &keys, const std::string &key)
+    {
+        for (size_t index = 0; index < keys.size(); index++)
+        {
+            if (keys[index] == key)
+            {
+                return index;
+            }
+        }
+        return std::string::npos;
+    }
+
+    /// the error of a sub-asset key that the glTF file does not have
+    template<typename Result>
+    static Expected<Result> GltfMissing(const std::filesystem::path &path)
+    {
+        return Expected<Result>::Unexpected(std::format("{} has no {}", AssetPath::SourcePath(path).generic_string(), AssetPath::SubKey(path)));
+    }
 }
 
 //==============================================================================================================================================================================
 
-/// import every mesh the default scene of the file places, each with its node transform, as one mesh in the left handed space of the engine
+/// list the sub-assets of a glTF file: each image whose pixels are in the file, each material and each mesh
+Expected<PackageImporter::Contents> GltfImporter::List(const std::filesystem::path &path, const Serialized::Type &settings)
+{
+    // the structure of the file is enough, its buffers are not read
+    auto dataExpected = Hidden::GltfOpen(path.generic_string(), false, false);
+    if (!dataExpected)
+    {
+        return Expected<PackageImporter::Contents>::Unexpected(dataExpected.Error());
+    }
+    const Hidden::GltfKeys keys = Hidden::GltfMakeKeys(*dataExpected.Value());
+
+    PackageImporter::Contents contents;
+    for (const std::string &key : keys.mTextures)
+    {
+        if (!key.empty())
+        {
+            contents.push_back({ key, static_cast<Hash>(Texture::Type()) });
+        }
+    }
+    for (const std::string &key : keys.mMaterials)
+    {
+        contents.push_back({ key, static_cast<Hash>(Material::Type()) });
+    }
+    for (const std::string &key : keys.mMeshes)
+    {
+        contents.push_back({ key, static_cast<Hash>(Mesh::Type()) });
+    }
+    return contents;
+}
+
+/// import the "Mesh/<mesh>" sub-asset of a glTF file, its primitives as one mesh in its own space, in the left handed space of the engine
 Expected<Mesh::Data> GltfImporter::Import(const std::filesystem::path &path, const Serialized::Type &settings)
 {
-    const std::string pathString = path.generic_string();
-
-    // every file goes through the file systems, cgltf never opens one itself
-    cgltf_options options = {};
-    options.file.read = &Hidden::GltfRead;
-    options.file.release = &Hidden::GltfRelease;
-
-    cgltf_data *parsed = nullptr;
-    cgltf_result result = cgltf_parse_file(&options, pathString.c_str(), &parsed);
-    std::unique_ptr<cgltf_data, decltype(&cgltf_free)> data(parsed, &cgltf_free);
-    if (result != cgltf_result_success)
+    const std::string sourceString = AssetPath::SourcePath(path).generic_string();
+    if (!AssetPath::IsSubAsset(path))
     {
-        return Expected<Mesh::Data>::Unexpected(std::format("Unable to parse {}, {}", pathString, Hidden::GltfResultText(result)));
+        return Expected<Mesh::Data>::Unexpected(std::format("{} is a package, its meshes are imported one by one ({}|Mesh/<name>)", sourceString, sourceString));
     }
-    // only a compressed geometry can not be read, the other required extensions are about what the mesh importer ignores (lights, materials)
-    for (cgltf_size extension = 0; extension < data->extensions_required_count; extension++)
+    auto dataExpected = Hidden::GltfOpen(sourceString, true, true);
+    if (!dataExpected)
     {
-        const char *name = data->extensions_required[extension];
-        if (Hidden::IsGltfGeometryCompression(name))
-        {
-            return Expected<Mesh::Data>::Unexpected(std::format("{} requires the unsupported geometry compression {}", pathString, name));
-        }
-        if (std::strcmp(name, "KHR_mesh_quantization") != 0)
-        {
-            Lumen::DebugLog::Detail("{} requires the extension {}, the mesh importer ignores it", pathString, name);
-        }
+        return Expected<Mesh::Data>::Unexpected(dataExpected.Error());
     }
-    result = cgltf_load_buffers(&options, data.get(), pathString.c_str());
-    if (result != cgltf_result_success)
+    const cgltf_data &data = *dataExpected.Value();
+    const size_t index = Hidden::GltfFindKey(Hidden::GltfMakeKeys(data).mMeshes, AssetPath::SubKey(path));
+    if (index == std::string::npos)
     {
-        return Expected<Mesh::Data>::Unexpected(std::format("Unable to load the buffers of {}, {}", pathString, Hidden::GltfResultText(result)));
-    }
-    result = cgltf_validate(data.get());
-    if (result != cgltf_result_success)
-    {
-        return Expected<Mesh::Data>::Unexpected(std::format("{} is not valid, {}", pathString, Hidden::GltfResultText(result)));
+        return Hidden::GltfMissing<Mesh::Data>(path);
     }
 
     float scale = Importer::SettingFloat(settings, "Scale", 1.f);
@@ -362,32 +510,145 @@ Expected<Mesh::Data> GltfImporter::Import(const std::filesystem::path &path, con
     {
         scale = 1.f;
     }
+
+    // the mesh in its own space, the node that places it is the business of the model that holds it
+    static constexpr float identity[16] = { 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f };
     Hidden::GltfMeshBuilder builder(scale);
-
-    // the meshes the default scene places, with their node transforms, or every mesh as it is in a file without a scene
-    const cgltf_scene *scene = data->scene ? data->scene : ((data->scenes_count > 0) ? &data->scenes[0] : nullptr);
-    if (scene)
-    {
-        for (cgltf_size node = 0; node < scene->nodes_count; node++)
-        {
-            builder.AddNode(*scene->nodes[node]);
-        }
-    }
-    else
-    {
-        static constexpr float identity[16] = { 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f };
-        for (cgltf_size mesh = 0; mesh < data->meshes_count; mesh++)
-        {
-            builder.AddMesh(data->meshes[mesh], identity);
-        }
-    }
-    builder.LogSkipped(pathString);
-
+    builder.AddMesh(data.meshes[index], identity);
+    builder.LogSkipped(path.generic_string());
     if (builder.mData.mIndices.empty())
     {
-        return Expected<Mesh::Data>::Unexpected(std::format("{} has no triangles", pathString));
+        return Expected<Mesh::Data>::Unexpected(std::format("{} has no triangles", path.generic_string()));
     }
     return std::move(builder.mData);
+}
+
+/// import the "Texture/<image>" sub-asset of a glTF file, the image decoded like the one of a file
+Expected<Texture::Data> GltfImporter::ImportTexture(const std::filesystem::path &path, const Serialized::Type &settings)
+{
+    const std::string pathString = path.generic_string();
+    auto dataExpected = Hidden::GltfOpen(AssetPath::SourcePath(path).generic_string(), true, false);
+    if (!dataExpected)
+    {
+        return Expected<Texture::Data>::Unexpected(dataExpected.Error());
+    }
+    const cgltf_data &data = *dataExpected.Value();
+    const size_t index = Hidden::GltfFindKey(Hidden::GltfMakeKeys(data).mTextures, AssetPath::SubKey(path));
+    if (index == std::string::npos)
+    {
+        return Hidden::GltfMissing<Texture::Data>(path);
+    }
+    const cgltf_image &image = data.images[index];
+
+    // the encoded image (PNG, JPEG) in a buffer view of the file
+    if (image.buffer_view)
+    {
+        const byte *bytes = cgltf_buffer_view_data(image.buffer_view);
+        if (!bytes)
+        {
+            return Expected<Texture::Data>::Unexpected(std::format("The data of image {} is not available", pathString));
+        }
+        return ImageImporter::Decode(bytes, image.buffer_view->size, pathString);
+    }
+
+    // the encoded image in a base64 data URI, "data:image/png;base64,..."
+    const char *base64 = std::strstr(image.uri, ";base64,");
+    if (!base64)
+    {
+        return Expected<Texture::Data>::Unexpected(std::format("The data URI of image {} is not base64", pathString));
+    }
+    base64 += 8;
+    const size_t length = std::strlen(base64);
+    const size_t padding = ((length > 0) && (base64[length - 1] == '=')) ? (((length > 1) && (base64[length - 2] == '=')) ? 2 : 1) : 0;
+    const size_t size = (length / 4) * 3 - padding;
+    cgltf_options options = {};
+    void *decoded = nullptr;
+    if ((size == 0) || (cgltf_load_buffer_base64(&options, size, base64, &decoded) != cgltf_result_success))
+    {
+        return Expected<Texture::Data>::Unexpected(std::format("Unable to decode the data URI of image {}", pathString));
+    }
+    std::unique_ptr<void, decltype(&std::free)> decodedOwner(decoded, &std::free);
+    return ImageImporter::Decode(static_cast<const byte *>(decoded), size, pathString);
+}
+
+/// import the "Material/<material>" sub-asset of a glTF file, as the data of a .material file
+Expected<Serialized::Type> GltfImporter::ImportMaterial(const std::filesystem::path &path, const Serialized::Type &settings)
+{
+    const std::filesystem::path source = AssetPath::SourcePath(path);
+    auto dataExpected = Hidden::GltfOpen(source.generic_string(), false, false);
+    if (!dataExpected)
+    {
+        return Expected<Serialized::Type>::Unexpected(dataExpected.Error());
+    }
+    const cgltf_data &data = *dataExpected.Value();
+    const Hidden::GltfKeys keys = Hidden::GltfMakeKeys(data);
+    const size_t index = Hidden::GltfFindKey(keys.mMaterials, AssetPath::SubKey(path));
+    if (index == std::string::npos)
+    {
+        return Hidden::GltfMissing<Serialized::Type>(path);
+    }
+    const cgltf_material &material = data.materials[index];
+
+    // the shader and the texture of a material without one are builtin assets, referenced by their UUID like any other asset
+    auto shaderInfo = AssetManager::GetAssetInfo("|Procedural|Simple-Diffuse");
+    auto checkerInfo = AssetManager::GetAssetInfo("|Procedural|Checker-Gray");
+    if (!shaderInfo || !checkerInfo)
+    {
+        return Expected<Serialized::Type>::Unexpected("The builtin shader or texture of an imported material is not registered");
+    }
+
+    // the base color texture: an image of the file is a sub-asset of the package, an image a .gltf refers to is an asset next to it
+    Lumen::UUID textureUUID = checkerInfo.Value()->UUID();
+    const cgltf_texture *texture = material.has_pbr_metallic_roughness ? material.pbr_metallic_roughness.base_color_texture.texture :
+        (material.has_pbr_specular_glossiness ? material.pbr_specular_glossiness.diffuse_texture.texture : nullptr);
+    if (texture && texture->image)
+    {
+        const size_t imageIndex = cgltf_image_index(&data, texture->image);
+        std::filesystem::path texturePath;
+        if (!keys.mTextures[imageIndex].empty())
+        {
+            texturePath = AssetPath::SubAssetPath(source, keys.mTextures[imageIndex]);
+        }
+        else if (texture->image->uri)
+        {
+            std::string uri = texture->image->uri;
+            uri.resize(cgltf_decode_uri(uri.data()));
+            texturePath = FileSystem::NormalizeFilePath(source.parent_path() / uri);
+        }
+        auto textureInfo = texturePath.empty() ? Expected<AssetInfoPtr>::Unexpected("the image has no data") : AssetManager::GetAssetInfo(texturePath);
+        if (textureInfo)
+        {
+            textureUUID = textureInfo.Value()->UUID();
+        }
+        else
+        {
+            Lumen::DebugLog::Warning("The base color texture of {} is not an asset, it gets the checker, {}", path.generic_string(), textureInfo.Error());
+        }
+    }
+
+    // the factors, the base color of a specular glossiness material is its diffuse color
+    const float *baseColor = material.has_pbr_metallic_roughness ? material.pbr_metallic_roughness.base_color_factor :
+        (material.has_pbr_specular_glossiness ? material.pbr_specular_glossiness.diffuse_factor : nullptr);
+    const float metallic = material.has_pbr_metallic_roughness ? material.pbr_metallic_roughness.metallic_factor : 0.f;
+    const float roughness = material.has_pbr_metallic_roughness ? material.pbr_metallic_roughness.roughness_factor :
+        (material.has_pbr_specular_glossiness ? 1.f - material.pbr_specular_glossiness.glossiness_factor : 1.f);
+
+    // the unpacked data of a .material file, read by the material like its own file
+    Serialized::Type diffuseTex = Serialized::Type::object();
+    Serialized::SerializeValue(diffuseTex, false, Serialized::cTextureTypeToken, Serialized::cTextureTypeTokenPacked, UUIDToString(textureUUID));
+    Serialized::Type properties = Serialized::Type::object();
+    properties["diffuseTex"] = diffuseTex;
+    properties["baseColorR"] = baseColor ? baseColor[0] : 1.f;
+    properties["baseColorG"] = baseColor ? baseColor[1] : 1.f;
+    properties["baseColorB"] = baseColor ? baseColor[2] : 1.f;
+    properties["baseColorA"] = baseColor ? baseColor[3] : 1.f;
+    properties["metallic"] = metallic;
+    properties["roughness"] = roughness;
+
+    Serialized::Type out = Serialized::Type::object();
+    Serialized::SerializeValue(out, false, Serialized::cShaderTypeToken, Serialized::cShaderTypeTokenPacked, UUIDToString(shaderInfo.Value()->UUID()));
+    Serialized::SerializeValue(out, false, Serialized::cPropertiesToken, Serialized::cPropertiesTokenPacked, properties);
+    return out;
 }
 
 #endif

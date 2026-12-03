@@ -50,14 +50,6 @@ namespace Lumen
         /// pole to pole
         [[nodiscard]] Expected<Mesh::Data> Import(const std::filesystem::path &path, const Serialized::Type &settings);
     }
-
-    /// GltfImporter namespace, glTF 2.0 files (.glb, and .gltf with embedded or separate buffers) read with cgltf
-    namespace GltfImporter
-    {
-        /// import every mesh the default scene of the file places, each with its node transform, as one mesh in the left handed space of the
-        /// engine, the settings have its Scale, the materials and images of the file are not read
-        [[nodiscard]] Expected<Mesh::Data> Import(const std::filesystem::path &path, const Serialized::Type &settings);
-    }
 }
 
 #endif

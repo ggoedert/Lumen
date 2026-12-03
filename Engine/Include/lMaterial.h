@@ -40,6 +40,12 @@ namespace Lumen
         /// materials are cached in the Library
         [[nodiscard]] bool SupportsLibrary() const override;
 
+#ifdef EDITOR
+        /// stamp an import of the material would have now, for a material inside a package (a glTF file), from its importer and the meta of
+        /// its asset info, HASH_INVALID for a material file, which is not imported
+        [[nodiscard]] Hash ImportStamp() const override;
+#endif
+
         /// serialize
         void Serialize(Serialized::Type &out, bool packed) const override;
 

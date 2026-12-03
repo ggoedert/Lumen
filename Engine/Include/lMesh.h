@@ -74,6 +74,9 @@ namespace Lumen
 #ifdef EDITOR
         /// stamp an import of the mesh would have now, from the importer of its path and the meta of its asset info
         [[nodiscard]] Hash ImportStamp() const override;
+
+        /// list the size of the geometry for the editor, read only, a mesh has nothing to edit
+        void GetEditorProperties(EditorProperties &properties) const override;
 #endif
 
         /// serialize the geometry, throws when the mesh has none

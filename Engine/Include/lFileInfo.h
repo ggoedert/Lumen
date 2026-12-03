@@ -55,6 +55,9 @@ namespace Lumen
         /// get the meta, the object of the .info file after the UUID, empty for an info a game build recreates from a Library entry
         [[nodiscard]] const Serialized::Type &Meta() const override;
 
+        /// set the meta, an object, written to the .info file by the next Save
+        void SetMeta(const Serialized::Type &meta);
+
     private:
         /// constructs a fileinfo
         explicit FileInfo(const std::filesystem::path &path, HashType type, Lumen::UUID uuid);

@@ -63,6 +63,9 @@ namespace Lumen
         /// stamp an import of the texture would have now, from the importer of its path and the meta of its asset info, HASH_INVALID for a
         /// builtin texture
         [[nodiscard]] Hash ImportStamp() const override;
+
+        /// list the size of the texture for the editor, read only, a texture has nothing to edit
+        void GetEditorProperties(EditorProperties &properties) const override;
 #endif
 
         /// serialize texture, throws if not available

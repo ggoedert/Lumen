@@ -352,6 +352,11 @@
     <ClInclude Include="..\..\Include\lMeshImporter.h" />
     <ClInclude Include="..\..\Include\lImporter.h" />
     <ClInclude Include="..\..\Include\lTextureImporter.h" />
+    <ClInclude Include="..\..\Include\lMaterialImporter.h" />
+    <ClInclude Include="..\..\Include\lPackageImporter.h" />
+    <ClInclude Include="..\..\Include\lGltfImporter.h" />
+    <ClInclude Include="..\..\Include\lAssetPath.h" />
+    <ClInclude Include="..\..\Include\lSubAssetInfo.h" />
     <ClInclude Include="..\..\Include\lGeometry.h" />
     <ClInclude Include="..\..\Include\lRenderCommand.h" />
     <ClInclude Include="..\..\Include\lRenderer.h" />
@@ -378,6 +383,7 @@
     <ClCompile Include="..\..\Code\Asset.cpp" />
     <ClCompile Include="..\..\Code\AssetInfo.cpp" />
     <ClCompile Include="..\..\Code\FileInfo.cpp" />
+    <ClCompile Include="..\..\Code\SubAssetInfo.cpp" />
     <ClCompile Include="..\..\Code\AssetManager.cpp" />
     <ClCompile Include="..\..\Code\Behavior.cpp" />
     <ClCompile Include="..\..\Code\BuiltinResources.cpp" />
@@ -413,6 +419,8 @@
     <ClCompile Include="..\..\Code\Importer.cpp" />
     <ClCompile Include="..\..\Code\TextureImporter.cpp" />
     <ClCompile Include="..\..\Code\ImageImporter.cpp" />
+    <ClCompile Include="..\..\Code\MaterialImporter.cpp" />
+    <ClCompile Include="..\..\Code\PackageImporter.cpp" />
     <ClCompile Include="..\..\Code\SphereImporter.cpp" />
     <ClCompile Include="..\..\Code\Geometry.cpp" />
     <ClCompile Include="..\..\Code\Renderer.cpp" />
