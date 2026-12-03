@@ -201,6 +201,18 @@ namespace Lumen
         /// indices token packed
         extern const Hash cIndicesTokenPacked;
 
+        /// sub-meshes token, the index ranges of a mesh, each [start, count, name]
+        extern const std::string cSubMeshesToken;
+
+        /// sub-meshes token packed
+        extern const Hash cSubMeshesTokenPacked;
+
+        /// materials token, the materials of a renderer, one per sub-mesh of its mesh
+        extern const std::string cMaterialsToken;
+
+        /// materials token packed
+        extern const Hash cMaterialsTokenPacked;
+
         /// serialized value
         inline void SerializeValue(Type &out, bool packed, const std::string &key, const Hash &keyPacked, const Type &value)
         {

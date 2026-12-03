@@ -71,6 +71,17 @@ public:
             Serialized::Type::binary(std::vector<byte>(vertices, vertices + mData.mVertices.size() * sizeof(Vertex))));
         Serialized::SerializeValue(out, packed, Serialized::cIndicesToken, Serialized::cIndicesTokenPacked,
             Serialized::Type::binary(std::vector<byte>(indices, indices + mData.mIndices.size() * sizeof(uint32_t))));
+
+        // the parts, a mesh of one part has none
+        if (!mData.mSubMeshes.empty())
+        {
+            Serialized::Type subMeshes = Serialized::Type::array();
+            for (const SubMesh &subMesh : mData.mSubMeshes)
+            {
+                subMeshes.push_back(Serialized::Type::array({ subMesh.mIndexStart, subMesh.mIndexCount, subMesh.mName }));
+            }
+            Serialized::SerializeValue(out, packed, Serialized::cSubMeshesToken, Serialized::cSubMeshesTokenPacked, subMeshes);
+        }
     }
 
     /// deserialize the geometry and push it, throws on bad data
@@ -105,6 +116,25 @@ public:
             if (index >= data.mVertices.size())
             {
                 throw std::runtime_error("mesh index is past the last vertex");
+            }
+        }
+
+        // the parts, each [start, count, name]
+        Serialized::Type subMeshes;
+        if (Serialized::DeserializeValue(in, packed, Serialized::cSubMeshesToken, Serialized::cSubMeshesTokenPacked, subMeshes))
+        {
+            if (!subMeshes.is_array())
+            {
+                throw std::runtime_error("mesh sub-meshes are invalid");
+            }
+            for (const Serialized::Type &subMesh : subMeshes)
+            {
+                if (!subMesh.is_array() || (subMesh.size() != 3) || !subMesh[0].is_number_unsigned() || !subMesh[1].is_number_unsigned() ||
+                    !subMesh[2].is_string())
+                {
+                    throw std::runtime_error("mesh sub-mesh is invalid");
+                }
+                data.mSubMeshes.push_back({ subMesh[0].get<uint32_t>(), subMesh[1].get<uint32_t>(), subMesh[2].get<std::string>() });
             }
         }
 
@@ -174,6 +204,17 @@ public:
     /// push the geometry, the platform reads it when it builds the mesh, throws when the platform can not create it
     void PushMeshData(Data &&data)
     {
+        // the parts follow each other, each a whole number of triangles inside the indices
+        size_t next = 0;
+        for (const SubMesh &subMesh : data.mSubMeshes)
+        {
+            if ((subMesh.mIndexStart < next) || ((subMesh.mIndexCount % 3) != 0) ||
+                ((static_cast<size_t>(subMesh.mIndexStart) + subMesh.mIndexCount) > data.mIndices.size()))
+            {
+                throw std::runtime_error("mesh sub-mesh is outside the indices or out of order");
+            }
+            next = static_cast<size_t>(subMesh.mIndexStart) + subMesh.mIndexCount;
+        }
         mData = std::move(data);
 
         // the platform builds a new mesh from the new data, the renderer reads the id of the mesh every frame
@@ -264,6 +305,9 @@ void Mesh::GetEditorProperties(EditorProperties &properties) const
     EditorProperty triangles("Triangles", EditorProperty::Type::Int, static_cast<int>(data.mIndices.size() / 3));
     triangles.mReadOnly = true;
     properties.push_back(triangles);
+    EditorProperty subMeshes("Sub-meshes", EditorProperty::Type::Int, static_cast<int>(SubMeshCount()));
+    subMeshes.mReadOnly = true;
+    properties.push_back(subMeshes);
 }
 #endif
 
@@ -313,4 +357,26 @@ void Mesh::PushMeshData(Data &&data)
 const Mesh::Data &Mesh::GetMeshData() const
 {
     return mImpl->mData;
+}
+
+/// number of parts, at least 1 once the geometry is pushed (a mesh without sub-meshes is one part)
+size_t Mesh::SubMeshCount() const
+{
+    const Data &data = mImpl->mData;
+    return !data.mSubMeshes.empty() ? data.mSubMeshes.size() : (data.mIndices.empty() ? 0 : 1);
+}
+
+/// part with an index, the whole mesh for part 0 of a mesh without sub-meshes, none past the last part
+std::optional<Mesh::SubMesh> Mesh::GetSubMesh(size_t index) const
+{
+    const Data &data = mImpl->mData;
+    if (!data.mSubMeshes.empty())
+    {
+        return (index < data.mSubMeshes.size()) ? std::optional<SubMesh>(data.mSubMeshes[index]) : std::nullopt;
+    }
+    if ((index == 0) && !data.mIndices.empty())
+    {
+        return SubMesh { 0, static_cast<uint32_t>(data.mIndices.size()), {} };
+    }
+    return std::nullopt;
 }

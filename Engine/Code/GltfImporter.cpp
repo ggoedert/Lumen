@@ -15,6 +15,7 @@
 #include "lDebugLog.h"
 
 /// \cond
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -118,12 +119,41 @@ namespace Lumen::Hidden
         /// constructs a builder, the scale applies to every position
         explicit GltfMeshBuilder(float scale) : mScale(scale) {}
 
-        /// add the primitives of a mesh, transformed by a column major matrix
-        void AddMesh(const cgltf_mesh &mesh, const float *matrix)
+        /// add the primitives of a mesh, transformed by a column major matrix, grouped by their material: each group is one sub-mesh, in the
+        /// order its material first appears, named after the key of the material in the file ("Material/Rubber" names it Rubber), the
+        /// primitives without material are the group "Default"
+        void AddMesh(const cgltf_data &data, const cgltf_mesh &mesh, const float *matrix, const std::vector<std::string> &materialKeys)
         {
+            std::vector<const cgltf_material *> materials;
             for (cgltf_size primitive = 0; primitive < mesh.primitives_count; primitive++)
             {
-                AddPrimitive(mesh.primitives[primitive], matrix);
+                if (std::find(materials.begin(), materials.end(), mesh.primitives[primitive].material) == materials.end())
+                {
+                    materials.push_back(mesh.primitives[primitive].material);
+                }
+            }
+            for (const cgltf_material *material : materials)
+            {
+                const size_t start = mData.mIndices.size();
+                for (cgltf_size primitive = 0; primitive < mesh.primitives_count; primitive++)
+                {
+                    if (mesh.primitives[primitive].material == material)
+                    {
+                        AddPrimitive(mesh.primitives[primitive], matrix);
+                    }
+                }
+
+                // a group whose primitives were all skipped has no triangles and no sub-mesh
+                if (mData.mIndices.size() > start)
+                {
+                    std::string name = "Default";
+                    if (material)
+                    {
+                        const std::string &key = materialKeys[cgltf_material_index(&data, material)];
+                        name = key.substr(key.find('/') + 1);
+                    }
+                    mData.mSubMeshes.push_back({ static_cast<uint32_t>(start), static_cast<uint32_t>(mData.mIndices.size() - start), std::move(name) });
+                }
             }
         }
 
@@ -485,7 +515,8 @@ Expected<PackageImporter::Contents> GltfImporter::List(const std::filesystem::pa
     return contents;
 }
 
-/// import the "Mesh/<mesh>" sub-asset of a glTF file, its primitives as one mesh in its own space, in the left handed space of the engine
+/// import the "Mesh/<mesh>" sub-asset of a glTF file, its primitives as one mesh in its own space, in the left handed space of the engine, one
+/// sub-mesh per material of its primitives
 Expected<Mesh::Data> GltfImporter::Import(const std::filesystem::path &path, const Serialized::Type &settings)
 {
     const std::string sourceString = AssetPath::SourcePath(path).generic_string();
@@ -499,7 +530,8 @@ Expected<Mesh::Data> GltfImporter::Import(const std::filesystem::path &path, con
         return Expected<Mesh::Data>::Unexpected(dataExpected.Error());
     }
     const cgltf_data &data = *dataExpected.Value();
-    const size_t index = Hidden::GltfFindKey(Hidden::GltfMakeKeys(data).mMeshes, AssetPath::SubKey(path));
+    const Hidden::GltfKeys keys = Hidden::GltfMakeKeys(data);
+    const size_t index = Hidden::GltfFindKey(keys.mMeshes, AssetPath::SubKey(path));
     if (index == std::string::npos)
     {
         return Hidden::GltfMissing<Mesh::Data>(path);
@@ -514,7 +546,7 @@ Expected<Mesh::Data> GltfImporter::Import(const std::filesystem::path &path, con
     // the mesh in its own space, the node that places it is the business of the model that holds it
     static constexpr float identity[16] = { 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f };
     Hidden::GltfMeshBuilder builder(scale);
-    builder.AddMesh(data.meshes[index], identity);
+    builder.AddMesh(data, data.meshes[index], identity, keys.mMaterials);
     builder.LogSkipped(path.generic_string());
     if (builder.mData.mIndices.empty())
     {

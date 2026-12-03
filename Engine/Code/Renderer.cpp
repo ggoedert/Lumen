@@ -12,6 +12,13 @@
 #include "lAssetManager.h"
 #include "lSceneManager.h"
 #include "lDrawPrimitive.h"
+#include "lMesh.h"
+
+/// \cond
+#include <algorithm>
+#include <charconv>
+#include <optional>
+/// \endcond
 
 using namespace Lumen;
 
@@ -31,140 +38,220 @@ public:
 #endif
     {}
 
-    /// serialize
+    /// serialize the materials, by their UUID, null for a sub-mesh without material, the empty ones at the end are dropped
     void Serialize(Serialized::Type &out, bool packed) const
     {
-        // a renderer has no material until one is set, one without a UUID can not be referenced
-        Serialized::Type reference;
-        if (!mMaterial || !AssetManager::SerializeReference(reference, packed, *mMaterial))
+        out = packed ? Serialized::Type::array() : Serialized::Type::object();
+        size_t count = mMaterials.size();
+        while ((count > 0) && !mMaterials[count - 1])
         {
-            out = Serialized::Type::object();
+            count--;
+        }
+        if (count == 0)
+        {
             return;
         }
-        Serialized::SerializeValue(out, packed, Serialized::cMaterialTypeToken, Serialized::cMaterialTypeTokenPacked, reference);
+
+        // a material without a UUID can not be referenced, it is saved as none
+        Serialized::Type materials = Serialized::Type::array();
+        for (size_t i = 0; i < count; i++)
+        {
+            Serialized::Type reference = nullptr;
+            if (mMaterials[i] && !AssetManager::SerializeReference(reference, packed, *mMaterials[i]))
+            {
+                DebugLog::Warning("Material {} has no UUID and is not saved", mMaterials[i]->Path().generic_string());
+                reference = nullptr;
+            }
+            materials.push_back(reference);
+        }
+        Serialized::SerializeValue(out, packed, Serialized::cMaterialsToken, Serialized::cMaterialsTokenPacked, materials);
     }
 
-    /// deserialize
+    /// deserialize the materials, a renderer saved with the one material of before ("Lumen::Material") has a list of one
     void Deserialize(const Serialized::Type &in, bool packed)
     {
-        mMaterial.reset();
+        mMaterials.clear();
 
-        // load material, a renderer serialized without a material has none
-        Serialized::Type reference = {};
-        if (!Serialized::DeserializeValue(in, packed, Serialized::cMaterialTypeToken, Serialized::cMaterialTypeTokenPacked, reference))
+        Serialized::Type materials = {};
+        if (Serialized::DeserializeValue(in, packed, Serialized::cMaterialsToken, Serialized::cMaterialsTokenPacked, materials))
         {
+            if (!materials.is_array())
+            {
+                throw std::runtime_error("Unable to read the materials of the renderer");
+            }
+            for (const Serialized::Type &reference : materials)
+            {
+                mMaterials.push_back(reference.is_null() ? MaterialPtr() : LoadMaterial(reference, packed));
+            }
             return;
         }
+
+        // the one material of before
+        Serialized::Type reference = {};
+        if (Serialized::DeserializeValue(in, packed, Serialized::cMaterialTypeToken, Serialized::cMaterialTypeTokenPacked, reference))
+        {
+            mMaterials.push_back(LoadMaterial(reference, packed));
+        }
+    }
+
+    /// load the material of a reference, throws when it does not load
+    static MaterialPtr LoadMaterial(const Serialized::Type &reference, bool packed)
+    {
         Expected<AssetPtr> materialExp = AssetManager::LoadReference(Material::Type(), reference, packed);
         if (!materialExp.HasValue())
         {
             throw std::runtime_error(std::format("Unable to load material resource, {}", materialExp.Error()));
         }
-        mMaterial = static_pointer_cast<Material>(materialExp.Value());
+        return static_pointer_cast<Material>(materialExp.Value());
     }
 
 #ifdef EDITOR
-    /// load the material again when its source changed or moved, the one in use stays when the new one does not load
+    /// load the materials again when their source changed or moved, the one in use stays when the new one does not load
     void Reload(const std::string &oldPath, const std::string &path)
     {
-        if (mMaterial && AssetManager::SamePath(mMaterial->Path(), oldPath))
+        for (MaterialPtr &material : mMaterials)
         {
-            Expected<AssetPtr> materialExp = AssetManager::Load(Material::Type(), path);
-            if (materialExp.HasValue())
+            if (material && AssetManager::SamePath(material->Path(), oldPath))
             {
-                mMaterial = static_pointer_cast<Material>(materialExp.Value());
-            }
-            else
-            {
-                DebugLog::Warning("Unable to reload material {}, {}", path, materialExp.Error());
+                Expected<AssetPtr> materialExp = AssetManager::Load(Material::Type(), path);
+                if (materialExp.HasValue())
+                {
+                    material = static_pointer_cast<Material>(materialExp.Value());
+                }
+                else
+                {
+                    DebugLog::Warning("Unable to reload material {}, {}", path, materialExp.Error());
+                }
             }
         }
     }
 #endif
 
-    /// get material
-    [[nodiscard]] MaterialPtr GetMaterial() const { return mMaterial; }
-
-    /// set material
-    void SetMaterial(const MaterialPtr &material) { mMaterial = material; }
-
-    /// value of a property of the material, the one it sets or the default of its shader, the fallback when it has none of the type
-    template <typename T>
-    [[nodiscard]] T MaterialValue(std::string_view name, const T &fallback) const
+    /// material that draws a sub-mesh: the one with its index, the last one for a sub-mesh past the end of the list, none for an empty entry
+    [[nodiscard]] MaterialPtr MaterialOf(size_t subMesh) const
     {
-        auto value = mMaterial->GetValue(name);
+        if (mMaterials.empty())
+        {
+            return nullptr;
+        }
+        return (subMesh < mMaterials.size()) ? mMaterials[subMesh] : mMaterials.back();
+    }
+
+    /// value of a property of a material, the one it sets or the default of its shader, the fallback when it has none of the type
+    template <typename T>
+    [[nodiscard]] static T MaterialValue(const Material &material, std::string_view name, const T &fallback)
+    {
+        auto value = material.GetValue(name);
         const T *typed = value.HasValue() ? std::get_if<T>(&value.Value()) : nullptr;
         return typed ? *typed : fallback;
     }
 
-    /// render with a geometry
+    /// render with a geometry, one draw per sub-mesh of its mesh with the material of the sub-mesh
     void Render()
     {
         // nothing is drawn until a material is set
-        if (!mMaterial)
+        if (mMaterials.empty())
         {
             return;
         }
-        if (auto engineLock = mEngine.lock())
+        auto engineLock = mEngine.lock();
+        auto entity = mOwner.Entity().lock();
+        auto geometry = entity ? std::static_pointer_cast<Geometry>(entity->Component(Geometry::Type()).lock()) : nullptr;
+        MeshPtr mesh = geometry ? geometry->GetMesh() : nullptr;
+        if (!engineLock || !mesh)
         {
-            if (auto entity = mOwner.Entity().lock())
+            return;
+        }
+
+        Math::Matrix44 world;
+        entity->Transform().lock()->GetWorldMatrix(world);
+        const size_t subMeshCount = mesh->SubMeshCount();
+        for (size_t subMesh = 0; subMesh < subMeshCount; subMesh++)
+        {
+            MaterialPtr material = MaterialOf(subMesh);
+            ShaderPtr shader = material ? material->GetShader() : nullptr;
+            if (!shader)
             {
-                if (auto geometry = std::static_pointer_cast<Geometry>(entity->Component(Geometry::Type()).lock()))
-                {
-                    MeshPtr mesh = geometry->GetMesh();
-                    ShaderPtr shader = mMaterial->GetShader();
-                    // the base color texture is optional, the platform draws without one in white, a material of before the standard
-                    // shader has its texture as diffuseTex
-                    TexturePtr texture = MaterialValue<TexturePtr>("baseColorTex", TexturePtr());
-                    if (!texture)
-                    {
-                        texture = MaterialValue<TexturePtr>("diffuseTex", TexturePtr());
-                    }
-                    const Math::Vector4 color = MaterialValue<Math::Vector4>("baseColor", Math::Vector4(1.f, 1.f, 1.f, 1.f));
-                    const Math::Vector3 emissive = MaterialValue<Math::Vector3>("emissive", Math::Vector3(0.f, 0.f, 0.f));
-                    if (mesh && shader)
-                    {
-                        Math::Matrix44 world;
-                        entity->Transform().lock()->GetWorldMatrix(world);
-                        engineLock->PostRenderCommand(DrawPrimitive::MakeUniquePtr(mesh->GetMeshId(), shader->GetShaderId(),
-                            texture ? texture->GetTextureId() : Id::Invalid, world, color, emissive));
-                    }
-                }
+                continue;
             }
+
+            // the base color texture is optional, the platform draws without one in white, a material of before the standard shader has its
+            // texture as diffuseTex
+            TexturePtr texture = MaterialValue<TexturePtr>(*material, "baseColorTex", TexturePtr());
+            if (!texture)
+            {
+                texture = MaterialValue<TexturePtr>(*material, "diffuseTex", TexturePtr());
+            }
+            const Math::Vector4 color = MaterialValue<Math::Vector4>(*material, "baseColor", Math::Vector4(1.f, 1.f, 1.f, 1.f));
+            const Math::Vector3 emissive = MaterialValue<Math::Vector3>(*material, "emissive", Math::Vector3(0.f, 0.f, 0.f));
+            engineLock->PostRenderCommand(DrawPrimitive::MakeUniquePtr(mesh->GetMeshId(), shader->GetShaderId(),
+                texture ? texture->GetTextureId() : Id::Invalid, world, color, emissive, static_cast<uint32_t>(subMesh)));
         }
     }
 
 #ifdef EDITOR
-    /// name of the material property
-    inline static const char *sMaterialProperty = "Material";
-
-    /// get the properties the editor shows, the material by its path
-    void GetEditorProperties(EditorProperties &properties) const
+    /// mesh of the geometry of the entity, nullptr when it has none
+    [[nodiscard]] MeshPtr EntityMesh() const
     {
-        properties.push_back(EditorProperty::MakeAsset(sMaterialProperty, Material::Type(), mMaterial ? mMaterial->Path().generic_string() : std::string()));
+        auto entity = mOwner.Entity().lock();
+        auto geometry = entity ? std::static_pointer_cast<Geometry>(entity->Component(Geometry::Type()).lock()) : nullptr;
+        return geometry ? geometry->GetMesh() : nullptr;
     }
 
-    /// apply a property that was changed in the editor, the material at the path is loaded, the one in use stays when it does not load,
-    /// an empty path leaves no material
+    /// get the properties the editor shows, a material per sub-mesh of the mesh of the geometry (one at least), and the ones of the list
+    /// past them, each named by its number and the name of its sub-mesh ("1 Yellow_Rubber"), or "(unused)" past the sub-meshes
+    void GetEditorProperties(EditorProperties &properties) const
+    {
+        MeshPtr mesh = EntityMesh();
+        const size_t subMeshCount = mesh ? mesh->SubMeshCount() : 0;
+        const size_t slots = std::max<size_t>({ subMeshCount, mMaterials.size(), 1 });
+        for (size_t slot = 0; slot < slots; slot++)
+        {
+            std::string name = std::to_string(slot + 1);
+            if (slot < subMeshCount)
+            {
+                std::optional<Mesh::SubMesh> subMesh = mesh->GetSubMesh(slot);
+                name += (subMesh && !subMesh->mName.empty()) ? (" " + subMesh->mName) : " Material";
+            }
+            else
+            {
+                name += (subMeshCount == 0) ? " Material" : " (unused)";
+            }
+            const MaterialPtr material = (slot < mMaterials.size()) ? mMaterials[slot] : nullptr;
+            properties.push_back(EditorProperty::MakeAsset(name, Material::Type(), material ? material->Path().generic_string() : std::string()));
+        }
+    }
+
+    /// apply a property that was changed in the editor, the material of the slot its name starts with, the material at the path is loaded,
+    /// the one in use stays when it does not load, an empty path leaves the slot without material, a slot past the end grows the list
     bool SetEditorProperty(const EditorProperty &property)
     {
         const std::string *path = std::get_if<std::string>(&property.mValue);
-        if ((property.mName != sMaterialProperty) || !path)
+        size_t number = 0;
+        const char *begin = property.mName.data();
+        const char *end = begin + property.mName.size();
+        if (!path || (std::from_chars(begin, end, number).ec != std::errc()) || (number == 0))
         {
             return false;
         }
-        if (path->empty())
+        const size_t slot = number - 1;
+
+        MaterialPtr material;
+        if (!path->empty())
         {
-            mMaterial.reset();
-            return true;
+            Expected<AssetPtr> materialExp = AssetManager::Load(Material::Type(), *path);
+            if (!materialExp.HasValue())
+            {
+                DebugLog::Warning("Unable to load material {}, {}", *path, materialExp.Error());
+                return false;
+            }
+            material = static_pointer_cast<Material>(materialExp.Value());
         }
-        Expected<AssetPtr> materialExp = AssetManager::Load(Material::Type(), *path);
-        if (!materialExp.HasValue())
+        if (slot >= mMaterials.size())
         {
-            DebugLog::Warning("Unable to load material {}, {}", *path, materialExp.Error());
-            return false;
+            mMaterials.resize(slot + 1);
         }
-        mMaterial = static_pointer_cast<Material>(materialExp.Value());
+        mMaterials[slot] = material;
         return true;
     }
 #endif
@@ -175,8 +262,8 @@ public:
     /// engine pointer
     EngineWeakPtr mEngine;
 
-    /// material
-    MaterialPtr mMaterial;
+    /// materials, the one with the index of a sub-mesh draws it, an empty entry draws nothing
+    std::vector<MaterialPtr> mMaterials;
 
 #ifdef EDITOR
     /// subscription to the reloads of assets

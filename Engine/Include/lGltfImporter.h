@@ -29,7 +29,8 @@ namespace Lumen
         [[nodiscard]] Expected<PackageImporter::Contents> List(const std::filesystem::path &path, const Serialized::Type &settings);
 
         /// import the "Mesh/<mesh>" sub-asset of a glTF file, its primitives as one mesh in its own space (no node transform) and in the left
-        /// handed space of the engine, the settings have its Scale (the one of the package applies to every mesh)
+        /// handed space of the engine, one sub-mesh per material of its primitives, named after the material, the settings have its Scale (the one
+        /// of the package applies to every mesh)
         [[nodiscard]] Expected<Mesh::Data> Import(const std::filesystem::path &path, const Serialized::Type &settings);
 
         /// import the "Texture/<image>" sub-asset of a glTF file, the PNG or JPEG image decoded like the one of a file

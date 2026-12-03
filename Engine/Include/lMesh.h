@@ -12,6 +12,8 @@
 
 /// \cond
 #include <cstdint>
+#include <optional>
+#include <string>
 #include <vector>
 /// \endcond
 
@@ -43,6 +45,19 @@ namespace Lumen
             Math::Vector2 mUV;
         };
 
+        /// part of a mesh drawn with one material, a range of its indices, the material of a renderer with the same index draws it
+        struct SubMesh
+        {
+            /// first index
+            uint32_t mIndexStart = 0;
+
+            /// number of indices, three per triangle
+            uint32_t mIndexCount = 0;
+
+            /// name, the one of the material the source gives the part (a glTF material)
+            std::string mName;
+        };
+
         /// geometry of a mesh, a list of triangles, each one three indices into the vertices with its front face clockwise
         struct Data
         {
@@ -51,6 +66,9 @@ namespace Lumen
 
             /// indices, three per triangle
             std::vector<uint32_t> mIndices;
+
+            /// parts, in order and each a range of the indices, none is one part with every index
+            std::vector<SubMesh> mSubMeshes;
         };
 
         /// destroys mesh
@@ -102,6 +120,12 @@ namespace Lumen
 
         /// get the geometry, empty until it is pushed
         [[nodiscard]] const Data &GetMeshData() const;
+
+        /// number of parts, at least 1 once the geometry is pushed (a mesh without sub-meshes is one part)
+        [[nodiscard]] size_t SubMeshCount() const;
+
+        /// part with an index, the whole mesh for part 0 of a mesh without sub-meshes, none past the last part
+        [[nodiscard]] std::optional<SubMesh> GetSubMesh(size_t index) const;
 
     private:
         /// constructs a mesh

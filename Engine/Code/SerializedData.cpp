@@ -99,3 +99,7 @@ const std::string Serialized::cVerticesToken = std::string("Vertices");
 const Hash        Serialized::cVerticesTokenPacked = PackToken(Serialized::cVerticesToken);
 const std::string Serialized::cIndicesToken = std::string("Indices");
 const Hash        Serialized::cIndicesTokenPacked = PackToken(Serialized::cIndicesToken);
+const std::string Serialized::cSubMeshesToken = std::string("SubMeshes");
+const Hash        Serialized::cSubMeshesTokenPacked = PackToken(Serialized::cSubMeshesToken);
+const std::string Serialized::cMaterialsToken = std::string("Materials");
+const Hash        Serialized::cMaterialsTokenPacked = PackToken(Serialized::cMaterialsToken);

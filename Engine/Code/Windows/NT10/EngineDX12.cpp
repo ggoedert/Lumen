@@ -243,11 +243,26 @@ namespace Lumen::Windows::NT10
         void ReleaseRenderViewResources(RenderView &renderView);
 #endif
 
-        /// mesh, with the shape built for it on the device
+        /// mesh, with the vertex and index buffers built for it on the device and the index ranges of its sub-meshes
         struct MeshData
         {
+            /// mesh, its data is read when the buffers are built
             MeshWeakPtr mMesh;
-            std::unique_ptr<GeometricPrimitive> mShape;
+
+            /// vertices, a Mesh::Vertex is a VertexPositionNormalTexture, empty until it is built
+            Microsoft::WRL::ComPtr<ID3D12Resource> mVertexBuffer;
+
+            /// indices, 32 bits each
+            Microsoft::WRL::ComPtr<ID3D12Resource> mIndexBuffer;
+
+            /// view of the vertices
+            D3D12_VERTEX_BUFFER_VIEW mVertexView = {};
+
+            /// view of the indices
+            D3D12_INDEX_BUFFER_VIEW mIndexView = {};
+
+            /// first index and number of indices of each sub-mesh
+            std::vector<std::pair<uint32_t, uint32_t>> mSubMeshes;
         };
 
         /// shader, with the effect built for it on the device
@@ -281,7 +296,8 @@ namespace Lumen::Windows::NT10
         struct ReleasedResource
         {
             UINT64 mFence = 0;
-            std::unique_ptr<GeometricPrimitive> mShape;
+            Microsoft::WRL::ComPtr<ID3D12Resource> mVertexBuffer;
+            Microsoft::WRL::ComPtr<ID3D12Resource> mIndexBuffer;
             std::unique_ptr<IEffect> mEffect;
             Microsoft::WRL::ComPtr<ID3D12Resource> mResource;
             DynamicDescriptorHeap::IndexType mIndex = DynamicDescriptorHeap::InvalidIndex;
@@ -838,15 +854,21 @@ namespace Lumen::Windows::NT10
                 // with the white texture
                 const DynamicDescriptorHeap::IndexType textureIndex = (textureData && (textureData->mIndex != DynamicDescriptorHeap::InvalidIndex)) ?
                     textureData->mIndex : mWhiteTextureIndex;
-                if (meshData && meshData->mShape && shaderData && shaderData->mEffect && (textureIndex != DynamicDescriptorHeap::InvalidIndex))
+                // a sub-mesh past the ones of the mesh is not drawn
+                const bool hasSubMesh = meshData && meshData->mVertexBuffer && (drawPrimitiveData.mSubMesh < meshData->mSubMeshes.size());
+                if (hasSubMesh && shaderData && shaderData->mEffect && (textureIndex != DynamicDescriptorHeap::InvalidIndex))
                 {
+                    const auto [indexStart, indexCount] = meshData->mSubMeshes[drawPrimitiveData.mSubMesh];
                     BasicEffect *basicEffect = static_cast<BasicEffect *>(shaderData->mEffect.get());
                     basicEffect->SetTexture(mResourceDescriptors->GetGpuHandle(textureIndex), mStates->AnisotropicWrap());
                     basicEffect->SetDiffuseColor(XMVectorSet(drawPrimitiveData.mColor.x, drawPrimitiveData.mColor.y, drawPrimitiveData.mColor.z, 1.f));
                     basicEffect->SetEmissiveColor(XMVectorSet(drawPrimitiveData.mEmissive.x, drawPrimitiveData.mEmissive.y, drawPrimitiveData.mEmissive.z, 0.f));
                     basicEffect->SetWorld(world);
                     basicEffect->Apply(commandList);
-                    meshData->mShape->Draw(commandList);
+                    commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+                    commandList->IASetVertexBuffers(0, 1, &meshData->mVertexView);
+                    commandList->IASetIndexBuffer(&meshData->mIndexView);
+                    commandList->DrawIndexedInstanced(indexCount, 1, indexStart, 0, 0);
                 }
             }
         }
@@ -1120,10 +1142,11 @@ namespace Lumen::Windows::NT10
     {
         // a mesh released before its device objects were built has nothing to keep
         MeshData meshData;
-        if (mMeshes.Remove(meshId, meshData) && meshData.mShape)
+        if (mMeshes.Remove(meshId, meshData) && (meshData.mVertexBuffer || meshData.mIndexBuffer))
         {
             ReleasedResource released;
-            released.mShape = std::move(meshData.mShape);
+            released.mVertexBuffer = std::move(meshData.mVertexBuffer);
+            released.mIndexBuffer = std::move(meshData.mIndexBuffer);
             ReleaseLater(std::move(released));
         }
     }
@@ -1195,52 +1218,6 @@ namespace Lumen::Windows::NT10
     void EngineDX12::CreateNewDeviceDependentResources()
     {
         auto device = mDeviceResources->GetD3DDevice();
-
-        // a handle released since it was queued is not found, and is skipped, a mesh whose geometry can not be built keeps no shape and is
-        // not drawn
-        for (Id::Type meshId : mNewMeshes)
-        {
-            MeshData *meshData = mMeshes.Find(meshId);
-            MeshPtr mesh = meshData ? meshData->mMesh.lock() : nullptr;
-            if (!mesh)
-            {
-                continue;
-            }
-            const Mesh::Data &data = mesh->GetMeshData();
-            if (data.mVertices.empty() || data.mIndices.empty() || ((data.mIndices.size() % 3) != 0))
-            {
-                DebugLog::Error("Mesh {} has no geometry to build", mesh->Path().generic_string());
-                continue;
-            }
-            if (data.mVertices.size() > (size_t((std::numeric_limits<uint16_t>::max)()) + 1))
-            {
-                // the shapes have 16 bit indices
-                DebugLog::Error("Mesh {} has {} vertices, more than the 65536 a mesh can have", mesh->Path().generic_string(), data.mVertices.size());
-                continue;
-            }
-
-            GeometricPrimitive::VertexCollection vertices;
-            vertices.reserve(data.mVertices.size());
-            for (const Mesh::Vertex &vertex : data.mVertices)
-            {
-                vertices.emplace_back(XMFLOAT3(vertex.mPosition.x, vertex.mPosition.y, vertex.mPosition.z),
-                    XMFLOAT3(vertex.mNormal.x, vertex.mNormal.y, vertex.mNormal.z), XMFLOAT2(vertex.mUV.x, vertex.mUV.y));
-            }
-            GeometricPrimitive::IndexCollection indices;
-            indices.reserve(data.mIndices.size());
-            for (uint32_t index : data.mIndices)
-            {
-                indices.push_back(static_cast<uint16_t>(index));
-            }
-            try
-            {
-                meshData->mShape = GeometricPrimitive::CreateCustom(vertices, indices);
-            }
-            catch (const std::exception &e)
-            {
-                DebugLog::Error("Unable to build mesh {}, {}", mesh->Path().generic_string(), e.what());
-            }
-        }
 
         ResourceUploadBatch resourceUpload(device);
 
@@ -1319,12 +1296,43 @@ namespace Lumen::Windows::NT10
             CreateShaderResourceView(device, textureData->mResource.Get(), mResourceDescriptors->GetCpuHandle(textureData->mIndex));
         }
 
+        // the vertices and the indices of each mesh, a handle released since it was queued is not found and is skipped, a mesh whose geometry
+        // can not be built keeps no buffers and is not drawn
+        static_assert(sizeof(Mesh::Vertex) == sizeof(VertexPositionNormalTexture), "a mesh vertex is uploaded as a VertexPositionNormalTexture");
         for (Id::Type meshId : mNewMeshes)
         {
             MeshData *meshData = mMeshes.Find(meshId);
-            if (meshData && meshData->mShape)
+            MeshPtr mesh = meshData ? meshData->mMesh.lock() : nullptr;
+            if (!mesh)
             {
-                meshData->mShape->LoadStaticBuffers(device, resourceUpload);
+                continue;
+            }
+            const Mesh::Data &data = mesh->GetMeshData();
+            if (data.mVertices.empty() || data.mIndices.empty() || ((data.mIndices.size() % 3) != 0))
+            {
+                DebugLog::Error("Mesh {} has no geometry to build", mesh->Path().generic_string());
+                continue;
+            }
+            if (FAILED(CreateStaticBuffer(device, resourceUpload, data.mVertices, D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER,
+                    meshData->mVertexBuffer.ReleaseAndGetAddressOf())) ||
+                FAILED(CreateStaticBuffer(device, resourceUpload, data.mIndices, D3D12_RESOURCE_STATE_INDEX_BUFFER,
+                    meshData->mIndexBuffer.ReleaseAndGetAddressOf())))
+            {
+                // a lost device is found when the frame is presented
+                DebugLog::Error("Unable to build mesh {}", mesh->Path().generic_string());
+                meshData->mVertexBuffer.Reset();
+                meshData->mIndexBuffer.Reset();
+                continue;
+            }
+            meshData->mVertexView = { meshData->mVertexBuffer->GetGPUVirtualAddress(), static_cast<UINT>(data.mVertices.size() * sizeof(Mesh::Vertex)),
+                static_cast<UINT>(sizeof(Mesh::Vertex)) };
+            meshData->mIndexView = { meshData->mIndexBuffer->GetGPUVirtualAddress(), static_cast<UINT>(data.mIndices.size() * sizeof(uint32_t)),
+                DXGI_FORMAT_R32_UINT };
+            meshData->mSubMeshes.clear();
+            for (size_t subMesh = 0; subMesh < mesh->SubMeshCount(); subMesh++)
+            {
+                const std::optional<Mesh::SubMesh> range = mesh->GetSubMesh(subMesh);
+                meshData->mSubMeshes.emplace_back(range->mIndexStart, range->mIndexCount);
             }
         }
 
@@ -1637,7 +1645,9 @@ namespace Lumen::Windows::NT10
         });
         mMeshes.ForEach([this](Id::Type meshId, MeshData &meshData)
         {
-            meshData.mShape.reset();
+            meshData.mVertexBuffer.Reset();
+            meshData.mIndexBuffer.Reset();
+            meshData.mSubMeshes.clear();
             mNewMeshes.push_back(meshId);
         });
         mHiddenSpriteBatch.reset();
