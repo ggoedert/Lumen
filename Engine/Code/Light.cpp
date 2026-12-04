@@ -20,6 +20,46 @@ using namespace Lumen;
 /// Lumen Hidden namespace
 namespace Lumen::Hidden
 {
+    /// type token
+    const std::string cTypeToken = std::string("Type");
+
+    /// type token packed
+    const Hash cTypeTokenPacked = Serialized::PackToken(cTypeToken);
+
+    /// color token, the color of a light
+    const std::string cColorToken = std::string("Color");
+
+    /// color token packed
+    const Hash cColorTokenPacked = Serialized::PackToken(cColorToken);
+
+    /// intensity token, the intensity of a light
+    const std::string cIntensityToken = std::string("Intensity");
+
+    /// intensity token packed
+    const Hash cIntensityTokenPacked = Serialized::PackToken(cIntensityToken);
+
+    /// range token, the range of a light
+    const std::string cRangeToken = std::string("Range");
+
+    /// range token packed
+    const Hash cRangeTokenPacked = Serialized::PackToken(cRangeToken);
+
+    /// inner cone angle token, the inner cone of a spot light
+    const std::string cInnerConeAngleToken = std::string("InnerConeAngle");
+
+    /// inner cone angle token packed
+    const Hash cInnerConeAngleTokenPacked = Serialized::PackToken(cInnerConeAngleToken);
+
+    /// outer cone angle token, the outer cone of a spot light
+    const std::string cOuterConeAngleToken = std::string("OuterConeAngle");
+
+    /// outer cone angle token packed
+    const Hash cOuterConeAngleTokenPacked = Serialized::PackToken(cOuterConeAngleToken);
+}
+
+/// Lumen Hidden namespace
+namespace Lumen::Hidden
+{
     /// names of the kinds of light, as the scene file stores them, the names of glTF
     static constexpr const char *cLightKindNames[static_cast<size_t>(Light::Kind::Count)] = { "Directional", "Point", "Spot" };
 
@@ -56,26 +96,26 @@ const char *Light::KindName(Kind kind)
 /// serialize, the kind always, the other values only when they differ from the defaults
 void Light::Serialize(Serialized::Type &out, bool packed) const
 {
-    Serialized::SerializeValue(out, packed, Serialized::cTypeToken, Serialized::cTypeTokenPacked, KindName(mKind));
+    Serialized::SerializeValue(out, packed, Hidden::cTypeToken, Hidden::cTypeTokenPacked, KindName(mKind));
     if (mColor != Hidden::cLightWhite)
     {
-        Serialized::SerializeValue(out, packed, Serialized::cColorToken, Serialized::cColorTokenPacked, std::array { mColor.x, mColor.y, mColor.z });
+        Serialized::SerializeValue(out, packed, Hidden::cColorToken, Hidden::cColorTokenPacked, std::array { mColor.x, mColor.y, mColor.z });
     }
     if (mIntensity != cDefaultIntensity)
     {
-        Serialized::SerializeValue(out, packed, Serialized::cIntensityToken, Serialized::cIntensityTokenPacked, mIntensity);
+        Serialized::SerializeValue(out, packed, Hidden::cIntensityToken, Hidden::cIntensityTokenPacked, mIntensity);
     }
     if (mRange != cDefaultRange)
     {
-        Serialized::SerializeValue(out, packed, Serialized::cRangeToken, Serialized::cRangeTokenPacked, mRange);
+        Serialized::SerializeValue(out, packed, Hidden::cRangeToken, Hidden::cRangeTokenPacked, mRange);
     }
     if (mInnerConeAngle != cDefaultInnerConeAngle)
     {
-        Serialized::SerializeValue(out, packed, Serialized::cInnerConeAngleToken, Serialized::cInnerConeAngleTokenPacked, mInnerConeAngle);
+        Serialized::SerializeValue(out, packed, Hidden::cInnerConeAngleToken, Hidden::cInnerConeAngleTokenPacked, mInnerConeAngle);
     }
     if (mOuterConeAngle != cDefaultOuterConeAngle)
     {
-        Serialized::SerializeValue(out, packed, Serialized::cOuterConeAngleToken, Serialized::cOuterConeAngleTokenPacked, mOuterConeAngle);
+        Serialized::SerializeValue(out, packed, Hidden::cOuterConeAngleToken, Hidden::cOuterConeAngleTokenPacked, mOuterConeAngle);
     }
 }
 
@@ -85,7 +125,7 @@ void Light::Deserialize(const Serialized::Type &in, bool packed)
     Serialized::Type value;
 
     Kind kind = Kind::Point;
-    if (Serialized::DeserializeValue(in, packed, Serialized::cTypeToken, Serialized::cTypeTokenPacked, value))
+    if (Serialized::DeserializeValue(in, packed, Hidden::cTypeToken, Hidden::cTypeTokenPacked, value))
     {
         const std::string name = value.is_string() ? value.get<std::string>() : std::string();
         size_t index = 0;
@@ -101,7 +141,7 @@ void Light::Deserialize(const Serialized::Type &in, bool packed)
     }
 
     Math::Vector3 color = Hidden::cLightWhite;
-    if (Serialized::DeserializeValue(in, packed, Serialized::cColorToken, Serialized::cColorTokenPacked, value))
+    if (Serialized::DeserializeValue(in, packed, Hidden::cColorToken, Hidden::cColorTokenPacked, value))
     {
         if (!value.is_array() || (value.size() != 3) || !value[0].is_number() || !value[1].is_number() || !value[2].is_number())
         {
@@ -123,10 +163,10 @@ void Light::Deserialize(const Serialized::Type &in, bool packed)
         }
         return value.get<float>();
     };
-    const float intensity = readFloat(Serialized::cIntensityToken, Serialized::cIntensityTokenPacked, cDefaultIntensity);
-    const float range = readFloat(Serialized::cRangeToken, Serialized::cRangeTokenPacked, cDefaultRange);
-    const float innerConeAngle = readFloat(Serialized::cInnerConeAngleToken, Serialized::cInnerConeAngleTokenPacked, cDefaultInnerConeAngle);
-    const float outerConeAngle = readFloat(Serialized::cOuterConeAngleToken, Serialized::cOuterConeAngleTokenPacked, cDefaultOuterConeAngle);
+    const float intensity = readFloat(Hidden::cIntensityToken, Hidden::cIntensityTokenPacked, cDefaultIntensity);
+    const float range = readFloat(Hidden::cRangeToken, Hidden::cRangeTokenPacked, cDefaultRange);
+    const float innerConeAngle = readFloat(Hidden::cInnerConeAngleToken, Hidden::cInnerConeAngleTokenPacked, cDefaultInnerConeAngle);
+    const float outerConeAngle = readFloat(Hidden::cOuterConeAngleToken, Hidden::cOuterConeAngleTokenPacked, cDefaultOuterConeAngle);
     if ((intensity < 0.f) || (range < 0.f))
     {
         throw std::runtime_error(std::format("Unable to read a Light, its intensity and its range can not be negative"));

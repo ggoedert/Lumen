@@ -10,6 +10,28 @@
 
 using namespace Lumen;
 
+/// Lumen Hidden namespace
+namespace Lumen::Hidden
+{
+    /// UUID token
+    const std::string cUUIDToken = std::string("UUID");
+
+    /// UUID token packed
+    const Hash cUUIDTokenPacked = Serialized::PackToken(cUUIDToken);
+
+    /// type token
+    const std::string cTypeToken = std::string("Type");
+
+    /// type token packed
+    const Hash cTypeTokenPacked = Serialized::PackToken(cTypeToken);
+
+    /// path token
+    const std::string cPathToken = std::string("Path");
+
+    /// path token packed
+    const Hash cPathTokenPacked = Serialized::PackToken(cPathToken);
+}
+
 /// stamp of what the asset is made from, the last write time (100 ns ticks) and the size of the source file, null when the source is no file
 Serialized::Type AssetInfo::SourceStamp() const
 {
@@ -32,9 +54,9 @@ Serialized::Type AssetInfo::FileStamp(const std::filesystem::path &path)
 void AssetInfo::Serialize(Serialized::Type &out, bool packed) const
 {
     out = packed ? Serialized::Type::array() : Serialized::Type::object();
-    Serialized::SerializeUUID(out, packed, Serialized::cUUIDToken, Serialized::cUUIDTokenPacked, UUID());
-    Serialized::SerializeValue(out, packed, Serialized::cPathToken, Serialized::cPathTokenPacked, Path().generic_string());
-    Serialized::SerializeValue(out, packed, Serialized::cTypeToken, Serialized::cTypeTokenPacked, static_cast<Hash>(Type()));
+    Serialized::SerializeUUID(out, packed, Hidden::cUUIDToken, Hidden::cUUIDTokenPacked, UUID());
+    Serialized::SerializeValue(out, packed, Hidden::cPathToken, Hidden::cPathTokenPacked, Path().generic_string());
+    Serialized::SerializeValue(out, packed, Hidden::cTypeToken, Hidden::cTypeTokenPacked, static_cast<Hash>(Type()));
 }
 
 /// deserialize the fields of a serialized asset info
@@ -43,9 +65,9 @@ bool AssetInfo::Deserialize(const Serialized::Type &in, bool packed, Lumen::UUID
     Lumen::UUID inUUID = UUID_INVALID;
     Serialized::Type inPath = {};
     Serialized::Type inType = {};
-    if (!Serialized::DeserializeUUID(in, packed, Serialized::cUUIDToken, Serialized::cUUIDTokenPacked, inUUID) || (inUUID == UUID_INVALID) ||
-        !Serialized::DeserializeValue(in, packed, Serialized::cPathToken, Serialized::cPathTokenPacked, inPath) || !inPath.is_string() ||
-        !Serialized::DeserializeValue(in, packed, Serialized::cTypeToken, Serialized::cTypeTokenPacked, inType) || !inType.is_number_unsigned())
+    if (!Serialized::DeserializeUUID(in, packed, Hidden::cUUIDToken, Hidden::cUUIDTokenPacked, inUUID) || (inUUID == UUID_INVALID) ||
+        !Serialized::DeserializeValue(in, packed, Hidden::cPathToken, Hidden::cPathTokenPacked, inPath) || !inPath.is_string() ||
+        !Serialized::DeserializeValue(in, packed, Hidden::cTypeToken, Hidden::cTypeTokenPacked, inType) || !inType.is_number_unsigned())
     {
         return false;
     }

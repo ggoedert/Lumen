@@ -672,7 +672,7 @@ Expected<Serialized::Type> GltfImporter::ImportMaterial(const std::filesystem::p
             Lumen::DebugLog::Warning("The {} of {} is not an asset, it gets the checker, {}", name, path.generic_string(), textureInfo.Error());
         }
         Serialized::Type reference = Serialized::Type::object();
-        Serialized::SerializeValue(reference, false, Serialized::cTextureTypeToken, Serialized::cTextureTypeTokenPacked, UUIDToString(textureUUID));
+        Serialized::SerializeValue(reference, false, Material::cTextureTypeToken, Material::cTextureTypeTokenPacked, UUIDToString(textureUUID));
         properties[name] = reference;
     };
 
@@ -719,8 +719,8 @@ Expected<Serialized::Type> GltfImporter::ImportMaterial(const std::filesystem::p
 
     // the unpacked data of a .material file, read by the material like its own file
     Serialized::Type out = Serialized::Type::object();
-    Serialized::SerializeValue(out, false, Serialized::cShaderTypeToken, Serialized::cShaderTypeTokenPacked, UUIDToString(shaderInfo.Value()->UUID()));
-    Serialized::SerializeValue(out, false, Serialized::cPropertiesToken, Serialized::cPropertiesTokenPacked, properties);
+    Serialized::SerializeValue(out, false, Material::cShaderTypeToken, Material::cShaderTypeTokenPacked, UUIDToString(shaderInfo.Value()->UUID()));
+    Serialized::SerializeValue(out, false, Material::cPropertiesToken, Material::cPropertiesTokenPacked, properties);
     return out;
 }
 

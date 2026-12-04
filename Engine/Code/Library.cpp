@@ -16,6 +16,12 @@ using namespace Lumen;
 /// Lumen Hidden namespace
 namespace Lumen::Hidden
 {
+    /// source token, the stamp of the source of a Library entry (its last write time and its size)
+    const std::string cSourceToken = std::string("Source");
+
+    /// source token packed
+    const Hash cSourceTokenPacked = Serialized::PackToken(cSourceToken);
+
     CLASS_UNIQUE_PTR_DEF(LibraryImpl);
 
     /// LibraryImpl class
@@ -58,7 +64,7 @@ namespace Lumen::Hidden
         {
             if (!sourceStamp.is_null())
             {
-                Serialized::SerializeValue(entry, true, Serialized::cSourceToken, Serialized::cSourceTokenPacked, sourceStamp);
+                Serialized::SerializeValue(entry, true, Hidden::cSourceToken, Hidden::cSourceTokenPacked, sourceStamp);
             }
         }
 
@@ -91,7 +97,7 @@ namespace Lumen::Hidden
                 return false;
             }
             Serialized::Type stamp;
-            if (!Serialized::DeserializeValue(data, true, Serialized::cSourceToken, Serialized::cSourceTokenPacked, stamp) || (stamp != sourceStamp))
+            if (!Serialized::DeserializeValue(data, true, Hidden::cSourceToken, Hidden::cSourceTokenPacked, stamp) || (stamp != sourceStamp))
             {
                 Lumen::DebugLog::Detail("Library entry of {} is out of date", sourcePath.generic_string());
                 data = Serialized::Type();

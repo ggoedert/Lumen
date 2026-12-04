@@ -20,6 +20,28 @@
 
 using namespace Lumen;
 
+/// Lumen Hidden namespace
+namespace Lumen::Hidden
+{
+    /// asset info token, the asset info stored in a Library entry
+    const std::string cAssetInfoToken = std::string("AssetInfo");
+
+    /// asset info token packed
+    const Hash cAssetInfoTokenPacked = Serialized::PackToken(cAssetInfoToken);
+
+    /// asset token, the asset data stored in a Library entry
+    const std::string cAssetToken = std::string("Asset");
+
+    /// asset token packed
+    const Hash cAssetTokenPacked = Serialized::PackToken(cAssetToken);
+
+    /// import stamp token, what an imported asset was imported with (its importer, the version of the importer and its settings)
+    const std::string cImportStampToken = std::string("ImportStamp");
+
+    /// import stamp token packed
+    const Hash cImportStampTokenPacked = Serialized::PackToken(cImportStampToken);
+}
+
 /// how long the change caused by a write made here is waited for, it arrives some frames later
 constexpr milliseconds InfoDelayTime { 500 };
 
@@ -649,8 +671,8 @@ namespace Lumen::Hidden
             }
             Serialized::Type infoData;
             Serialized::Type data;
-            if (!Serialized::DeserializeValue(entry, true, Serialized::cAssetInfoToken, Serialized::cAssetInfoTokenPacked, infoData) ||
-                !Serialized::DeserializeValue(entry, true, Serialized::cAssetToken, Serialized::cAssetTokenPacked, data))
+            if (!Serialized::DeserializeValue(entry, true, Hidden::cAssetInfoToken, Hidden::cAssetInfoTokenPacked, infoData) ||
+                !Serialized::DeserializeValue(entry, true, Hidden::cAssetToken, Hidden::cAssetTokenPacked, data))
             {
                 Lumen::DebugLog::Warning("Library entry of {} is broken", assetInfo->Path().generic_string());
                 return false;
@@ -677,7 +699,7 @@ namespace Lumen::Hidden
             // never imports and keeps what it has
             Serialized::Type stampData;
             const Hash entryStamp =
-                (Serialized::DeserializeValue(entry, true, Serialized::cImportStampToken, Serialized::cImportStampTokenPacked, stampData) && stampData.is_number_unsigned())
+                (Serialized::DeserializeValue(entry, true, Hidden::cImportStampToken, Hidden::cImportStampTokenPacked, stampData) && stampData.is_number_unsigned())
                 ? stampData.get<Hash>() : HASH_INVALID;
             if (entryStamp != asset.ImportStamp())
             {
@@ -731,15 +753,15 @@ namespace Lumen::Hidden
             Serialized::Type infoData;
             assetInfo->Serialize(infoData, true);
             Serialized::Type entry = Serialized::Type::array();
-            Serialized::SerializeValue(entry, true, Serialized::cAssetInfoToken, Serialized::cAssetInfoTokenPacked, infoData);
-            Serialized::SerializeValue(entry, true, Serialized::cAssetToken, Serialized::cAssetTokenPacked, data);
+            Serialized::SerializeValue(entry, true, Hidden::cAssetInfoToken, Hidden::cAssetInfoTokenPacked, infoData);
+            Serialized::SerializeValue(entry, true, Hidden::cAssetToken, Hidden::cAssetTokenPacked, data);
 
             // what only the editor reads goes after the asset, apart from it: the stamps that tell whether the entry is still up to date
             Library::StampSource(assetInfo->SourceStamp(), entry);
 #ifdef EDITOR
             if (const Hash importStamp = asset.ImportStamp(); importStamp != HASH_INVALID)
             {
-                Serialized::SerializeValue(entry, true, Serialized::cImportStampToken, Serialized::cImportStampTokenPacked, importStamp);
+                Serialized::SerializeValue(entry, true, Hidden::cImportStampToken, Hidden::cImportStampTokenPacked, importStamp);
             }
 #endif
             return Library::Write(assetInfo->UUID(), entry);
@@ -1414,7 +1436,7 @@ namespace Lumen::Hidden
                 Serialized::Type entry;
                 Serialized::Type infoData;
                 if (!Library::Read(uuid, entry) ||
-                    !Serialized::DeserializeValue(entry, true, Serialized::cAssetInfoToken, Serialized::cAssetInfoTokenPacked, infoData))
+                    !Serialized::DeserializeValue(entry, true, Hidden::cAssetInfoToken, Hidden::cAssetInfoTokenPacked, infoData))
                 {
                     Lumen::DebugLog::Warning("Library entry {} has no asset info, skipped", UUIDToString(uuid));
                     continue;

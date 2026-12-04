@@ -10,6 +10,34 @@
 
 using namespace Lumen;
 
+/// Lumen Hidden namespace
+namespace Lumen::Hidden
+{
+    /// background color token
+    const std::string cBackgroundColorToken = std::string("BackgroundColor");
+
+    /// background color token packed
+    const Hash cBackgroundColorTokenPacked = Serialized::PackToken(cBackgroundColorToken);
+
+    /// field of view token
+    const std::string cFieldOfViewToken = std::string("FieldOfView");
+
+    /// field of view token packed
+    const Hash cFieldOfViewTokenPacked = Serialized::PackToken(cFieldOfViewToken);
+
+    /// near plane token
+    const std::string cNearPlaneToken = std::string("NearPlane");
+
+    /// near plane token packed
+    const Hash cNearPlaneTokenPacked = Serialized::PackToken(cNearPlaneToken);
+
+    /// far plane token
+    const std::string cFarPlaneToken = std::string("FarPlane");
+
+    /// far plane token packed
+    const Hash cFarPlaneTokenPacked = Serialized::PackToken(cFarPlaneToken);
+}
+
 /// post the camera of a render view
 void CameraBase::Post(Engine &engine, Id::Type viewId) const
 {
@@ -67,22 +95,22 @@ void CameraBase::SerializeCamera(Serialized::Type &out, bool packed) const
     // set background color
     if (mBackgroundColor != Math::Vector4::cZero)
     {
-        Serialized::SerializeValue(out, packed, Serialized::cBackgroundColorToken, Serialized::cBackgroundColorTokenPacked,
+        Serialized::SerializeValue(out, packed, Hidden::cBackgroundColorToken, Hidden::cBackgroundColorTokenPacked,
             std::array { mBackgroundColor.x, mBackgroundColor.y, mBackgroundColor.z, mBackgroundColor.w });
     }
 
     // set the projection, only what differs from the defaults
     if (mFieldOfView != cDefaultFieldOfView)
     {
-        Serialized::SerializeValue(out, packed, Serialized::cFieldOfViewToken, Serialized::cFieldOfViewTokenPacked, mFieldOfView);
+        Serialized::SerializeValue(out, packed, Hidden::cFieldOfViewToken, Hidden::cFieldOfViewTokenPacked, mFieldOfView);
     }
     if (mNearPlane != cDefaultNearPlane)
     {
-        Serialized::SerializeValue(out, packed, Serialized::cNearPlaneToken, Serialized::cNearPlaneTokenPacked, mNearPlane);
+        Serialized::SerializeValue(out, packed, Hidden::cNearPlaneToken, Hidden::cNearPlaneTokenPacked, mNearPlane);
     }
     if (mFarPlane != cDefaultFarPlane)
     {
-        Serialized::SerializeValue(out, packed, Serialized::cFarPlaneToken, Serialized::cFarPlaneTokenPacked, mFarPlane);
+        Serialized::SerializeValue(out, packed, Hidden::cFarPlaneToken, Hidden::cFarPlaneTokenPacked, mFarPlane);
     }
 }
 
@@ -93,7 +121,7 @@ void CameraBase::DeserializeCamera(const Serialized::Type &in, bool packed)
 
     // get background color
     mBackgroundColor = Math::Vector4::cZero;
-    if (Serialized::DeserializeValue(in, packed, Serialized::cBackgroundColorToken, Serialized::cBackgroundColorTokenPacked, value))
+    if (Serialized::DeserializeValue(in, packed, Hidden::cBackgroundColorToken, Hidden::cBackgroundColorTokenPacked, value))
     {
         if (value.size() != 4)
         {
@@ -106,15 +134,15 @@ void CameraBase::DeserializeCamera(const Serialized::Type &in, bool packed)
     float fieldOfView = cDefaultFieldOfView;
     float nearPlane = cDefaultNearPlane;
     float farPlane = cDefaultFarPlane;
-    if (Serialized::DeserializeValue(in, packed, Serialized::cFieldOfViewToken, Serialized::cFieldOfViewTokenPacked, value) && value.is_number())
+    if (Serialized::DeserializeValue(in, packed, Hidden::cFieldOfViewToken, Hidden::cFieldOfViewTokenPacked, value) && value.is_number())
     {
         fieldOfView = value.get<float>();
     }
-    if (Serialized::DeserializeValue(in, packed, Serialized::cNearPlaneToken, Serialized::cNearPlaneTokenPacked, value) && value.is_number())
+    if (Serialized::DeserializeValue(in, packed, Hidden::cNearPlaneToken, Hidden::cNearPlaneTokenPacked, value) && value.is_number())
     {
         nearPlane = value.get<float>();
     }
-    if (Serialized::DeserializeValue(in, packed, Serialized::cFarPlaneToken, Serialized::cFarPlaneTokenPacked, value) && value.is_number())
+    if (Serialized::DeserializeValue(in, packed, Hidden::cFarPlaneToken, Hidden::cFarPlaneTokenPacked, value) && value.is_number())
     {
         farPlane = value.get<float>();
     }

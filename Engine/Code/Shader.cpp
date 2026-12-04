@@ -11,6 +11,12 @@ using namespace Lumen;
 
 namespace Lumen::Hidden
 {
+    /// name token
+    const std::string cNameToken = std::string("Name");
+
+    /// name token packed
+    const Hash cNameTokenPacked = Serialized::PackToken(cNameToken);
+
     /// names of the alpha modes of the standard shader, those of glTF
     static constexpr const char *cAlphaModes[] = { "Opaque", "Mask", "Blend" };
 
@@ -100,14 +106,14 @@ public:
     void Serialize(Serialized::Type &out, bool packed) const
     {
         out = packed ? Serialized::Type::array() : Serialized::Type::object();
-        Serialized::SerializeValue(out, packed, Serialized::cNameToken, Serialized::cNameTokenPacked, mName);
+        Serialized::SerializeValue(out, packed, Hidden::cNameToken, Hidden::cNameTokenPacked, mName);
     }
 
     /// deserialize
     void Deserialize(const Serialized::Type &in, bool packed)
     {
         Serialized::Type name = {};
-        if (!Serialized::DeserializeValue(in, packed, Serialized::cNameToken, Serialized::cNameTokenPacked, name) || !name.is_string())
+        if (!Serialized::DeserializeValue(in, packed, Hidden::cNameToken, Hidden::cNameTokenPacked, name) || !name.is_string())
         {
             throw std::runtime_error("shader data is incomplete");
         }

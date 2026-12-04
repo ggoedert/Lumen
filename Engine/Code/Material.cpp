@@ -67,7 +67,7 @@ public:
         Serialized::Type shaderReference;
         if (AssetManager::SerializeReference(shaderReference, packed, *mShader))
         {
-            Serialized::SerializeValue(out, packed, Serialized::cShaderTypeToken, Serialized::cShaderTypeTokenPacked, shaderReference);
+            Serialized::SerializeValue(out, packed, Material::cShaderTypeToken, Material::cShaderTypeTokenPacked, shaderReference);
         }
 
         Serialized::Type propertiesObj = Serialized::Type::object();
@@ -102,13 +102,13 @@ public:
                     Serialized::Type reference;
                     if (AssetManager::SerializeReference(reference, packed, *tex))
                     {
-                        Serialized::SerializeValue(textureValue, packed, Serialized::cTextureTypeToken, Serialized::cTextureTypeTokenPacked, reference);
+                        Serialized::SerializeValue(textureValue, packed, Material::cTextureTypeToken, Material::cTextureTypeTokenPacked, reference);
                     }
                 }
                 propertiesObj[key] = textureValue;
             }
         }
-        Serialized::SerializeValue(out, packed, Serialized::cPropertiesToken, Serialized::cPropertiesTokenPacked, propertiesObj);
+        Serialized::SerializeValue(out, packed, Material::cPropertiesToken, Material::cPropertiesTokenPacked, propertiesObj);
     }
 
     /// deserialize
@@ -119,7 +119,7 @@ public:
 
         // load shader
         Serialized::Type shaderRef = {};
-        Serialized::DeserializeValue(in, packed, Serialized::cShaderTypeToken, Serialized::cShaderTypeTokenPacked, shaderRef);
+        Serialized::DeserializeValue(in, packed, Material::cShaderTypeToken, Material::cShaderTypeTokenPacked, shaderRef);
         if (shaderRef.empty())
         {
             throw std::runtime_error(std::format("Unable to load material resource, no shader in material asset"));
@@ -133,7 +133,7 @@ public:
 
         // load properties
         Serialized::Type propertiesObj = Serialized::Type::object();
-        if (Serialized::DeserializeValue(in, packed, Serialized::cPropertiesToken, Serialized::cPropertiesTokenPacked, propertiesObj))
+        if (Serialized::DeserializeValue(in, packed, Material::cPropertiesToken, Material::cPropertiesTokenPacked, propertiesObj))
         {
             // the type of a property is the type of its value, the same way Serialize wrote it
             for (auto &inProperty : propertiesObj.items())
@@ -173,7 +173,7 @@ public:
                 {
                     // a texture, referenced by its UUID, a texture property that was not set has no reference
                     Serialized::Type reference = {};
-                    if (!Serialized::DeserializeValue(value, packed, Serialized::cTextureTypeToken, Serialized::cTextureTypeTokenPacked, reference))
+                    if (!Serialized::DeserializeValue(value, packed, Material::cTextureTypeToken, Material::cTextureTypeTokenPacked, reference))
                     {
                         SetProperty(inProperty.key(), TexturePtr());
                         continue;
@@ -572,6 +572,24 @@ private:
 StringMap<std::string> Material::Impl::mAssetPaths;
 
 //==============================================================================================================================================================================
+
+/// properties token
+const std::string Material::cPropertiesToken = std::string("Properties");
+
+/// properties token packed
+const Hash Material::cPropertiesTokenPacked = Serialized::PackToken(Material::cPropertiesToken);
+
+/// texture type token
+const std::string Material::cTextureTypeToken = std::string("Texture");
+
+/// texture type token packed
+const Hash Material::cTextureTypeTokenPacked = Serialized::PackToken(Material::cTextureTypeToken);
+
+/// shader type token
+const std::string Material::cShaderTypeToken = std::string("Shader");
+
+/// shader type token packed
+const Hash Material::cShaderTypeTokenPacked = Serialized::PackToken(Material::cShaderTypeToken);
 
 /// constructs a material
 Material::Material(const std::filesystem::path &path) : Asset(Type(), path), mImpl(Material::Impl::MakeUniquePtr(*this)) {}

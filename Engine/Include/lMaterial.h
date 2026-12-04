@@ -26,6 +26,24 @@ namespace Lumen
         OBJECT_TYPEINFO;
 
     public:
+        /// properties token
+        static const std::string cPropertiesToken;
+
+        /// properties token packed
+        static const Hash cPropertiesTokenPacked;
+
+        /// texture type token
+        static const std::string cTextureTypeToken;
+
+        /// texture type token packed
+        static const Hash cTextureTypeTokenPacked;
+
+        /// shader type token
+        static const std::string cShaderTypeToken;
+
+        /// shader type token packed
+        static const Hash cShaderTypeTokenPacked;
+
         /// property value type: a Choice of a shader slot is an int, a Color a Vector4, a Color3 a Vector3
         using PropertyValue = std::variant<int, float, Lumen::TexturePtr, bool, Math::Vector3, Math::Vector4>;
 

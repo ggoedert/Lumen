@@ -12,6 +12,22 @@
 
 using namespace Lumen;
 
+/// Lumen Hidden namespace
+namespace Lumen::Hidden
+{
+    /// name token
+    const std::string cNameToken = std::string("Name");
+
+    /// name token packed
+    const Hash cNameTokenPacked = Serialized::PackToken(cNameToken);
+
+    /// children token, the entities nested in an entity
+    const std::string cChildrenToken = std::string("Children");
+
+    /// children token packed
+    const Hash cChildrenTokenPacked = Serialized::PackToken(cChildrenToken);
+}
+
 /// Scene::Impl class
 class Scene::Impl
 {
@@ -166,7 +182,7 @@ public:
     /// serialize an entity, with its children nested in it
     static void SerializeEntity(const Lumen::Entity &entity, Serialized::Type &out, bool packed)
     {
-        Serialized::SerializeValue(out, packed, Serialized::cNameToken, Serialized::cNameTokenPacked, std::string(entity.Name()));
+        Serialized::SerializeValue(out, packed, Hidden::cNameToken, Hidden::cNameTokenPacked, std::string(entity.Name()));
         entity.Serialize(out, packed);
 
         Serialized::Type children = Serialized::Type::array();
@@ -181,7 +197,7 @@ public:
         }
         if (!children.empty())
         {
-            Serialized::SerializeValue(out, packed, Serialized::cChildrenToken, Serialized::cChildrenTokenPacked, children);
+            Serialized::SerializeValue(out, packed, Hidden::cChildrenToken, Hidden::cChildrenTokenPacked, children);
         }
     }
 
@@ -206,7 +222,7 @@ public:
     void DeserializeEntity(const Serialized::Type &entityData, bool packed, const EntityWeakPtr &parent)
     {
         Serialized::Type name;
-        if (!Serialized::DeserializeValue(entityData, packed, Serialized::cNameToken, Serialized::cNameTokenPacked, name) || !name.is_string())
+        if (!Serialized::DeserializeValue(entityData, packed, Hidden::cNameToken, Hidden::cNameTokenPacked, name) || !name.is_string())
         {
             throw std::runtime_error("Unable to deserialize scene, an entity has no name");
         }
@@ -215,7 +231,7 @@ public:
         entity->SetParent(parent);
 
         Serialized::Type children;
-        if (Serialized::DeserializeValue(entityData, packed, Serialized::cChildrenToken, Serialized::cChildrenTokenPacked, children))
+        if (Serialized::DeserializeValue(entityData, packed, Hidden::cChildrenToken, Hidden::cChildrenTokenPacked, children))
         {
             if (!children.is_array())
             {

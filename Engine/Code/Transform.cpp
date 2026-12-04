@@ -8,6 +8,28 @@
 
 using namespace Lumen;
 
+/// Lumen Hidden namespace
+namespace Lumen::Hidden
+{
+    /// position token
+    const std::string cPositionToken = std::string("Position");
+
+    /// position token packed
+    const Hash cPositionTokenPacked = Serialized::PackToken(cPositionToken);
+
+    /// rotation token
+    const std::string cRotationToken = std::string("Rotation");
+
+    /// rotation token packed
+    const Hash cRotationTokenPacked = Serialized::PackToken(cRotationToken);
+
+    /// scale token
+    const std::string cScaleToken = std::string("Scale");
+
+    /// scale token packed
+    const Hash cScaleTokenPacked = Serialized::PackToken(cScaleToken);
+}
+
 /// Transform::Impl class
 class Transform::Impl
 {
@@ -34,21 +56,21 @@ public:
         // set position
         if (mPosition != Math::Vector3::cZero)
         {
-            Serialized::SerializeValue(out, packed, Serialized::cPositionToken, Serialized::cPositionTokenPacked,
+            Serialized::SerializeValue(out, packed, Hidden::cPositionToken, Hidden::cPositionTokenPacked,
                 std::array { mPosition.x, mPosition.y, mPosition.z });
         }
 
         // set rotation
         if (mRotation != Math::Quaternion::cIdentity)
         {
-            Serialized::SerializeValue(out, packed, Serialized::cRotationToken, Serialized::cRotationTokenPacked,
+            Serialized::SerializeValue(out, packed, Hidden::cRotationToken, Hidden::cRotationTokenPacked,
                 std::array { mRotation.x, mRotation.y, mRotation.z, mRotation.w });
         }
 
         // set scale
         if (mScale != Math::Vector3::cOne)
         {
-            Serialized::SerializeValue(out, packed, Serialized::cScaleToken, Serialized::cScaleTokenPacked,
+            Serialized::SerializeValue(out, packed, Hidden::cScaleToken, Hidden::cScaleTokenPacked,
                 std::array { mScale.x, mScale.y, mScale.z });
         }
     }
@@ -60,7 +82,7 @@ public:
 
         // get position
         mPosition = Math::Vector3::cZero;
-        if (Serialized::DeserializeValue(in, packed, Serialized::cPositionToken, Serialized::cPositionTokenPacked, value))
+        if (Serialized::DeserializeValue(in, packed, Hidden::cPositionToken, Hidden::cPositionTokenPacked, value))
         {
             if (value.size() != 3)
             {
@@ -71,7 +93,7 @@ public:
 
         // get rotation
         mRotation = Math::Quaternion::cIdentity;
-        if (Serialized::DeserializeValue(in, packed, Serialized::cRotationToken, Serialized::cRotationTokenPacked, value))
+        if (Serialized::DeserializeValue(in, packed, Hidden::cRotationToken, Hidden::cRotationTokenPacked, value))
         {
             if (value.size() != 4)
             {
@@ -82,7 +104,7 @@ public:
 
         // get scale
         mScale = Math::Vector3::cOne;
-        if (Serialized::DeserializeValue(in, packed, Serialized::cScaleToken, Serialized::cScaleTokenPacked, value))
+        if (Serialized::DeserializeValue(in, packed, Hidden::cScaleToken, Hidden::cScaleTokenPacked, value))
         {
             if (value.size() != 3)
             {

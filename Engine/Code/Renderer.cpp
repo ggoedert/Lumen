@@ -24,6 +24,16 @@
 
 using namespace Lumen;
 
+/// Lumen Hidden namespace
+namespace Lumen::Hidden
+{
+    /// materials token, the materials of a renderer, one per sub-mesh of its mesh
+    const std::string cMaterialsToken = std::string("Materials");
+
+    /// materials token packed
+    const Hash cMaterialsTokenPacked = Serialized::PackToken(cMaterialsToken);
+}
+
 /// Renderer::Impl class
 class Renderer::Impl
 {
@@ -66,7 +76,7 @@ public:
             }
             materials.push_back(reference);
         }
-        Serialized::SerializeValue(out, packed, Serialized::cMaterialsToken, Serialized::cMaterialsTokenPacked, materials);
+        Serialized::SerializeValue(out, packed, Hidden::cMaterialsToken, Hidden::cMaterialsTokenPacked, materials);
     }
 
     /// deserialize the materials, a null entry is a sub-mesh without material, a renderer without "Materials" has none
@@ -75,7 +85,7 @@ public:
         mMaterials.clear();
 
         Serialized::Type materials = {};
-        if (Serialized::DeserializeValue(in, packed, Serialized::cMaterialsToken, Serialized::cMaterialsTokenPacked, materials))
+        if (Serialized::DeserializeValue(in, packed, Hidden::cMaterialsToken, Hidden::cMaterialsTokenPacked, materials))
         {
             if (!materials.is_array())
             {

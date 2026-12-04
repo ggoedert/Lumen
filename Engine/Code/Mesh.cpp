@@ -18,6 +18,52 @@
 
 using namespace Lumen;
 
+/// Lumen Hidden namespace
+namespace Lumen::Hidden
+{
+    /// name token
+    const std::string cNameToken = std::string("Name");
+
+    /// name token packed
+    const Hash cNameTokenPacked = Serialized::PackToken(cNameToken);
+
+    /// vertices token, the vertices of a mesh
+    const std::string cVerticesToken = std::string("Vertices");
+
+    /// vertices token packed
+    const Hash cVerticesTokenPacked = Serialized::PackToken(cVerticesToken);
+
+    /// indices token, the indices of the triangles of a mesh
+    const std::string cIndicesToken = std::string("Indices");
+
+    /// indices token packed
+    const Hash cIndicesTokenPacked = Serialized::PackToken(cIndicesToken);
+
+    /// sub-meshes token, the index ranges of a mesh, each with its IndexStart, IndexCount, Name and Material
+    const std::string cSubMeshesToken = std::string("SubMeshes");
+
+    /// sub-meshes token packed
+    const Hash cSubMeshesTokenPacked = Serialized::PackToken(cSubMeshesToken);
+
+    /// index start token, the first index of a sub-mesh
+    const std::string cIndexStartToken = std::string("IndexStart");
+
+    /// index start token packed
+    const Hash cIndexStartTokenPacked = Serialized::PackToken(cIndexStartToken);
+
+    /// index count token, the number of indices of a sub-mesh
+    const std::string cIndexCountToken = std::string("IndexCount");
+
+    /// index count token packed
+    const Hash cIndexCountTokenPacked = Serialized::PackToken(cIndexCountToken);
+
+    /// material token, the key of the material of a sub-mesh in the package of its mesh
+    const std::string cMaterialToken = std::string("Material");
+
+    /// material token packed
+    const Hash cMaterialTokenPacked = Serialized::PackToken(cMaterialToken);
+}
+
 // the vertices are serialized as their bytes, eight floats each
 static_assert(std::is_trivially_copyable_v<Mesh::Vertex> && (sizeof(Mesh::Vertex) == 8 * sizeof(float)), "Mesh::Vertex must be eight packed floats");
 
@@ -67,9 +113,9 @@ public:
         const byte *vertices = reinterpret_cast<const byte *>(mData.mVertices.data());
         const byte *indices = reinterpret_cast<const byte *>(mData.mIndices.data());
         out = packed ? Serialized::Type::array() : Serialized::Type::object();
-        Serialized::SerializeValue(out, packed, Serialized::cVerticesToken, Serialized::cVerticesTokenPacked,
+        Serialized::SerializeValue(out, packed, Hidden::cVerticesToken, Hidden::cVerticesTokenPacked,
             Serialized::Type::binary(std::vector<byte>(vertices, vertices + mData.mVertices.size() * sizeof(Vertex))));
-        Serialized::SerializeValue(out, packed, Serialized::cIndicesToken, Serialized::cIndicesTokenPacked,
+        Serialized::SerializeValue(out, packed, Hidden::cIndicesToken, Hidden::cIndicesTokenPacked,
             Serialized::Type::binary(std::vector<byte>(indices, indices + mData.mIndices.size() * sizeof(uint32_t))));
 
         // the parts, a mesh of one part has none
@@ -80,19 +126,19 @@ public:
             {
                 // the name and the material only when the sub-mesh has them
                 Serialized::Type part = packed ? Serialized::Type::array() : Serialized::Type::object();
-                Serialized::SerializeValue(part, packed, Serialized::cIndexStartToken, Serialized::cIndexStartTokenPacked, subMesh.mIndexStart);
-                Serialized::SerializeValue(part, packed, Serialized::cIndexCountToken, Serialized::cIndexCountTokenPacked, subMesh.mIndexCount);
+                Serialized::SerializeValue(part, packed, Hidden::cIndexStartToken, Hidden::cIndexStartTokenPacked, subMesh.mIndexStart);
+                Serialized::SerializeValue(part, packed, Hidden::cIndexCountToken, Hidden::cIndexCountTokenPacked, subMesh.mIndexCount);
                 if (!subMesh.mName.empty())
                 {
-                    Serialized::SerializeValue(part, packed, Serialized::cNameToken, Serialized::cNameTokenPacked, subMesh.mName);
+                    Serialized::SerializeValue(part, packed, Hidden::cNameToken, Hidden::cNameTokenPacked, subMesh.mName);
                 }
                 if (!subMesh.mMaterial.empty())
                 {
-                    Serialized::SerializeValue(part, packed, Serialized::cMaterialToken, Serialized::cMaterialTokenPacked, subMesh.mMaterial);
+                    Serialized::SerializeValue(part, packed, Hidden::cMaterialToken, Hidden::cMaterialTokenPacked, subMesh.mMaterial);
                 }
                 subMeshes.push_back(std::move(part));
             }
-            Serialized::SerializeValue(out, packed, Serialized::cSubMeshesToken, Serialized::cSubMeshesTokenPacked, subMeshes);
+            Serialized::SerializeValue(out, packed, Hidden::cSubMeshesToken, Hidden::cSubMeshesTokenPacked, subMeshes);
         }
     }
 
@@ -101,8 +147,8 @@ public:
     {
         Serialized::Type vertices;
         Serialized::Type indices;
-        if (!Serialized::DeserializeValue(in, packed, Serialized::cVerticesToken, Serialized::cVerticesTokenPacked, vertices) ||
-            !Serialized::DeserializeValue(in, packed, Serialized::cIndicesToken, Serialized::cIndicesTokenPacked, indices))
+        if (!Serialized::DeserializeValue(in, packed, Hidden::cVerticesToken, Hidden::cVerticesTokenPacked, vertices) ||
+            !Serialized::DeserializeValue(in, packed, Hidden::cIndicesToken, Hidden::cIndicesTokenPacked, indices))
         {
             throw std::runtime_error("mesh data is incomplete");
         }
@@ -133,7 +179,7 @@ public:
 
         // the parts, each with its IndexStart and IndexCount, a Name and a Material when it has them
         Serialized::Type subMeshes;
-        if (Serialized::DeserializeValue(in, packed, Serialized::cSubMeshesToken, Serialized::cSubMeshesTokenPacked, subMeshes))
+        if (Serialized::DeserializeValue(in, packed, Hidden::cSubMeshesToken, Hidden::cSubMeshesTokenPacked, subMeshes))
         {
             if (!subMeshes.is_array())
             {
@@ -146,13 +192,13 @@ public:
                 Serialized::Type count;
                 Serialized::Type name = "";
                 Serialized::Type material = "";
-                if (!Serialized::DeserializeValue(part, packed, Serialized::cIndexStartToken, Serialized::cIndexStartTokenPacked, start) ||
-                    !Serialized::DeserializeValue(part, packed, Serialized::cIndexCountToken, Serialized::cIndexCountTokenPacked, count))
+                if (!Serialized::DeserializeValue(part, packed, Hidden::cIndexStartToken, Hidden::cIndexStartTokenPacked, start) ||
+                    !Serialized::DeserializeValue(part, packed, Hidden::cIndexCountToken, Hidden::cIndexCountTokenPacked, count))
                 {
                     throw std::runtime_error("mesh sub-mesh has no index range");
                 }
-                Serialized::DeserializeValue(part, packed, Serialized::cNameToken, Serialized::cNameTokenPacked, name);
-                Serialized::DeserializeValue(part, packed, Serialized::cMaterialToken, Serialized::cMaterialTokenPacked, material);
+                Serialized::DeserializeValue(part, packed, Hidden::cNameToken, Hidden::cNameTokenPacked, name);
+                Serialized::DeserializeValue(part, packed, Hidden::cMaterialToken, Hidden::cMaterialTokenPacked, material);
                 if (!start.is_number_unsigned() || !count.is_number_unsigned() || !name.is_string() || !material.is_string())
                 {
                     throw std::runtime_error("mesh sub-mesh is invalid");

@@ -12,6 +12,22 @@
 
 using namespace Lumen;
 
+/// Lumen Hidden namespace
+namespace Lumen::Hidden
+{
+    /// transform token
+    const std::string cTransformToken = std::string("Transform");
+
+    /// transform token packed
+    const Hash cTransformTokenPacked = Serialized::PackToken(cTransformToken);
+
+    /// components token
+    const std::string cComponentsToken = std::string("Components");
+
+    /// components token packed
+    const Hash cComponentsTokenPacked = Serialized::PackToken(cComponentsToken);
+}
+
 /// Entity::Impl class
 class Entity::Impl
 {
@@ -35,7 +51,7 @@ public:
         mTransform->Serialize(outTransform, packed);
         if (!outTransform.empty())
         {
-            Serialized::SerializeValue(out, packed, Serialized::cTransformToken, Serialized::cTransformTokenPacked, outTransform);
+            Serialized::SerializeValue(out, packed, Hidden::cTransformToken, Hidden::cTransformTokenPacked, outTransform);
         }
 
         // get components
@@ -48,7 +64,7 @@ public:
         }
         if (!outComponents.empty())
         {
-            Serialized::SerializeValue(out, packed, Serialized::cComponentsToken, Serialized::cComponentsTokenPacked, outComponents);
+            Serialized::SerializeValue(out, packed, Hidden::cComponentsToken, Hidden::cComponentsTokenPacked, outComponents);
         }
 
         // if empty, set to object
@@ -63,13 +79,13 @@ public:
     {
         // get transform
         Serialized::Type inTransform = {};
-        Serialized::DeserializeValue(in, packed, Serialized::cTransformToken, Serialized::cTransformTokenPacked, inTransform);
+        Serialized::DeserializeValue(in, packed, Hidden::cTransformToken, Hidden::cTransformTokenPacked, inTransform);
         mTransform->Deserialize(inTransform, packed);
 
         // get components
         mComponents.clear();
         Serialized::Type inComponents = {};
-        if (Serialized::DeserializeValue(in, packed, Serialized::cComponentsToken, Serialized::cComponentsTokenPacked, inComponents))
+        if (Serialized::DeserializeValue(in, packed, Hidden::cComponentsToken, Hidden::cComponentsTokenPacked, inComponents))
         {
             if (packed)
             {

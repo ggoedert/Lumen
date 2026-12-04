@@ -12,6 +12,16 @@
 
 using namespace Lumen;
 
+/// Lumen Hidden namespace
+namespace Lumen::Hidden
+{
+    /// mesh type token
+    const std::string cMeshTypeToken = std::string("Mesh");
+
+    /// mesh type token packed
+    const Hash cMeshTypeTokenPacked = Serialized::PackToken(cMeshTypeToken);
+}
+
 /// Geometry::Impl class
 class Geometry::Impl
 {
@@ -37,7 +47,7 @@ public:
             out = Serialized::Type::object();
             return;
         }
-        Serialized::SerializeValue(out, packed, Serialized::cMeshTypeToken, Serialized::cMeshTypeTokenPacked, reference);
+        Serialized::SerializeValue(out, packed, Hidden::cMeshTypeToken, Hidden::cMeshTypeTokenPacked, reference);
     }
 
     /// deserialize
@@ -47,7 +57,7 @@ public:
 
         // load mesh, a geometry serialized without a mesh has none
         Serialized::Type reference = {};
-        if (!Serialized::DeserializeValue(in, packed, Serialized::cMeshTypeToken, Serialized::cMeshTypeTokenPacked, reference))
+        if (!Serialized::DeserializeValue(in, packed, Hidden::cMeshTypeToken, Hidden::cMeshTypeTokenPacked, reference))
         {
             return;
         }
