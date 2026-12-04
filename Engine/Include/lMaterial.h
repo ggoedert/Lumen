@@ -42,8 +42,7 @@ namespace Lumen
         [[nodiscard]] bool SupportsLibrary() const override;
 
 #ifdef EDITOR
-        /// stamp an import of the material would have now, for a material inside a package (a glTF file), from its importer and the meta of
-        /// its asset info, HASH_INVALID for a material file, which is not imported
+        /// stamp an import of the material would have now: in a package, container file, from its importer and asset info meta; HASH_INVALID for a material file (not imported)
         [[nodiscard]] Hash ImportStamp() const override;
 #endif
 
@@ -68,8 +67,7 @@ namespace Lumen
         /// get property, only one the material sets
         [[nodiscard]] Expected<PropertyValue> GetProperty(std::string_view name) const;
 
-        /// get the value of a property: the one the material sets, else the default of the slot of its shader, an error when neither has it
-        /// (a texture slot left unset is an empty TexturePtr)
+        /// get a property value: the one the material sets, else the default of its shader slot, an error when neither has it (an unset texture slot is an empty TexturePtr)
         [[nodiscard]] Expected<PropertyValue> GetValue(std::string_view name) const;
 
         /// get shader

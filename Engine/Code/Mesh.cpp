@@ -78,7 +78,19 @@ public:
             Serialized::Type subMeshes = Serialized::Type::array();
             for (const SubMesh &subMesh : mData.mSubMeshes)
             {
-                subMeshes.push_back(Serialized::Type::array({ subMesh.mIndexStart, subMesh.mIndexCount, subMesh.mName }));
+                // the name and the material only when the sub-mesh has them
+                Serialized::Type part = packed ? Serialized::Type::array() : Serialized::Type::object();
+                Serialized::SerializeValue(part, packed, Serialized::cIndexStartToken, Serialized::cIndexStartTokenPacked, subMesh.mIndexStart);
+                Serialized::SerializeValue(part, packed, Serialized::cIndexCountToken, Serialized::cIndexCountTokenPacked, subMesh.mIndexCount);
+                if (!subMesh.mName.empty())
+                {
+                    Serialized::SerializeValue(part, packed, Serialized::cNameToken, Serialized::cNameTokenPacked, subMesh.mName);
+                }
+                if (!subMesh.mMaterial.empty())
+                {
+                    Serialized::SerializeValue(part, packed, Serialized::cMaterialToken, Serialized::cMaterialTokenPacked, subMesh.mMaterial);
+                }
+                subMeshes.push_back(std::move(part));
             }
             Serialized::SerializeValue(out, packed, Serialized::cSubMeshesToken, Serialized::cSubMeshesTokenPacked, subMeshes);
         }
@@ -119,7 +131,7 @@ public:
             }
         }
 
-        // the parts, each [start, count, name]
+        // the parts, each with its IndexStart and IndexCount, a Name and a Material when it has them
         Serialized::Type subMeshes;
         if (Serialized::DeserializeValue(in, packed, Serialized::cSubMeshesToken, Serialized::cSubMeshesTokenPacked, subMeshes))
         {
@@ -127,14 +139,25 @@ public:
             {
                 throw std::runtime_error("mesh sub-meshes are invalid");
             }
-            for (const Serialized::Type &subMesh : subMeshes)
+            for (const Serialized::Type &part : subMeshes)
             {
-                if (!subMesh.is_array() || (subMesh.size() != 3) || !subMesh[0].is_number_unsigned() || !subMesh[1].is_number_unsigned() ||
-                    !subMesh[2].is_string())
+                // the range is required, the name and the material are empty when missing, a field of the wrong type is an error
+                Serialized::Type start;
+                Serialized::Type count;
+                Serialized::Type name = "";
+                Serialized::Type material = "";
+                if (!Serialized::DeserializeValue(part, packed, Serialized::cIndexStartToken, Serialized::cIndexStartTokenPacked, start) ||
+                    !Serialized::DeserializeValue(part, packed, Serialized::cIndexCountToken, Serialized::cIndexCountTokenPacked, count))
+                {
+                    throw std::runtime_error("mesh sub-mesh has no index range");
+                }
+                Serialized::DeserializeValue(part, packed, Serialized::cNameToken, Serialized::cNameTokenPacked, name);
+                Serialized::DeserializeValue(part, packed, Serialized::cMaterialToken, Serialized::cMaterialTokenPacked, material);
+                if (!start.is_number_unsigned() || !count.is_number_unsigned() || !name.is_string() || !material.is_string())
                 {
                     throw std::runtime_error("mesh sub-mesh is invalid");
                 }
-                data.mSubMeshes.push_back({ subMesh[0].get<uint32_t>(), subMesh[1].get<uint32_t>(), subMesh[2].get<std::string>() });
+                data.mSubMeshes.push_back({ start.get<uint32_t>(), count.get<uint32_t>(), name.get<std::string>(), material.get<std::string>() });
             }
         }
 

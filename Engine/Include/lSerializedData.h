@@ -195,11 +195,29 @@ namespace Lumen
         /// indices token packed
         extern const Hash cIndicesTokenPacked;
 
-        /// sub-meshes token, the index ranges of a mesh, each [start, count, name]
+        /// sub-meshes token, the index ranges of a mesh, each with its IndexStart, IndexCount, Name and Material
         extern const std::string cSubMeshesToken;
 
         /// sub-meshes token packed
         extern const Hash cSubMeshesTokenPacked;
+
+        /// index start token, the first index of a sub-mesh
+        extern const std::string cIndexStartToken;
+
+        /// index start token packed
+        extern const Hash cIndexStartTokenPacked;
+
+        /// index count token, the number of indices of a sub-mesh
+        extern const std::string cIndexCountToken;
+
+        /// index count token packed
+        extern const Hash cIndexCountTokenPacked;
+
+        /// material token, the key of the material of a sub-mesh in the package of its mesh
+        extern const std::string cMaterialToken;
+
+        /// material token packed
+        extern const Hash cMaterialTokenPacked;
 
         /// materials token, the materials of a renderer, one per sub-mesh of its mesh
         extern const std::string cMaterialsToken;

@@ -214,8 +214,7 @@ private:
                 Dot(offset, Cross(mRight, mUp)) / mDeterminant);
         }
 
-        /// length in the world that covers a number of pixels of the view at the depth of a world position, false when the position is not
-        /// in front of the camera
+        /// length in the world that covers a number of pixels of the view at the depth of a world position, false when the position is not in front of the camera
         bool PixelsToWorld(const Math::Vector3 &position, float pixels, float &length) const
         {
             const float depth = ToCamera(position).z;
@@ -246,9 +245,8 @@ private:
         float mHeight = 0.f;
     };
 
-    /// draw the frustum of the camera of the selected entity, the volume it sees: the small rectangle of its near plane, the large one of
-    /// its far plane and the four edges between them, drawn in the view of the panel with the scene, dimmer where an object is in front of it,
-    /// nothing is drawn when the selection is no entity with a camera
+    /// draw the frustum of the camera of the selected entity, the volume it sees: the small rectangle of its near plane, the large one of its far plane and the four edges
+    /// between them, drawn in the view of the panel with the scene, dimmer where an object is in front of it, nothing is drawn when the selection is no entity with a camera
     void RunSelectedCamera(Engine &engine, float panelAspect)
     {
         EntityPtr entity = mSelectedEntity.lock();
@@ -424,8 +422,7 @@ private:
         }
     }
 
-    /// a text drawn as sprites of the glyphs of a font, at a position of the world, with a size in pixels and the corner of the text in
-    /// pixels from the position
+    /// a text drawn as sprites of the glyphs of a font, at a position of the world, with a size in pixels and the corner of the text in pixels from the position
     struct GizmoText
     {
         /// font of the text, and its size in pixels

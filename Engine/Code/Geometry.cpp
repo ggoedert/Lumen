@@ -94,8 +94,7 @@ public:
         properties.push_back(EditorProperty::MakeAsset(sMeshProperty, Mesh::Type(), mMesh ? mMesh->Path().generic_string() : std::string()));
     }
 
-    /// apply a property that was changed in the editor, the mesh at the path is loaded, the one in use stays when it does not load,
-    /// an empty path leaves no mesh
+    /// apply a property that was changed in the editor, the mesh at the path is loaded, the one in use stays when it does not load, an empty path leaves no mesh
     bool SetEditorProperty(const EditorProperty &property)
     {
         const std::string *path = std::get_if<std::string>(&property.mValue);
@@ -167,7 +166,7 @@ void Geometry::GetEditorProperties(EditorProperties &properties) const
     mImpl->GetEditorProperties(properties);
 }
 
-/// apply a property that was changed in the editor, a new mesh fits the materials of the renderer of the entity to its sub-meshes
+/// apply a property that was changed in the editor, the renderer of the entity takes the materials of a new mesh, an entity without one only gets the mesh
 bool Geometry::SetEditorProperty(const EditorProperty &property)
 {
     if (!mImpl->SetEditorProperty(property))
@@ -179,7 +178,7 @@ bool Geometry::SetEditorProperty(const EditorProperty &property)
     const RendererPtr renderer = entity ? std::static_pointer_cast<Renderer>(entity->Component(Renderer::Type()).lock()) : nullptr;
     if (mesh && renderer)
     {
-        renderer->FitMaterials(mesh->SubMeshCount());
+        renderer->UseMeshMaterials(mesh);
     }
     return true;
 }

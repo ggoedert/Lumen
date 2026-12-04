@@ -19,6 +19,18 @@ namespace Lumen
         CLASS_NO_COPY_MOVE(BuiltinResources);
 
     public:
+        /// path of the builtin sphere mesh
+        static constexpr const char *sSphereMeshPath = "|Procedural|Sphere";
+
+        /// path of the builtin checker texture
+        static constexpr const char *sCheckerTexturePath = "|Procedural|Checker-Gray";
+
+        /// path of the builtin standard shader
+        static constexpr const char *sStandardShaderPath = "|Procedural|Standard";
+
+        /// path of the builtin default material
+        static constexpr const char *sDefaultMaterialPath = "|Procedural|Default-Material";
+
         /// creates a smart pointer version of the default resources
         static AssetFactoryPtr MakePtr(float priority);
 

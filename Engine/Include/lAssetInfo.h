@@ -47,9 +47,7 @@ namespace Lumen
             return empty;
         }
 
-        /// stamp of what the asset is made from, its Library entry stores it and is up to date while the stamp is the same: by default the last
-        /// write time and the size of the source file (the package of a sub-asset, so its sub-assets are out of date with it), null when the
-        /// source is no file
+        /// stamp of the asset source, its entry is current while it holds: by default the source file write time and size (a sub-asset uses its package), null if no file
         [[nodiscard]] virtual Serialized::Type SourceStamp() const;
 
         /// stamp of a source file, its last write time and its size, null when it is no file

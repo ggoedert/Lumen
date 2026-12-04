@@ -486,8 +486,7 @@ namespace Lumen::Hidden
             return assetInfoPtr;
         }
 
-        /// create the asset info of a sub-asset, from its entry in the .info file of its package, with the importer settings of the package
-        /// under its own
+        /// create the asset info of a sub-asset, from its entry in the .info file of its package, with the importer settings of the package under its own
         Expected<AssetInfoPtr> GetSubAssetInfo(const std::string &key)
         {
             auto uuidIt = mAssetUUIDs.find(key);
@@ -922,8 +921,7 @@ namespace Lumen::Hidden
         }
 
         /// update the sub-asset entries of a package to what its source holds now: a key that is still there keeps its UUID and its meta, a new
-        /// key gets a new UUID, an entry whose key is gone is dropped (its Library entry with it), the .info file is written only when the
-        /// entries changed
+        /// key gets a new UUID, an entry whose key is gone is dropped (its Library entry with it), the .info file is written only when the entries changed
         void SyncSubAssets(const std::string &path)
         {
             const std::string key = Normalize(path);

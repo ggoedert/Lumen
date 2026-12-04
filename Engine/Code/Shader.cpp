@@ -14,8 +14,7 @@ namespace Lumen::Hidden
     /// names of the alpha modes of the standard shader, those of glTF
     static constexpr const char *cAlphaModes[] = { "Opaque", "Mask", "Blend" };
 
-    /// slots of the standard shader, the core material of glTF by its names, every texture is optional, metallic is 0 by default (glTF has
-    /// 1) so a new material is not a metal, an imported one sets it
+    /// slots of the standard shader, the core material by its names, every texture is optional, metallic is 0 by default so a new material is not a metal, imported one sets it
     static const Shader::Slot cStandardSlots[] =
     {
         { "baseColor",            Shader::Slot::Kind::Color,   Math::Vector4(1.f, 1.f, 1.f, 1.f) },

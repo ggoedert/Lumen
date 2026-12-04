@@ -1,6 +1,6 @@
 //==============================================================================================================================================================================
 /// \file
-/// \brief     glTF importer, glTF 2.0 files read with cgltf as packages of their images, materials and meshes, editor only
+/// \brief     glTF importer, glTF 2.0 files (.glb, .gltf) read by cgltf as packages: `Texture/<image>`, `Material/<material>`, `Mesh/<mesh>` by name (index if none)
 /// \copyright Copyright (c) Gustavo Goedert. All rights reserved.
 //==============================================================================================================================================================================
 #ifdef EDITOR
@@ -12,6 +12,7 @@
 #include "lAssetPath.h"
 #include "lGltfLib.h"
 #include "lFileSystem.h"
+#include "lBuiltinResources.h"
 #include "lDebugLog.h"
 
 /// \cond
@@ -119,9 +120,8 @@ namespace Lumen::Hidden
         /// constructs a builder, the scale applies to every position
         explicit GltfMeshBuilder(float scale) : mScale(scale) {}
 
-        /// add the primitives of a mesh, transformed by a column major matrix, grouped by their material: each group is one sub-mesh, in the
-        /// order its material first appears, named after the key of the material in the file ("Material/Rubber" names it Rubber), the
-        /// primitives without material are the group "Default"
+        /// add the primitives of a mesh, transformed by a column major matrix, grouped by their material: each group is one sub-mesh, in the order its material first appears,
+        /// named after the key of the material in the file ("Material/Rubber" names it Rubber), the primitives without material are the group "Default"
         void AddMesh(const cgltf_data &data, const cgltf_mesh &mesh, const float *matrix, const std::vector<std::string> &materialKeys)
         {
             std::vector<const cgltf_material *> materials;
@@ -147,12 +147,14 @@ namespace Lumen::Hidden
                 if (mData.mIndices.size() > start)
                 {
                     std::string name = "Default";
+                    std::string key;
                     if (material)
                     {
-                        const std::string &key = materialKeys[cgltf_material_index(&data, material)];
+                        key = materialKeys[cgltf_material_index(&data, material)];
                         name = key.substr(key.find('/') + 1);
                     }
-                    mData.mSubMeshes.push_back({ static_cast<uint32_t>(start), static_cast<uint32_t>(mData.mIndices.size() - start), std::move(name) });
+                    mData.mSubMeshes.push_back({ static_cast<uint32_t>(start), static_cast<uint32_t>(mData.mIndices.size() - start), std::move(name),
+                        std::move(key) });
                 }
             }
         }
@@ -385,8 +387,7 @@ namespace Lumen::Hidden
         return data;
     }
 
-    /// the keys of the sub-assets of a glTF file, by the index of the image, the material and the mesh in the file, an image whose pixels are
-    /// not in the file has an empty key
+    /// the keys of the sub-assets of a glTF file, by the index of the image, the material and the mesh in the file, an image whose pixels are not in the file has an empty key
     struct GltfKeys
     {
         /// keys of the images, "Texture/<image>"
@@ -399,8 +400,7 @@ namespace Lumen::Hidden
         std::vector<std::string> mMeshes;
     };
 
-    /// whether the pixels of an image are in the file, in a buffer view or a data URI, an image a .gltf refers to by its file name is an asset of
-    /// its own
+    /// whether the pixels of an image are in the file, in a buffer view or a data URI, an image a .gltf refers to by its file name is an asset of its own
     static bool GltfImageInFile(const cgltf_image &image)
     {
         return image.buffer_view || (image.uri && (std::strncmp(image.uri, "data:", 5) == 0));
@@ -488,6 +488,9 @@ namespace Lumen::Hidden
 /// list the sub-assets of a glTF file: each image whose pixels are in the file, each material and each mesh
 Expected<PackageImporter::Contents> GltfImporter::List(const std::filesystem::path &path, const Serialized::Type &settings)
 {
+    /// list the sub-assets of a glTF file: each image whose pixels are in the file (an image a .gltf refers to by its file name is an asset of its own),
+    /// each material and each mesh
+
     // the structure of the file is enough, its buffers are not read
     auto dataExpected = Hidden::GltfOpen(path.generic_string(), false, false);
     if (!dataExpected)
@@ -515,10 +518,12 @@ Expected<PackageImporter::Contents> GltfImporter::List(const std::filesystem::pa
     return contents;
 }
 
-/// import the "Mesh/<mesh>" sub-asset of a glTF file, its primitives as one mesh in its own space, in the left handed space of the engine, one
-/// sub-mesh per material of its primitives
+/// import the "Mesh/<mesh>" sub-asset of a glTF file, its primitives as one mesh in its own space, one sub-mesh per material of its primitives
 Expected<Mesh::Data> GltfImporter::Import(const std::filesystem::path &path, const Serialized::Type &settings)
 {
+    /// import the "Mesh/<mesh>" sub-asset of a glTF file, its primitives as one mesh in its own space (no node transform) and in the left handed space of the engine,
+    /// one sub-mesh per material of its primitives, named after the material and keeping its key, the settings have its Scale (the one of the package applies to every mesh)
+
     const std::string sourceString = AssetPath::SourcePath(path).generic_string();
     if (!AssetPath::IsSubAsset(path))
     {
@@ -606,6 +611,9 @@ Expected<Texture::Data> GltfImporter::ImportTexture(const std::filesystem::path 
 /// import the "Material/<material>" sub-asset of a glTF file, as the data of a .material file
 Expected<Serialized::Type> GltfImporter::ImportMaterial(const std::filesystem::path &path, const Serialized::Type &settings)
 {
+    /// import the "Material/<material>" sub-asset of a glTF file, as the data of a .material file: the standard shader with the slots of
+    /// the glTF material, every factor, and each texture it has (the builtin checker for one that is not an asset)
+
     const std::filesystem::path source = AssetPath::SourcePath(path);
     auto dataExpected = Hidden::GltfOpen(source.generic_string(), false, false);
     if (!dataExpected)
@@ -622,8 +630,8 @@ Expected<Serialized::Type> GltfImporter::ImportMaterial(const std::filesystem::p
     const cgltf_material &material = data.materials[index];
 
     // the standard shader, and the checker that marks a texture that is not an asset, are builtin assets referenced by their UUID
-    auto shaderInfo = AssetManager::GetAssetInfo("|Procedural|Standard");
-    auto checkerInfo = AssetManager::GetAssetInfo("|Procedural|Checker-Gray");
+    auto shaderInfo = AssetManager::GetAssetInfo(BuiltinResources::sStandardShaderPath);
+    auto checkerInfo = AssetManager::GetAssetInfo(BuiltinResources::sCheckerTexturePath);
     if (!shaderInfo || !checkerInfo)
     {
         return Expected<Serialized::Type>::Unexpected("The builtin shader or texture of an imported material is not registered");

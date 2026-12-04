@@ -20,8 +20,7 @@ namespace Lumen
     CLASS_PTR_DEF(EditorSelection);
     CLASS_WEAK_PTR_DEF(Entity);
 
-    /// EditorSelection class, what is selected in the editor, an entity of the scene or an asset, never both, the editor makes one
-    /// and its panels share it
+    /// EditorSelection class, what is selected in the editor, an entity of the scene or an asset, never both, the editor makes one and its panels share it
     class EditorSelection
     {
         CLASS_NO_COPY_MOVE(EditorSelection);

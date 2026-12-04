@@ -14,8 +14,7 @@
 /// Lumen namespace
 namespace Lumen
 {
-    /// HandleTable class, a handle holds the slot of its item and the generation of that slot, the handle of a removed item is not found again
-    /// even when its slot holds another item
+    /// HandleTable class, holds the slot of its item and the generation of that slot, the handle of removed item is not found again even when its slot holds another item
     template<typename T>
     class HandleTable
     {

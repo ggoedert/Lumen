@@ -23,8 +23,7 @@
 /// Lumen namespace
 namespace Lumen
 {
-    /// PackageImporter namespace, the importers that list the sub-assets of a package, chosen by its extension, each sub-asset is then imported by
-    /// the importer of its type registered for the same extension (TextureImporter, MaterialImporter, MeshImporter)
+    /// PackageImporter namespace, importers listing package sub-assets by extension; each is imported by its type importer for the extension (Texture/Material/MeshImporter)
     namespace PackageImporter
     {
         /// an asset inside a package

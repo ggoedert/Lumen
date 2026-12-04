@@ -60,8 +60,7 @@ namespace Lumen
         [[nodiscard]] bool SupportsLibrary() const override;
 
 #ifdef EDITOR
-        /// stamp an import of the texture would have now, from the importer of its path and the meta of its asset info, HASH_INVALID for a
-        /// builtin texture
+        /// stamp an import of the texture would have now, from the importer of its path and the meta of its asset info, HASH_INVALID for a builtin texture
         [[nodiscard]] Hash ImportStamp() const override;
 
         /// list the size of the texture for the editor, read only, a texture has nothing to edit

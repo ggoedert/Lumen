@@ -14,8 +14,7 @@ namespace Lumen
     CLASS_PTR_DEF(FileInfo);
     CLASS_WEAK_PTR_DEF(FileInfo);
 
-    /// FileInfo class, the asset info of an asset that comes from a file system (kept in the .info file next to its source), or that a game build
-    /// recreates from the asset info stored in a Library entry
+    /// FileInfo class, asset info of an asset from a file system (kept in the .info file next to its source), or recreated by a game build from the info in a Library entry
     class FileInfo : public AssetInfo
     {
         CLASS_NO_DEFAULT_CTOR(FileInfo);

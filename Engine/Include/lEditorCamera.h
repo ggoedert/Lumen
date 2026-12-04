@@ -11,8 +11,7 @@
 /// Lumen namespace
 namespace Lumen
 {
-    /// EditorCamera class, the camera of a Scene panel of the editor: it is no component of an entity, so it is not in the hierarchy,
-    /// not saved with the scene and not in a game build, it keeps its own position and direction, that the panel moves and turns
+    /// EditorCamera class, camera of an editor Scene panel, not an entity component (so not in the hierarchy, scene file or game build); the panel moves and turns it
     class EditorCamera : public CameraBase
     {
         CLASS_NO_COPY_MOVE(EditorCamera);

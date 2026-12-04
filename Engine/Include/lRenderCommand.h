@@ -12,8 +12,7 @@ namespace Lumen
 {
     CLASS_UNIQUE_PTR_DEF(RenderCommand);
 
-    /// parts of what a command draws over the scene that are drawn: the part the scene is in front of is the hidden part, the rest the
-    /// visible part, and what is drawn over the scene hides nothing
+    /// parts that are drawn of what a command draws over the scene (it hides nothing): the hidden part is the one the scene is in front of, the visible part the rest
     enum class DrawMode { Normal, Hidden, All };
 
     /// whether a mode draws the visible part

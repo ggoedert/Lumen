@@ -84,8 +84,7 @@ namespace Lumen
         /// register the asset type stored in files with the given extension
         void RegisterType(std::string_view extension, HashType type);
 
-        /// register the extension of a package, a source file that holds several assets (its sub-assets, "<package>|<key>"), the entries of its
-        /// sub-assets are in its .info file, a package has no asset of its own (no RegisterType for its extension)
+        /// register a package extension: file of several sub-assets ("<package>|<key>") listed in its .info file, with no asset of its own (no RegisterType for the extension)
         void RegisterPackage(std::string_view extension);
 
         /// scan assets

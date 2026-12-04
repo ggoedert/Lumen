@@ -8,8 +8,14 @@
 #include "lEditorHierarchy.h"
 #include "lEditorSelection.h"
 #include "lImGuiLib.h"
+#include "lEditorContent.h"
 #include "lEntity.h"
 #include "lSceneManager.h"
+#include "lAssetManager.h"
+#include "lAssetPath.h"
+#include "lGeometry.h"
+#include "lRenderer.h"
+#include "lMesh.h"
 
 using namespace Lumen;
 
@@ -61,11 +67,8 @@ public:
                 const bool open = ImGui::TreeNodeEx("##Scene", ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth,
                     "%s", sceneName.c_str());
 
-                // an entity dropped on the scene becomes a root
-                if (AcceptEntityDrop())
-                {
-                    mAction = { Action::Type::Parent, mDragged, {} };
-                }
+                // an entity dropped on the scene becomes a root, a mesh or a package dropped on it is placed as a root
+                RunDropTarget({});
                 if (ImGui::BeginPopupContextItem())
                 {
                     RunCreateMenu();
@@ -120,7 +123,7 @@ private:
     struct Action
     {
         /// kind of change
-        enum class Type { None, Create, Destroy, Parent };
+        enum class Type { None, Create, Destroy, Parent, CreateFromAsset };
 
         /// kind of change
         Type mType = Type::None;
@@ -130,6 +133,9 @@ private:
 
         /// parent of the entity that is created or gets a parent, empty for a root
         EntityWeakPtr mParent;
+
+        /// path of the mesh or the package an entity is created from
+        std::string mPath;
     };
 
     /// run the node of an entity and of its children
@@ -163,10 +169,7 @@ private:
             ImGui::TextUnformatted(name.data(), name.data() + name.size());
             ImGui::EndDragDropSource();
         }
-        if (AcceptEntityDrop())
-        {
-            mAction = { Action::Type::Parent, mDragged, entity };
-        }
+        RunDropTarget(entity);
 
         if (ImGui::BeginPopupContextItem())
         {
@@ -205,16 +208,106 @@ private:
         }
     }
 
-    /// whether the dragged entity was dropped on the last item
-    bool AcceptEntityDrop()
+    /// the last item as a drop target: a dragged entity becomes a child of the parent, a dragged mesh or package is placed under it, the parent is empty for the scene (a root)
+    void RunDropTarget(const EntityWeakPtr &parent)
     {
-        bool dropped = false;
-        if (ImGui::BeginDragDropTarget())
+        // an asset is taken only when it can be placed, another one is not
+        const ImGuiPayload *dragged = ImGui::GetDragDropPayload();
+        const bool placeable = dragged && dragged->IsDataType(EditorContent::AssetPayload()) && dragged->Data &&
+            CanPlace(static_cast<const char *>(dragged->Data));
+        if (!ImGui::BeginDragDropTarget())
         {
-            dropped = (ImGui::AcceptDragDropPayload(sPayload) != nullptr);
-            ImGui::EndDragDropTarget();
+            return;
         }
-        return dropped;
+        if (ImGui::AcceptDragDropPayload(sPayload))
+        {
+            mAction = { Action::Type::Parent, mDragged, parent, {} };
+        }
+        else if (const ImGuiPayload *payload = placeable ? ImGui::AcceptDragDropPayload(EditorContent::AssetPayload()) : nullptr)
+        {
+            mAction = { Action::Type::CreateFromAsset, {}, parent, static_cast<const char *>(payload->Data) };
+        }
+        ImGui::EndDragDropTarget();
+    }
+
+    /// whether an asset can be placed in the scene: a mesh, or a package (its meshes)
+    static bool CanPlace(const std::filesystem::path &path)
+    {
+        return (AssetManager::GetAssetType(path) == Mesh::Type()) || AssetManager::IsPackage(path);
+    }
+
+    /// name of the entity of a mesh, the last part of its path ("RubberDuck" for "Assets/duck.glb|Mesh/RubberDuck", "Sphere" for a builtin)
+    static std::string MeshEntityName(const std::string &path)
+    {
+        const size_t separator = path.find_last_of("/|");
+        return (separator == std::string::npos) ? path : path.substr(separator + 1);
+    }
+
+    /// create the entity of a mesh under a parent, with a geometry that holds the mesh and a renderer that takes its materials, nullptr when the mesh does not load
+    static EntityPtr CreateMeshEntity(Scene &scene, const std::string &path, std::string_view name, const EntityWeakPtr &parent)
+    {
+        Expected<AssetPtr> meshExp = AssetManager::Load(Mesh::Type(), path);
+        if (!meshExp.HasValue())
+        {
+            DebugLog::Warning("Unable to load mesh {}, {}", path, meshExp.Error());
+            return nullptr;
+        }
+        const MeshPtr mesh = static_pointer_cast<Mesh>(meshExp.Value());
+        EntityPtr entity = scene.CreateEntity(name).lock();
+        if (!entity)
+        {
+            return nullptr;
+        }
+        entity->SetParent(parent);
+        if (GeometryPtr geometry = std::static_pointer_cast<Geometry>(entity->AddComponent(Geometry::Type()).lock()))
+        {
+            geometry->SetMesh(mesh);
+        }
+        if (RendererPtr renderer = std::static_pointer_cast<Renderer>(entity->AddComponent(Renderer::Type()).lock()))
+        {
+            renderer->UseMeshMaterials(mesh);
+        }
+        return entity;
+    }
+
+    /// create the entities of a dropped asset under a parent: a mesh is one entity, a package of one mesh is one entity named after the file, a package of several is
+    /// an entity named after the file with one child per mesh (all at its origin until the nodes of a glTF file are imported), nullptr when nothing is created
+    static EntityPtr CreateFromAsset(Scene &scene, const std::string &path, const EntityWeakPtr &parent)
+    {
+        if (!AssetManager::IsPackage(path))
+        {
+            return CreateMeshEntity(scene, path, MeshEntityName(path), parent);
+        }
+
+        std::vector<std::string> meshes;
+        for (const std::string &subAsset : AssetManager::ListSubAssets(path))
+        {
+            if (AssetManager::GetAssetType(subAsset) == Mesh::Type())
+            {
+                meshes.push_back(subAsset);
+            }
+        }
+        const std::string name = std::filesystem::path(path).stem().string();
+        if (meshes.empty())
+        {
+            DebugLog::Warning("{} has no mesh to place", path);
+            return nullptr;
+        }
+        if (meshes.size() == 1)
+        {
+            return CreateMeshEntity(scene, meshes.front(), name, parent);
+        }
+        EntityPtr root = scene.CreateEntity(name).lock();
+        if (!root)
+        {
+            return nullptr;
+        }
+        root->SetParent(parent);
+        for (const std::string &mesh : meshes)
+        {
+            CreateMeshEntity(scene, mesh, MeshEntityName(mesh), root);
+        }
+        return root;
     }
 
     /// apply the change asked from the tree
@@ -253,6 +346,13 @@ private:
                     }
                 }
                 entity->SetParent(action.mParent);
+            }
+            break;
+
+        case Action::Type::CreateFromAsset:
+            if (EntityPtr entity = CreateFromAsset(scene, action.mPath, action.mParent))
+            {
+                mSelection->Select(entity);
             }
             break;
 

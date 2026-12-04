@@ -20,24 +20,19 @@
 /// Lumen namespace
 namespace Lumen
 {
-    /// GltfImporter namespace, glTF 2.0 files (.glb, and .gltf with embedded or separate buffers) read with cgltf, each one a package: its sub-assets
-    /// are "Texture/<image>", "Material/<material>" and "Mesh/<mesh>", named by their name in the file (their index when they have none)
+    /// GltfImporter namespace, glTF 2.0 files, each one a package: sub-assets are "Texture/<image>", "Material/<material>" and "Mesh/<mesh>", named by their name in the file
     namespace GltfImporter
     {
-        /// list the sub-assets of a glTF file: each image whose pixels are in the file (an image a .gltf refers to by its file name is an asset of
-        /// its own), each material and each mesh
+        /// list the sub-assets of a glTF file: each image whose pixels are in the file, each material and each mesh
         [[nodiscard]] Expected<PackageImporter::Contents> List(const std::filesystem::path &path, const Serialized::Type &settings);
 
-        /// import the "Mesh/<mesh>" sub-asset of a glTF file, its primitives as one mesh in its own space (no node transform) and in the left
-        /// handed space of the engine, one sub-mesh per material of its primitives, named after the material, the settings have its Scale (the one
-        /// of the package applies to every mesh)
+        /// import the "Mesh/<mesh>" sub-asset of a glTF file, its primitives as one mesh in its own space, one sub-mesh per material of its primitives
         [[nodiscard]] Expected<Mesh::Data> Import(const std::filesystem::path &path, const Serialized::Type &settings);
 
         /// import the "Texture/<image>" sub-asset of a glTF file, the PNG or JPEG image decoded like the one of a file
         [[nodiscard]] Expected<Texture::Data> ImportTexture(const std::filesystem::path &path, const Serialized::Type &settings);
 
-        /// import the "Material/<material>" sub-asset of a glTF file, as the data of a .material file: the standard shader with the slots of
-        /// the glTF material, every factor, and each texture it has (the builtin checker for one that is not an asset)
+        /// import the "Material/<material>" sub-asset of a glTF file, as the data of a .material file
         [[nodiscard]] Expected<Serialized::Type> ImportMaterial(const std::filesystem::path &path, const Serialized::Type &settings);
     }
 }

@@ -16,8 +16,7 @@ namespace Lumen
 {
     class Engine;
 
-    /// CameraBase class, what the camera of a game and the camera of an editor panel share: how a view is projected and cleared, and how
-    /// it is posted to be drawn, a camera adds where it is, its world matrix
+    /// CameraBase class, shared common base class
     class CameraBase
     {
         CLASS_NO_COPY_MOVE(CameraBase);

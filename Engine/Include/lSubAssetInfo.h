@@ -16,8 +16,7 @@ namespace Lumen
 {
     CLASS_PTR_DEF(SubAssetInfo);
 
-    /// SubAssetInfo class, the asset info of an asset inside a package (a source file that holds several assets), made from its entry in the
-    /// .info file of the package
+    /// SubAssetInfo class, the asset info of an asset inside a package (a source file that holds several assets), made from its entry in the .info file of the package
     class SubAssetInfo : public AssetInfo
     {
         CLASS_NO_DEFAULT_CTOR(SubAssetInfo);
@@ -30,12 +29,10 @@ namespace Lumen
         /// destructor
         ~SubAssetInfo() override = default;
 
-        /// creates a smart pointer version of the SubAssetInfo, the meta is the entry of the sub-asset with the importer settings of its package
-        /// under its own (custom deletion)
+        /// creates smart pointer version of the SubAssetInfo, the meta is the entry of the sub-asset with the importer settings of its package under its own (custom deletion)
         static SubAssetInfoPtr MakePtr(const std::filesystem::path &path, Lumen::UUID uuid, HashType type, Serialized::Type meta, Deleter deleter);
 
-        /// merge the meta of a sub-asset with the one of its package: the entry of the sub-asset, whose importer settings are the ones of the
-        /// package with its own over them (a Scale of the package applies to each of its meshes)
+        /// merge a sub-asset meta with its package one: the sub-asset entry, with the package importer settings and its own over them (a package Scale applies to each mesh)
         [[nodiscard]] static Serialized::Type MergeMeta(const Serialized::Type &packageMeta, const Serialized::Type &entry);
 
         /// get path, the path of the package, a '|' and the key of the sub-asset

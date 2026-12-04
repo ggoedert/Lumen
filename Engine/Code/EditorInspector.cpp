@@ -560,9 +560,8 @@ private:
         return changed;
     }
 
-    /// run the field of a reference to an asset, it shows the path of the asset: a click opens the list of the assets of the type, to pick
-    /// one or none, and an asset of the type that is dragged from the Content panel can be dropped on it, returns whether another asset
-    /// was picked
+    /// run the field of a reference to an asset, it shows the path of the asset: a click opens the list of the assets of the type, to pick one or none, and an asset
+    /// of the type that is dragged from the Content panel can be dropped on it, returns whether another asset was picked
     static bool RunAssetField(Hash assetType, std::string &value)
     {
         std::string picked = value;

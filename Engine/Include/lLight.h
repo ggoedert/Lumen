@@ -14,8 +14,7 @@ namespace Lumen
     CLASS_PTR_DEF(Light);
     CLASS_WEAK_PTR_DEF(Light);
 
-    /// Light class, a light of the scene: a component, it is where its entity is and shines along the +Z axis of its entity, with the parameters
-    /// of a punctual light of glTF (KHR_lights_punctual), a directional light, a point light or a spot light
+    /// Light class, a scene light component at its entity, shining along the entity +Z axis: directional, point or spot
     class Light : public Component
     {
         CLASS_NO_DEFAULT_CTOR(Light);

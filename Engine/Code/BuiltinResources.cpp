@@ -106,7 +106,7 @@ public:
 
 private:
     /// constructs a sphere mesh info, the meta is the size and tessellation of the sphere: a diameter of 1, 16 rings of 32 segments
-    explicit SphereMeshInfo() : BuiltinInfo("Sphere", "|Procedural|Sphere", Mesh::Type(), static_cast<Lumen::UUID>(1), 1,
+    explicit SphereMeshInfo() : BuiltinInfo("Sphere", BuiltinResources::sSphereMeshPath, Mesh::Type(), static_cast<Lumen::UUID>(1), 1,
         Serialized::Type { { Importer::cImportKey, { { "Radius", 0.5f }, { "Segments", 32 }, { "Rings", 16 } } } }) {}
 };
 
@@ -162,7 +162,7 @@ public:
 
 private:
     /// constructs a checker gray texture info
-    explicit CheckerGrayTextureInfo() : BuiltinInfo("Checker-Gray", "|Procedural|Checker-Gray", Texture::Type(), static_cast<Lumen::UUID>(2), 1) {}
+    explicit CheckerGrayTextureInfo() : BuiltinInfo("Checker-Gray", BuiltinResources::sCheckerTexturePath, Texture::Type(), static_cast<Lumen::UUID>(2), 1) {}
 };
 
 /// StandardShaderInfo class, the shader of the material of glTF, its slots are declared by Shader::Slots (UUID 3 was the simple diffuse shader,
@@ -186,7 +186,7 @@ public:
 
 private:
     /// constructs a standard shader info
-    explicit StandardShaderInfo() : BuiltinInfo(Shader::cStandardName, "|Procedural|Standard", Shader::Type(), static_cast<Lumen::UUID>(5), 1) {}
+    explicit StandardShaderInfo() : BuiltinInfo(Shader::cStandardName, BuiltinResources::sStandardShaderPath, Shader::Type(), static_cast<Lumen::UUID>(5), 1) {}
 };
 
 /// DefaultMaterialInfo class
@@ -213,7 +213,7 @@ public:
         MaterialPtr material = static_pointer_cast<Material>(asset);
 
         // set shader
-        Expected<AssetPtr> shaderExp = AssetManager::Load(Shader::Type(), "|Procedural|Standard");
+        Expected<AssetPtr> shaderExp = AssetManager::Load(Shader::Type(), BuiltinResources::sStandardShaderPath);
         if (!shaderExp.HasValue())
         {
             return shaderExp;
@@ -226,7 +226,7 @@ public:
 
 private:
     /// constructs a default material info
-    explicit DefaultMaterialInfo() : BuiltinInfo("Default-Material", "|Procedural|Default-Material", Material::Type(), static_cast<Lumen::UUID>(4), 2) {}
+    explicit DefaultMaterialInfo() : BuiltinInfo("Default-Material", BuiltinResources::sDefaultMaterialPath, Material::Type(), static_cast<Lumen::UUID>(4), 2) {}
 };
 
 //==============================================================================================================================================================================

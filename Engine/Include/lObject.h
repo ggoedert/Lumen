@@ -25,8 +25,7 @@ namespace Lumen
         /// get the properties the editor shows for the object, none unless a derived class lists them
         virtual void GetEditorProperties(EditorProperties &properties) const {}
 
-        /// apply a property that was changed in the editor, one of those GetEditorProperties lists, with its new value,
-        /// returns false when the object has no such property or does not take the value
+        /// apply a property changed in the editor (one GetEditorProperties lists) with its new value, false when the object has no such property or does not take the value
         virtual bool SetEditorProperty(const EditorProperty &property) { return false; }
 #endif
 

@@ -22,8 +22,7 @@ namespace Lumen
     CLASS_PTR_DEF(Object);
     CLASS_WEAK_PTR_DEF(Object);
 
-    /// EditorProperty struct, a named value of an object: the object lists the ones it has with Object::GetEditorProperties,
-    /// the editor shows them and sends the one that was changed back with Object::SetEditorProperty
+    /// EditorProperty struct, a named value of an object: Object::GetEditorProperties lists them for the editor, which sends a changed one back with Object::SetEditorProperty
     struct EditorProperty
     {
         /// how the editor shows and edits the value, and the type the value holds

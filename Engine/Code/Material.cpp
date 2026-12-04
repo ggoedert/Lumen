@@ -325,8 +325,7 @@ public:
         return true;
     }
 
-    /// load material from its source, a material file in our own format, or a material inside a package (a glTF file) that its importer makes
-    /// as the data of a material file
+    /// load material from its source, a material file in our own format, or a material inside a package (a glTF file) that its importer makes as the data of a material file
     bool Load()
     {
         const std::filesystem::path &path = mOwner.Path();
@@ -454,9 +453,8 @@ public:
         }
     }
 
-    /// apply a property that was changed in the editor, a property keeps the type it has, a slot of the shader the material does not set
-    /// yet takes the type of the slot, the asset of a path is loaded and the one in use stays when it does not load, an empty path leaves
-    /// a texture property without texture, a material always has a shader
+    /// apply a property that was changed in the editor, a property keeps the type it has, a slot of the shader the material does not set yet takes the type of the slot,
+    /// the asset of a path is loaded and the one in use stays when it does not load, an empty path leaves a texture property without texture, a material always has a shader
     bool SetEditorProperty(const EditorProperty &property)
     {
         const std::string *path = std::get_if<std::string>(&property.mValue);

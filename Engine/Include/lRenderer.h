@@ -6,6 +6,7 @@
 #pragma once
 
 #include "lComponent.h"
+#include "lMesh.h"
 
 /// Lumen namespace
 namespace Lumen
@@ -37,9 +38,8 @@ namespace Lumen
         /// apply a property that was changed in the editor
         bool SetEditorProperty(const EditorProperty &property) override;
 
-        /// fit the materials to a mesh of a number of sub-meshes, when the mesh of the geometry is changed in the editor: the ones past it are
-        /// dropped and the missing ones are the last material, which drew them
-        void FitMaterials(size_t subMeshCount);
+        /// take the materials of a mesh
+        void UseMeshMaterials(const MeshPtr &mesh);
 #endif
 
     private:

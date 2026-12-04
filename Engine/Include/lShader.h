@@ -63,7 +63,7 @@ namespace Lumen
             std::span<const char *const> mChoices = {};
         };
 
-        /// name of the standard shader, the material of glTF: base color, metallic and roughness, normal, occlusion, emissive, alpha
+        /// name of the standard shader, from the material: base color, metallic and roughness, normal, occlusion, emissive, alpha
         static constexpr std::string_view cStandardName = "Standard";
 
         /// creates a smart pointer version of the shader asset

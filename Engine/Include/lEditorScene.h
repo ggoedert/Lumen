@@ -15,8 +15,7 @@ namespace Lumen
     CLASS_PTR_DEF(EditorScene);
     CLASS_PTR_DEF(EditorSelection);
 
-    /// EditorScene class, a panel to look at the scene while it is edited: it draws the scene from a camera of its own, an editor camera
-    /// that is moved with the mouse and the keyboard, there may be several of these panels, each with its camera
+    /// EditorScene class, panel showing the scene while it is edited, from its own editor camera moved with mouse and keyboard; there may be several, each with its own camera
     class EditorScene
     {
         CLASS_NO_DEFAULT_CTOR(EditorScene);

@@ -522,8 +522,7 @@ public:
         }
     }
 
-    /// keep the selection on the selected asset when it, or a folder it is in, was renamed, or leave no asset selected when it was removed
-    /// (an empty new path)
+    /// keep the selection on the selected asset when it, or a folder it is in, was renamed, or leave no asset selected when it was removed (an empty new path)
     void FollowSelection(const std::string &oldPath, const std::string &path)
     {
         const std::string selected = mSelection->GetAssetPath();

@@ -32,12 +32,10 @@ namespace Lumen
         /// UUIDs of the entries stored in the Library
         std::vector<UUID> Entries();
 
-        /// add the stamp of the source of an entry to the entry, a packed array, before it is written (AssetInfo::SourceStamp), nothing when the
-        /// stamp is null
+        /// add the stamp of the source of an entry to the entry, a packed array, before it is written (AssetInfo::SourceStamp), nothing when the stamp is null
         void StampSource(const Serialized::Type &sourceStamp, Serialized::Type &entry);
 
-        /// reads an entry, only when it is up to date with its source: the entry stores the stamp the source has now (any other, older or newer,
-        /// is out of date), a null stamp (no source) is out of date in the editor and not in a game build, the path names the source in the log
+        /// reads an entry only if its stamp is the source stamp now; a null stamp (no source) is stale in the editor but not in a game build; path names the source in the log
         bool Read(UUID uuid, const std::filesystem::path &sourcePath, const Serialized::Type &sourceStamp, Serialized::Type &data);
 
         /// reads an entry whatever the state of its source

@@ -62,8 +62,7 @@ namespace Lumen::Hidden
             }
         }
 
-        /// reads an entry, only when it is up to date with its source: the entry stores the stamp the source has now, the path names the source
-        /// in the log
+        /// reads an entry, only when it is up to date with its source: the entry stores the stamp the source has now, the path names the source in the log
         bool Read(UUID uuid, const std::filesystem::path &sourcePath, const Serialized::Type &sourceStamp, Serialized::Type &data) const
         {
             // a missing entry is a normal cache miss, stay silent

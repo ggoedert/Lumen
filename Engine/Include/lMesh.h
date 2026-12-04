@@ -54,8 +54,11 @@ namespace Lumen
             /// number of indices, three per triangle
             uint32_t mIndexCount = 0;
 
-            /// name, the one of the material the source gives the part (a glTF material)
+            /// name, the one of the material the source gives the part
             std::string mName;
+
+            /// key of the material the source gives the part in the package of the mesh ("Material/Yellow_Rubber"), empty for none
+            std::string mMaterial;
         };
 
         /// geometry of a mesh, a list of triangles, each one three indices into the vertices with its front face clockwise

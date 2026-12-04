@@ -28,15 +28,13 @@ namespace Lumen
         /// importer, makes the geometry of the mesh of a path, with its importer settings
         using Function = Importer::Registry<Mesh::Data>::Function;
 
-        /// register an importer for a key, an exact path (a builtin one, "|Procedural|Sphere") or an extension (".glb"), with the version of
-        /// what it makes (bump it when its output changes, the meshes it made are imported again), a key registered again gets the new importer
+        /// register an importer for a key, with the version of what it makes (bump it when its output changes, imports again), a key registered again gets the new importer
         void Register(std::string_view key, uint32_t version, Function importer);
 
         /// import the mesh of a path, with the importer of its exact path, else the one of its extension, and the importer settings of the meta
         [[nodiscard]] Expected<Mesh::Data> Import(const std::filesystem::path &path, const Serialized::Type &meta);
 
-        /// stamp of what an import of a path would make, a hash of its importer, of the version of the importer and of the importer settings
-        /// of the meta, HASH_INVALID when no importer matches: a mesh whose stamp changed is imported again
+        /// stamp of what an import of a path would make, HASH_INVALID when no importer matches: an asset whose stamp changed is imported again
         [[nodiscard]] Hash Stamp(const std::filesystem::path &path, const Serialized::Type &meta);
     }
 
@@ -46,8 +44,7 @@ namespace Lumen
         /// path of the builtin sphere
         inline constexpr std::string_view cPath = "|Procedural|Sphere";
 
-        /// generate a UV sphere centered on the origin, the settings have its Radius, its Segments around the vertical axis and its Rings from
-        /// pole to pole
+        /// generate a UV sphere centered on the origin, the settings have its Radius, its Segments around the vertical axis and its Rings from pole to pole
         [[nodiscard]] Expected<Mesh::Data> Import(const std::filesystem::path &path, const Serialized::Type &settings);
     }
 }

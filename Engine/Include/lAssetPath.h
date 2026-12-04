@@ -16,8 +16,7 @@
 /// Lumen namespace
 namespace Lumen
 {
-    /// AssetPath namespace, a sub-asset is named by the path of its package, a '|' and its key ("Assets/duck.glb|Texture/DuckSkin"), a '|' is
-    /// never part of a file name, a path that starts with one is a builtin asset ("|Procedural|Sphere"), not a sub-asset
+    /// AssetPath namespace, a sub-asset is named by the path of its package, a '|' and its key ("Assets/duck.glb|Texture/DuckSkin")
     namespace AssetPath
     {
         /// separator of the path of a package and the key of one of its sub-assets

@@ -11,8 +11,10 @@
 #include "lTransform.h"
 #include "lAssetManager.h"
 #include "lSceneManager.h"
+#include "lBuiltinResources.h"
 #include "lDrawPrimitive.h"
 #include "lMesh.h"
+#include "lAssetPath.h"
 
 /// \cond
 #include <algorithm>
@@ -190,9 +192,8 @@ public:
         return geometry ? geometry->GetMesh() : nullptr;
     }
 
-    /// get the properties the editor shows, a material per sub-mesh of the mesh of the geometry (one at least), and the ones of the list
-    /// past them, each named by its number and the name of its sub-mesh ("1 Yellow_Rubber"), or "(unused)" past the sub-meshes, a sub-mesh
-    /// shows the material that draws it
+    /// get the properties the editor shows, a material per sub-mesh of the mesh of the geometry (one at least), and the ones of the list past them, each named by its number
+    /// and the name of its sub-mesh ("1 Yellow_Rubber"), or "(unused)" past the sub-meshes, a sub-mesh shows the material that draws it
     void GetEditorProperties(EditorProperties &properties) const
     {
         MeshPtr mesh = EntityMesh();
@@ -262,6 +263,55 @@ public:
         const MaterialPtr last = mMaterials.back();
         mMaterials.resize(subMeshCount, last);
     }
+
+    /// load a material for the list, nullptr with a warning when it does not load
+    [[nodiscard]] static MaterialPtr LoadMaterialPath(const std::filesystem::path &path)
+    {
+        Expected<AssetPtr> materialExp = AssetManager::Load(Material::Type(), path);
+        if (!materialExp.HasValue())
+        {
+            DebugLog::Warning("Unable to load material {}, {}", path.generic_string(), materialExp.Error());
+            return nullptr;
+        }
+        return static_pointer_cast<Material>(materialExp.Value());
+    }
+
+    /// take the materials of a mesh: a mesh that names the materials of its parts (a glTF mesh) gives one per sub-mesh, its sub-asset or the default material for a part
+    /// without one or whose material does not load, a mesh that names none fits the list, or gives the default material to an empty one
+    void UseMeshMaterials(const Mesh &mesh)
+    {
+        const size_t subMeshCount = mesh.SubMeshCount();
+        bool namesMaterials = false;
+        for (size_t subMesh = 0; subMesh < subMeshCount; subMesh++)
+        {
+            const std::optional<Mesh::SubMesh> part = mesh.GetSubMesh(subMesh);
+            namesMaterials = namesMaterials || (part && !part->mMaterial.empty());
+        }
+
+        if (!namesMaterials)
+        {
+            if (mMaterials.empty())
+            {
+                mMaterials.push_back(LoadMaterialPath(BuiltinResources::sDefaultMaterialPath));
+            }
+            else
+            {
+                FitMaterials(subMeshCount);
+            }
+            return;
+        }
+
+        // the materials are sub-assets of the package of the mesh
+        const std::filesystem::path package = AssetPath::SourcePath(mesh.Path());
+        std::vector<MaterialPtr> materials;
+        for (size_t subMesh = 0; subMesh < subMeshCount; subMesh++)
+        {
+            const std::optional<Mesh::SubMesh> part = mesh.GetSubMesh(subMesh);
+            MaterialPtr material = (part && !part->mMaterial.empty()) ? LoadMaterialPath(AssetPath::SubAssetPath(package, part->mMaterial)) : nullptr;
+            materials.push_back(material ? material : LoadMaterialPath(BuiltinResources::sDefaultMaterialPath));
+        }
+        mMaterials = std::move(materials);
+    }
 #endif
 
     /// owner
@@ -323,9 +373,14 @@ bool Renderer::SetEditorProperty(const EditorProperty &property)
     return mImpl->SetEditorProperty(property);
 }
 
-/// fit the materials to a mesh of a number of sub-meshes
-void Renderer::FitMaterials(size_t subMeshCount)
+/// take the materials of a mesh
+void Renderer::UseMeshMaterials(const MeshPtr &mesh)
 {
-    mImpl->FitMaterials(subMeshCount);
+    /// take the materials of a mesh, when the mesh of the geometry is set in the editor: the materials a glTF mesh names for its sub-meshes (the default material for a part
+    /// without one), else the list fitted to its sub-meshes (the ones past them are dropped, the missing ones are the last material), the default material for an empty list
+    if (mesh)
+    {
+        mImpl->UseMeshMaterials(*mesh);
+    }
 }
 #endif

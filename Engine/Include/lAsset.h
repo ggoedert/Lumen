@@ -47,8 +47,7 @@ namespace Lumen
         virtual void Deserialize(const Serialized::Type &in, bool packed) {}
 
 #ifdef EDITOR
-        /// stamp an import of the asset would have now (its importer, the version of the importer and its import settings), HASH_INVALID for an
-        /// asset that is not imported: the Library entry stores it next to the asset, and an entry whose stamp is not the one of now is made again
+        /// stamp an import of the asset would have now (importer, importer version, import settings), HASH_INVALID if not imported; entries with a stale stamp are redone
         [[nodiscard]] virtual Hash ImportStamp() const { return HASH_INVALID; }
 #endif
 

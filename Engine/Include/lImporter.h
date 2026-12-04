@@ -26,12 +26,10 @@
 /// Lumen namespace
 namespace Lumen
 {
-    /// Importer namespace, the importers make the state of an asset from its source in the editor, a game build never imports (its assets come
-    /// from the Library)
+    /// Importer namespace, the importers make the state of an asset from its source in the editor, a game build never imports (its assets come from the Library)
     namespace Importer
     {
-        /// key of the importer settings in a meta, { "Import": { ... } }, the other keys of a meta are not for the importer ("SubAssets" holds the
-        /// entries of the assets inside a package, AssetPath::cSubAssetsKey)
+        /// key of the importer settings in a meta, { "Import": { ... } }
         inline constexpr const char *cImportKey = "Import";
 
         /// importer settings of a meta, its "Import" object, an empty object when it has none
@@ -46,22 +44,18 @@ namespace Lumen
         /// integer setting of the importer settings, the fallback when it is missing or not an integer
         [[nodiscard]] int SettingInt(const Serialized::Type &settings, const char *key, int fallback);
 
-        /// registry of the importers of one asset type, each chosen by a key: an exact path (a builtin one, "|Procedural|Sphere") or an
-        /// extension (".glb"), matched whatever their case, the exact path first, the extension of a sub-asset is the one of its package (the
-        /// importer of ".glb" imports "Assets/duck.glb|Texture/DuckSkin", it reads the key of the sub-asset from the path)
+        /// registry of the importers of one asset type, chosen by key: path or an extension, matched whatever their case, the exact path first
         template<typename Result>
         class Registry
         {
         public:
-            /// importer, makes the state of the asset of a path, with its importer settings (an object whose missing keys mean their defaults and
-            /// whose unknown keys are ignored)
+            /// importer, makes the state of the asset of a path, with its settings (an object whose missing keys mean their defaults and whose unknown keys are ignored)
             using Function = std::function<Expected<Result>(const std::filesystem::path &path, const Serialized::Type &settings)>;
 
             /// constructs a registry, the kind of asset names it in the errors ("mesh", "texture")
             explicit Registry(std::string_view kind) : mKind(kind) {}
 
-            /// register an importer for a key, with the version of what it makes (bump it when its output changes, the assets it made are
-            /// imported again), a key registered again gets the new importer
+            /// register an importer for a key, with the version of what it makes (bump it when its output changes, imports again), a key registered again gets the new importer
             void Register(std::string_view key, uint32_t version, Function importer)
             {
                 std::string lowerKey = ToLower(std::string(key));

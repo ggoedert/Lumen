@@ -18,9 +18,7 @@ namespace Lumen
 {
     CLASS_UNIQUE_PTR_DEF(DrawSprites);
 
-    /// DrawSprites class, rectangles of a texture drawn in one render view after the primitives and the lines, a sprite hides nothing: each
-    /// sprite is flat, facing the view at the depth of its position, with a size in pixels, and the mode says which of its parts are drawn,
-    /// the part the scene is in front of or the rest
+    /// DrawSprites class, flat pixel-sized texture rectangles facing one render view at their depth, drawn after primitives and lines, hiding nothing; mode as in DrawLines
     class DrawSprites : public RenderCommand
     {
         CLASS_NO_DEFAULT_CTOR(DrawSprites);

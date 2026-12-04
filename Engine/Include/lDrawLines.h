@@ -18,8 +18,7 @@ namespace Lumen
 {
     CLASS_UNIQUE_PTR_DEF(DrawLines);
 
-    /// DrawLines class, lines drawn in one render view after the primitives, a line hides nothing: the part of a line the scene is in front of
-    /// is its hidden part, the rest its visible part, and the mode says which parts are drawn
+    /// DrawLines class, lines drawn in one render view after the primitives and hiding nothing; the mode says which parts are drawn: hidden (scene in front), visible or both
     class DrawLines : public RenderCommand
     {
         CLASS_NO_DEFAULT_CTOR(DrawLines);
