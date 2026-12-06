@@ -417,16 +417,28 @@ private:
                 EditorProperty &property = properties[i];
                 if (property.mType != EditorProperty::Type::Object)
                 {
+                    ImGui::PushID(static_cast<int>(i));
                     ImGui::TableNextRow();
                     ImGui::TableNextColumn();
                     ImGui::AlignTextToFramePadding();
                     ImGui::TextUnformatted(property.mName.c_str());
+
+                    // a property with a default can be put back to it from the menu of its name
+                    bool reset = false;
+                    if (property.mDefault && ImGui::BeginPopupContextItem("##Reset"))
+                    {
+                        reset = ImGui::MenuItem("Reset", nullptr, false, !property.mReadOnly);
+                        ImGui::EndPopup();
+                    }
                     ImGui::TableNextColumn();
                     ImGui::SetNextItemWidth(-FLT_MIN);
-                    ImGui::PushID(static_cast<int>(i));
-                    if (RunValue(property))
+                    if (RunValue(property) || reset)
                     {
                         // the object applies the value, what it made of it is what the next frame shows
+                        if (reset)
+                        {
+                            property.mValue = *property.mDefault;
+                        }
                         changed = object.SetEditorProperty(property) || changed;
                     }
                     ImGui::PopID();

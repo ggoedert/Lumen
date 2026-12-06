@@ -308,6 +308,7 @@
     <ClInclude Include="..\..\Include\lBuiltinResources.h" />
     <ClInclude Include="..\..\Include\lApplication.h" />
     <ClInclude Include="..\..\Include\lBehavior.h" />
+    <ClInclude Include="..\..\Include\lProperty.h" />
     <ClInclude Include="..\..\Include\lCamera.h" />
     <ClInclude Include="..\..\Include\lCameraBase.h" />
     <ClInclude Include="..\..\Include\lCameraProjection.h" />
@@ -390,6 +391,7 @@
     <ClCompile Include="..\..\Code\SubAssetInfo.cpp" />
     <ClCompile Include="..\..\Code\AssetManager.cpp" />
     <ClCompile Include="..\..\Code\Behavior.cpp" />
+    <ClCompile Include="..\..\Code\Property.cpp" />
     <ClCompile Include="..\..\Code\BuiltinResources.cpp" />
     <ClCompile Include="..\..\Code\Camera.cpp" />
     <ClCompile Include="..\..\Code\CameraBase.cpp" />

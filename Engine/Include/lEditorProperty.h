@@ -11,6 +11,7 @@
 #include "lHash.h"
 
 /// \cond
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -88,6 +89,9 @@ namespace Lumen
 
         /// names of the choices of a Choice, its value is the index of one
         std::vector<std::string> mChoices;
+
+        /// default value, the editor can put the property back to it, none when the object has no default for it
+        std::optional<Value> mDefault;
     };
 
     /// properties of an object

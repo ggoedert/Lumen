@@ -6,6 +6,7 @@
 #pragma once
 
 #include "lComponent.h"
+#include "lProperty.h"
 
 /// Lumen namespace
 namespace Lumen
@@ -38,7 +39,29 @@ namespace Lumen
         /// run component
         void Run() override;
 
+        /// serialize the properties, a behavior with more to save overrides it and calls it first
+        void Serialize(Serialized::Type &out, bool packed) const override;
+
+        /// deserialize the properties, a behavior with more to load overrides it and calls it first
+        void Deserialize(const Serialized::Type &in, bool packed) override;
+
+#ifdef EDITOR
+        /// get the properties the editor shows, the ones declared that are not hidden, a behavior with more to show overrides it and calls it first
+        void GetEditorProperties(EditorProperties &properties) const override;
+
+        /// apply a property that was changed in the editor to the declared property of its name, then call OnPropertyChanged
+        bool SetEditorProperty(const EditorProperty &property) override;
+#endif
+
+        /// called after the editor changed a property, in the Inspector or with a reset, not after a load
+        virtual void OnPropertyChanged(std::string_view name) {}
+
     private:
+        friend class PropertyBase;
+
+        /// add a property declared by the behavior, the editor shows them in that order
+        void RegisterProperty(PropertyBase &property);
+
         /// private implementation
         CLASS_PIMPL_DEF(Impl);
     };

@@ -17,22 +17,8 @@ class SphereScript : public Lumen::Behavior
     COMPONENT_TYPEINFO;
 
 public:
-    /// serialize
-    void Serialize(Lumen::Serialized::Type &out, bool packed) const override;
-
-    /// deserialize
-    void Deserialize(const Lumen::Serialized::Type &in, bool packed) override;
-
     /// Update is called once per frame
     void Update() override;
-
-#ifdef EDITOR
-    /// get the properties the editor shows
-    void GetEditorProperties(Lumen::EditorProperties &properties) const override;
-
-    /// apply a property that was changed in the editor
-    bool SetEditorProperty(const Lumen::EditorProperty &property) override;
-#endif
 
 private:
     /// constructs a sphere script
@@ -42,5 +28,5 @@ private:
     static Lumen::ComponentPtr MakePtr(const Lumen::EngineWeakPtr &engine, const Lumen::EntityWeakPtr &entity);
 
     /// rotation speed, in degrees per second
-    float mSpeed;
+    Lumen::Property<float> mSpeed { *this, "Speed", 90.f, { .mMin = 0.f, .mMax = 360.f } };
 };
