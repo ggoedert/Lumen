@@ -15,6 +15,7 @@
 #define MATERIAL_ICONS_MOVE              "\xee\xa2\x9f" // E89F
 #define MATERIAL_ICONS_ROTATE            "\xee\x80\xa8" // E028
 #define MATERIAL_ICONS_SCALE             "\xef\x87\x8e" // F1CE
+#define MATERIAL_ICONS_GRID_SNAP         "\xee\x8f\xac" // E3EC
 
 #define MATERIAL_ICONS_PLAY              "\xee\x80\xb7" // E037
 #define MATERIAL_ICONS_PAUSE             "\xee\x80\xb4" // E034

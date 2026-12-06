@@ -126,6 +126,9 @@ private:
     /// whether move, rotate and scale use the world axes (global) instead of the axes of the selected entity (local)
     bool mGlobalTransform;
 
+    /// whether move, rotate and scale snap to the grid
+    bool mGridSnap;
+
     /// selection, shared with the panels
     EditorSelectionPtr mSelection;
 
@@ -153,7 +156,7 @@ private:
 
 /// constructs editor
 Editor::Impl::Impl(const ApplicationWeakPtr &application) :
-    mViewport(nullptr), mDockMainId(0), mApplication(application), mNeedLayoutSetup(true), mGlobalTransform(true), mSelection(EditorSelection::MakePtr()),
+    mViewport(nullptr), mDockMainId(0), mApplication(application), mNeedLayoutSetup(true), mGlobalTransform(true), mGridSnap(false), mSelection(EditorSelection::MakePtr()),
     mEditorPreferences(EditorPreferences::MakePtr()), mEditorHierarchy(EditorHierarchy::MakePtr(mSelection)), mEditorInspector(EditorInspector::MakePtr(mSelection)),
     mEditorGame(EditorGame::MakePtr())
 {
@@ -561,6 +564,23 @@ void Editor::Impl::RunTopBar()
     if (ImGuiLib::Button(mGlobalTransform ? "Global" : "Local", 5.f, ImDrawFlags_RoundCornersAll, ImVec2(spaceWidth, 0.f)))
     {
         mGlobalTransform = !mGlobalTransform;
+    }
+    ImGui::SameLine(0.f, ImGuiLib::gMaterialIconsFontSize * 0.5f);
+
+    // grid snap toggle, shown pressed while it is on
+    const bool gridSnap = mGridSnap;
+    if (gridSnap)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyle().Colors[ImGuiCol_ButtonActive]);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImGui::GetStyle().Colors[ImGuiCol_ButtonActive]);
+    }
+    if (ImGuiLib::Button(MATERIAL_ICONS_GRID_SNAP, 5.f, ImDrawFlags_RoundCornersAll))
+    {
+        mGridSnap = !mGridSnap;
+    }
+    if (gridSnap)
+    {
+        ImGui::PopStyleColor(2);
     }
     ImGui::SameLine();
 
