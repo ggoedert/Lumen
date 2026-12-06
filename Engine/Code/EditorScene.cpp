@@ -19,6 +19,7 @@
 #include "lSceneManager.h"
 
 /// \cond
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <string>
@@ -66,6 +67,7 @@ public:
                 mViewId = Id::Invalid;
             }
             mFlying = false;
+            StopMove();
             return;
         }
 
@@ -73,6 +75,7 @@ public:
         {
             // a panel that is not seen, a tab behind another one, is not drawn
             mFlying = false;
+            StopMove();
             ImGui::End();
             return;
         }
@@ -96,17 +99,28 @@ public:
             {
                 ImGui::Dummy(viewportPanelSize);
             }
-            RunCamera(ImGui::IsItemHovered());
+            const bool hovered = ImGui::IsItemHovered();
+            const ImVec2 viewOrigin = ImGui::GetItemRectMin();
+            RunCamera(hovered);
             mCamera.Post(*engine, mViewId);
 
             // the gizmos are drawn in the view with the scene, so the part of a gizmo an object is in front of is seen through the object
             RunSelectedCamera(*engine, viewportPanelSize.x / viewportPanelSize.y);
             Projection projection;
-            if (projection.Set(mCamera, viewportPanelSize.y))
+            if (projection.Set(mCamera, viewOrigin, viewportPanelSize))
             {
+                RunMove(projection, hovered);
                 RunSelectedLight(*engine, projection);
                 RunGizmos(*engine, projection);
             }
+            else
+            {
+                StopMove();
+            }
+        }
+        else
+        {
+            StopMove();
         }
 
         ImGui::End();
@@ -122,6 +136,12 @@ public:
     void Show(bool visible)
     {
         mWindowOpen = visible;
+    }
+
+    /// set whether the gizmo moves along the world axes (global) or along the axes of the selected entity (local)
+    void SetGlobalTransform(bool global)
+    {
+        mGlobalTransform = global;
     }
 
 private:
@@ -190,8 +210,27 @@ private:
             return Math::Vector3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
         }
 
-        /// set from the camera of the panel and the height of its view, false when nothing can be projected
-        bool Set(const EditorCamera &camera, float height)
+        /// a position plus a direction times a length
+        static Math::Vector3 AddScaled(const Math::Vector3 &a, const Math::Vector3 &direction, float length)
+        {
+            return Math::Vector3(a.x + direction.x * length, a.y + direction.y * length, a.z + direction.z * length);
+        }
+
+        /// the coordinates of a vector along three axes, the numbers that sum the axes into it, false when the axes are flat
+        static bool Solve(const Math::Vector3 (&axes)[3], const Math::Vector3 &vector, Math::Vector3 &coordinates)
+        {
+            const float determinant = Dot(axes[0], Cross(axes[1], axes[2]));
+            if (std::abs(determinant) < 1e-12f)
+            {
+                return false;
+            }
+            coordinates = Math::Vector3(Dot(vector, Cross(axes[1], axes[2])) / determinant, Dot(vector, Cross(axes[2], axes[0])) / determinant,
+                Dot(vector, Cross(axes[0], axes[1])) / determinant);
+            return true;
+        }
+
+        /// set from the camera of the panel and the place of its view on the screen, its top left corner and its size, false when nothing can be projected
+        bool Set(const EditorCamera &camera, const ImVec2 &origin, const ImVec2 &size)
         {
             Math::Matrix44 world;
             camera.GetWorldMatrix(world);
@@ -202,7 +241,9 @@ private:
             mDeterminant = Dot(mRight, Cross(mUp, mForward));
             mTanHalfFieldOfView = std::tan(Math::ToRadians(camera.GetFieldOfView()) * 0.5f);
             mNearPlane = camera.GetNearPlane();
-            mHeight = height;
+            mOrigin = origin;
+            mWidth = size.x;
+            mHeight = size.y;
             return (mHeight >= 1.f) && (std::abs(mDeterminant) >= 1e-12f) && (mTanHalfFieldOfView > 0.f);
         }
 
@@ -226,6 +267,34 @@ private:
             return true;
         }
 
+        /// pixels of the view that a length of the world covers at a depth of one
+        float PixelScale() const
+        {
+            return mHeight / (2.f * mTanHalfFieldOfView);
+        }
+
+        /// position on the screen of a world position, false when the position is not in front of the camera
+        bool ToScreen(const Math::Vector3 &position, ImVec2 &screen) const
+        {
+            const Math::Vector3 local = ToCamera(position);
+            if (local.z <= mNearPlane)
+            {
+                return false;
+            }
+            const float scale = PixelScale() / local.z;
+            screen = ImVec2(mOrigin.x + mWidth * 0.5f + local.x * scale, mOrigin.y + mHeight * 0.5f - local.y * scale);
+            return true;
+        }
+
+        /// direction in the world of the ray from the camera through a position on the screen
+        Math::Vector3 Ray(const ImVec2 &screen) const
+        {
+            const float scale = PixelScale();
+            const float x = (screen.x - mOrigin.x - mWidth * 0.5f) / scale;
+            const float y = (mOrigin.y + mHeight * 0.5f - screen.y) / scale;
+            return AddScaled(AddScaled(mForward, mRight, x), mUp, y);
+        }
+
         /// axes and position of the camera
         Math::Vector3 mRight;
         Math::Vector3 mUp;
@@ -241,9 +310,207 @@ private:
         /// distance of the near plane
         float mNearPlane = 0.f;
 
+        /// top left corner of the view on the screen
+        ImVec2 mOrigin;
+
+        /// width of the view, in pixels
+        float mWidth = 0.f;
+
         /// height of the view, in pixels
         float mHeight = 0.f;
     };
+
+    /// the gizmo of the selected entity: its position, the direction of each axis with a unit length, and the length of the axes in the world
+    struct GizmoAxes
+    {
+        /// position of the gizmo, the one of the entity
+        Math::Vector3 mPosition;
+
+        /// direction of each axis, x, y and z
+        Math::Vector3 mDirections[3];
+
+        /// whether each axis has a direction, the axis of an entity scaled to nothing has none
+        bool mValid[3] = { false, false, false };
+
+        /// length of the axes in the world, the one that covers the size of the gizmo on the screen
+        float mLength = 0.f;
+
+        /// end of an axis in the world
+        Math::Vector3 End(size_t axis) const
+        {
+            return Projection::AddScaled(mPosition, mDirections[axis], mLength);
+        }
+    };
+
+    /// the gizmo of the selected entity, along the world axes when global and else along the axes of the entity, false when there is no
+    /// entity or it is not in front of the camera
+    bool GetGizmoAxes(const Projection &projection, GizmoAxes &gizmo) const
+    {
+        const EntityPtr entity = mSelectedEntity.lock();
+        const TransformPtr transform = entity ? entity->Transform().lock() : nullptr;
+        if (!transform)
+        {
+            return false;
+        }
+        Math::Matrix44 world;
+        transform->GetWorldMatrix(world);
+        gizmo.mPosition = Projection::Row(world, 3);
+        if (!projection.PixelsToWorld(gizmo.mPosition, sGizmoSize * ImGui::GetFontSize(), gizmo.mLength))
+        {
+            return false;
+        }
+        for (size_t axis = 0; axis < 3; axis++)
+        {
+            const Math::Vector3 direction = mGlobalTransform ? Math::Vector3((axis == 0) ? 1.f : 0.f, (axis == 1) ? 1.f : 0.f, (axis == 2) ? 1.f : 0.f) :
+                Projection::Row(world, axis);
+            const float length = std::sqrt(Projection::Dot(direction, direction));
+            gizmo.mValid[axis] = length > 0.f;
+            if (gizmo.mValid[axis])
+            {
+                gizmo.mDirections[axis] = Projection::AddScaled(Math::Vector3(), direction, 1.f / length);
+            }
+        }
+        return true;
+    }
+
+    /// distance on the screen from a point to a segment, in pixels
+    static float SegmentDistance(const ImVec2 &point, const ImVec2 &start, const ImVec2 &end)
+    {
+        const float dx = end.x - start.x;
+        const float dy = end.y - start.y;
+        const float lengthSquared = dx * dx + dy * dy;
+        const float t = (lengthSquared > 0.f) ? std::clamp(((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared, 0.f, 1.f) : 0.f;
+        const float ex = start.x + dx * t - point.x;
+        const float ey = start.y + dy * t - point.y;
+        return std::sqrt(ex * ex + ey * ey);
+    }
+
+    /// distance along the axis of the move, from the position of the entity when the move started, of the point of the axis closest to the ray
+    /// of the camera through a position on the screen, false when the ray is almost parallel to the axis
+    bool MoveDistance(const Projection &projection, const ImVec2 &screen, float &distance) const
+    {
+        // the closest points of two lines, the axis has a unit length
+        const Math::Vector3 ray = projection.Ray(screen);
+        const Math::Vector3 offset(mMoveStart.x - projection.mEye.x, mMoveStart.y - projection.mEye.y, mMoveStart.z - projection.mEye.z);
+        const float b = Projection::Dot(mMoveDirection, ray);
+        const float c = Projection::Dot(ray, ray);
+        const float d = Projection::Dot(mMoveDirection, offset);
+        const float e = Projection::Dot(ray, offset);
+        const float denominator = c - b * b;
+        if (denominator <= c * sMoveParallelLimit)
+        {
+            return false;
+        }
+        distance = (b * e - c * d) / denominator;
+        return true;
+    }
+
+    /// stop moving the selected entity, it stays where it is, and forget the axis under the mouse
+    void StopMove()
+    {
+        mMoveAxis = -1;
+        mHoveredAxis = -1;
+    }
+
+    /// move the selected entity along an axis of its gizmo: the axis under the mouse is highlighted, pressing the left mouse button on it
+    /// starts a move, the entity follows the mouse along the axis while the button is held, and Escape puts it back where it was
+    void RunMove(const Projection &projection, bool hovered)
+    {
+        // while the entity moves the view is the active item of ImGui, so the drag does not move the window and no other item takes the mouse
+        const ImGuiID moveId = ImGui::GetID("##Move");
+        mHoveredAxis = -1;
+        const EntityPtr entity = mSelectedEntity.lock();
+        const TransformPtr transform = entity ? entity->Transform().lock() : nullptr;
+        if (mMoveAxis >= 0)
+        {
+            if (!transform || (transform != mMoveTransform.lock()) || !ImGui::IsMouseDown(ImGuiMouseButton_Left))
+            {
+                StopMove();
+                return;
+            }
+            ImGui::KeepAliveID(moveId);
+            if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+            {
+                transform->SetPosition(mMoveLocalStart);
+                StopMove();
+                return;
+            }
+
+            // the offset in the world is turned into one in the space of the parent, the space of the local position
+            float distance = 0.f;
+            Math::Vector3 localOffset;
+            if (MoveDistance(projection, ImGui::GetIO().MousePos, distance) &&
+                Projection::Solve(mMoveParentAxes, Projection::AddScaled(Math::Vector3(), mMoveDirection, distance - mMoveStartDistance), localOffset))
+            {
+                transform->SetPosition(Math::Vector3(mMoveLocalStart.x + localOffset.x, mMoveLocalStart.y + localOffset.y, mMoveLocalStart.z + localOffset.z));
+            }
+            return;
+        }
+
+        // the axis closest to the mouse, within a few pixels of it
+        GizmoAxes gizmo;
+        ImVec2 center;
+        if (!hovered || mFlying || !GetGizmoAxes(projection, gizmo) || !projection.ToScreen(gizmo.mPosition, center))
+        {
+            return;
+        }
+        const ImVec2 mouse = ImGui::GetIO().MousePos;
+        const float minScreenLength = sGizmoSize * ImGui::GetFontSize() * sAxisMinScreenFraction;
+        float closest = sAxisPickPixels;
+        for (size_t axis = 0; axis < 3; axis++)
+        {
+            ImVec2 end;
+            if (!gizmo.mValid[axis] || !projection.ToScreen(gizmo.End(axis), end))
+            {
+                continue;
+            }
+
+            // an axis that points almost at the camera is short on the screen, a small move of the mouse would move the entity far, it is not picked
+            const float dx = end.x - center.x;
+            const float dy = end.y - center.y;
+            const float screenLength = std::sqrt(dx * dx + dy * dy);
+            if (screenLength < minScreenLength)
+            {
+                continue;
+            }
+
+            // the dot at the center belongs to no axis, an axis is picked from the edge of the dot
+            const float startFraction = std::min(sAxisPickStartPixels / screenLength, 1.f);
+            const ImVec2 start(center.x + dx * startFraction, center.y + dy * startFraction);
+            const float distance = SegmentDistance(mouse, start, end);
+            if (distance <= closest)
+            {
+                closest = distance;
+                mHoveredAxis = static_cast<int>(axis);
+            }
+        }
+        if ((mHoveredAxis < 0) || !ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+        {
+            return;
+        }
+
+        // the move starts from the point of the axis under the mouse, so the entity does not jump to the mouse
+        mMoveDirection = gizmo.mDirections[mHoveredAxis];
+        mMoveStart = gizmo.mPosition;
+        if (!MoveDistance(projection, mouse, mMoveStartDistance))
+        {
+            return;
+        }
+        Math::Matrix44 parentWorld;
+        if (const TransformPtr parent = transform->GetParent().lock())
+        {
+            parent->GetWorldMatrix(parentWorld);
+        }
+        for (size_t axis = 0; axis < 3; axis++)
+        {
+            mMoveParentAxes[axis] = Projection::Row(parentWorld, axis);
+        }
+        mMoveLocalStart = transform->GetPosition();
+        mMoveTransform = transform;
+        mMoveAxis = mHoveredAxis;
+        ImGui::SetWindowFocus();
+        ImGui::SetActiveID(moveId, ImGui::GetCurrentWindow());
+    }
 
     /// draw the frustum of the camera of the selected entity, the volume it sees: the small rectangle of its near plane, the large one of its far plane and the four edges
     /// between them, drawn in the view of the panel with the scene, dimmer where an object is in front of it, nothing is drawn when the selection is no entity with a camera
@@ -556,41 +823,33 @@ private:
         // and the letter of each axis past its end
         Math::Vector3 dotPosition;
         bool drawSquareDot = false;
-        EntityPtr entity = mSelectedEntity.lock();
-        TransformPtr transform = entity ? entity->Transform().lock() : nullptr;
-        if (transform)
+        GizmoAxes gizmo;
+        if (GetGizmoAxes(projection, gizmo))
         {
-            Math::Matrix44 world;
-            transform->GetWorldMatrix(world);
-            const Math::Vector3 position = Projection::Row(world, 3);
-            float axisLength = 0.f;
-            if (projection.PixelsToWorld(position, sGizmoSize * fontSize, axisLength))
+            // the axis that moves the entity, or the one under the mouse, has the color of the selection
+            static const char *sAxisLabels[3] = { "X", "Y", "Z" };
+            const int activeAxis = (mMoveAxis >= 0) ? mMoveAxis : mHoveredAxis;
+            for (size_t axis = 0; axis < 3; axis++)
             {
-                static const char *sAxisLabels[3] = { "X", "Y", "Z" };
-                for (size_t axis = 0; axis < 3; axis++)
+                if (!gizmo.mValid[axis])
                 {
-                    const Math::Vector3 direction = Projection::Row(world, axis);
-                    const float length = std::sqrt(Projection::Dot(direction, direction));
-                    if (length <= 0.f)
-                    {
-                        continue;
-                    }
-                    const Math::Vector3 end(position.x + direction.x * axisLength / length, position.y + direction.y * axisLength / length,
-                        position.z + direction.z * axisLength / length);
-                    engine.PostRenderCommand(DrawLines::MakeUniquePtr(mViewId, { position, end }, DrawMode::All, sAxisColors[axis], HiddenColor(sAxisColors[axis])));
-                    texts.push_back({ textFont, fontSize, sAxisLabels[axis], end, Math::Vector2(4.f, -fontSize * 0.5f), false, sAxisColors[axis],
-                        HiddenColor(sAxisColors[axis]) });
+                    continue;
                 }
-                // the dot is the glyph of a dot of the icons, or a square of the white pixel of the font texture when the font has none
-                if (iconFont && iconFont->GetFontBaked(sGizmoDotSize)->FindGlyphNoFallback(sGizmoDotCodePoint))
-                {
-                    texts.push_back({ iconFont, sGizmoDotSize, MATERIAL_ICONS_DOT, position, Math::Vector2(0.f, 0.f), true, sGizmoDotColor, HiddenColor(sGizmoDotColor) });
-                }
-                else
-                {
-                    dotPosition = position;
-                    drawSquareDot = true;
-                }
+                const Math::Vector3 end = gizmo.End(axis);
+                const Math::Vector4 &color = (static_cast<int>(axis) == activeAxis) ? sAxisActiveColor : sAxisColors[axis];
+                engine.PostRenderCommand(DrawLines::MakeUniquePtr(mViewId, { gizmo.mPosition, end }, DrawMode::All, color, HiddenColor(color)));
+                texts.push_back({ textFont, fontSize, sAxisLabels[axis], end, Math::Vector2(4.f, -fontSize * 0.5f), false, color, HiddenColor(color) });
+            }
+            // the dot is the glyph of a dot of the icons, or a square of the white pixel of the font texture when the font has none
+            if (iconFont && iconFont->GetFontBaked(sGizmoDotSize)->FindGlyphNoFallback(sGizmoDotCodePoint))
+            {
+                texts.push_back({ iconFont, sGizmoDotSize, MATERIAL_ICONS_DOT, gizmo.mPosition, Math::Vector2(0.f, 0.f), true, sGizmoDotColor,
+                    HiddenColor(sGizmoDotColor) });
+            }
+            else
+            {
+                dotPosition = gizmo.mPosition;
+                drawSquareDot = true;
             }
         }
         if (texts.empty() && !drawSquareDot)
@@ -659,8 +918,23 @@ private:
     inline static const Math::Vector4 sAxisColors[3] = { Math::Vector4(230.f / 255.f, 70.f / 255.f, 70.f / 255.f, 1.f),
         Math::Vector4(90.f / 255.f, 200.f / 255.f, 70.f / 255.f, 1.f), Math::Vector4(70.f / 255.f, 120.f / 255.f, 240.f / 255.f, 1.f) };
 
+    /// color of the axis of the gizmo under the mouse or moving the entity
+    inline static const Math::Vector4 sAxisActiveColor = Math::Vector4(1.f, 220.f / 255.f, 60.f / 255.f, 1.f);
+
+    /// distance from an axis of the gizmo, in pixels, within which the mouse picks it
+    inline static constexpr float sAxisPickPixels = 6.f;
+
+    /// an axis shorter than this part of its length on the screen points almost at the camera and is not picked
+    inline static constexpr float sAxisMinScreenFraction = 0.2f;
+
+    /// below this squared sine of the angle between the ray of the mouse and the axis of the move, the two are parallel and the entity stays where it is
+    inline static constexpr float sMoveParallelLimit = 1e-3f;
+
     /// size of the dot at the position of the gizmo, in pixels, the glyph of a dot fills part of its size
     inline static constexpr float sGizmoDotSize = 14.f;
+
+    /// distance from the center of the gizmo, in pixels, where an axis starts to be picked, the dot at the center is no axis
+    inline static constexpr float sAxisPickStartPixels = sGizmoDotSize * 0.5f;
 
     /// code point of the glyph of the dot, MATERIAL_ICONS_DOT
     inline static constexpr ImWchar sGizmoDotCodePoint = 0xE061;
@@ -697,6 +971,33 @@ private:
 
     /// the right mouse button was pressed on the view and is held, the mouse and the keys move the camera
     bool mFlying = false;
+
+    /// whether the gizmo moves along the world axes (global) or along the axes of the selected entity (local)
+    bool mGlobalTransform = true;
+
+    /// axis of the gizmo under the mouse, -1 for none
+    int mHoveredAxis = -1;
+
+    /// axis of the gizmo the entity moves along while the left mouse button is held, -1 when it does not move
+    int mMoveAxis = -1;
+
+    /// transform that moves
+    TransformWeakPtr mMoveTransform;
+
+    /// direction of the move in the world, with a unit length
+    Math::Vector3 mMoveDirection;
+
+    /// position of the entity in the world when the move started
+    Math::Vector3 mMoveStart;
+
+    /// local position of the entity when the move started, Escape puts it back there
+    Math::Vector3 mMoveLocalStart;
+
+    /// distance along the axis of the point under the mouse when the move started
+    float mMoveStartDistance = 0.f;
+
+    /// axes of the world matrix of the parent of the entity, the identity for a root, an offset in the world is turned into a local one with them
+    Math::Vector3 mMoveParentAxes[3];
 
     /// window open
     bool mWindowOpen;
@@ -738,5 +1039,11 @@ bool EditorScene::Visible()
 void EditorScene::Show(bool visible)
 {
     mImpl->Show(visible);
+}
+
+/// set whether the gizmo moves along the world axes (global) or along the axes of the selected entity (local)
+void EditorScene::SetGlobalTransform(bool global)
+{
+    mImpl->SetGlobalTransform(global);
 }
 #endif

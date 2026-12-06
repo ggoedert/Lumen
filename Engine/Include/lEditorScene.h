@@ -40,6 +40,9 @@ namespace Lumen
         /// set editor scene window visibility
         void Show(bool visible);
 
+        /// set whether the gizmo moves along the world axes (global) or along the axes of the selected entity (local)
+        void SetGlobalTransform(bool global);
+
     protected:
         /// constructs editor scene
         explicit EditorScene(const EditorSelectionPtr &selection, int index);

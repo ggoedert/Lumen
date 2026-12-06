@@ -372,6 +372,7 @@ void Editor::Impl::Run()
     mEditorInspector->Run();
     for (const EditorScenePtr &editorScene : mEditorScenes)
     {
+        editorScene->SetGlobalTransform(mGlobalTransform);
         editorScene->Run(engine);
     }
     mEditorGame->Run(engine);
