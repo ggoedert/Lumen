@@ -14,6 +14,7 @@ namespace Lumen
     CLASS_PTR_DEF(Engine);
     CLASS_PTR_DEF(EditorScene);
     CLASS_PTR_DEF(EditorSelection);
+    CLASS_PTR_DEF(EditorTools);
 
     /// EditorScene class, panel showing the scene while it is edited, from its own editor camera moved with mouse and keyboard; there may be several, each with its own camera
     class EditorScene
@@ -25,8 +26,8 @@ namespace Lumen
         /// destructor
         ~EditorScene();
 
-        /// creates a smart pointer version of the editor scene, the index tells the panels apart and gives each its name
-        static EditorScenePtr MakePtr(const EditorSelectionPtr &selection, int index);
+        /// creates a smart pointer version of the editor scene, the index tells the panels apart and gives each its name, the tools are shared by the panels
+        static EditorScenePtr MakePtr(const EditorSelectionPtr &selection, const EditorToolsPtr &tools, int index);
 
         /// editor scene dialog name, of this panel
         [[nodiscard]] const char *Name() const;
@@ -40,12 +41,12 @@ namespace Lumen
         /// set editor scene window visibility
         void Show(bool visible);
 
-        /// set whether the gizmo moves along the world axes (global) or along the axes of the selected entity (local)
-        void SetGlobalTransform(bool global);
+        /// whether the mouse flies or pans the camera of the panel, or drags its gizmo, the keys of the tools are not taken then
+        [[nodiscard]] bool IsMouseActive() const;
 
     protected:
         /// constructs editor scene
-        explicit EditorScene(const EditorSelectionPtr &selection, int index);
+        explicit EditorScene(const EditorSelectionPtr &selection, const EditorToolsPtr &tools, int index);
 
     private:
         /// private implementation

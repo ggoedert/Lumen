@@ -7,6 +7,8 @@
 
 #include "lEditor.h"
 #include "lEditorPreferences.h"
+#include "lEditorGridSnap.h"
+#include "lEditorTools.h"
 #include "lEditorScene.h"
 #include "lEditorGame.h"
 #include "lEditorSelection.h"
@@ -99,6 +101,9 @@ private:
     /// run top bar
     void RunTopBar();
 
+    /// Q, W, E and R pick the Hand, Move, Rotate and Scale tools
+    void RunToolShortcuts();
+
     /// run status Bar
     void RunStatusBar();
 
@@ -123,17 +128,17 @@ private:
     /// whether the windows have to be docked in their default places
     bool mNeedLayoutSetup;
 
-    /// whether move, rotate and scale use the world axes (global) instead of the axes of the selected entity (local)
-    bool mGlobalTransform;
-
-    /// whether move, rotate and scale snap to the grid
-    bool mGridSnap;
-
     /// selection, shared with the panels
     EditorSelectionPtr mSelection;
 
+    /// tools of the Scene panels, shared with the toolbar and the Grid and Snapping dialog
+    EditorToolsPtr mEditorTools;
+
     /// app preferences
     EditorPreferencesPtr mEditorPreferences;
+
+    /// grid and snapping dialog
+    EditorGridSnapPtr mEditorGridSnap;
 
     /// app hierarchy
     EditorHierarchyPtr mEditorHierarchy;
@@ -156,13 +161,13 @@ private:
 
 /// constructs editor
 Editor::Impl::Impl(const ApplicationWeakPtr &application) :
-    mViewport(nullptr), mDockMainId(0), mApplication(application), mNeedLayoutSetup(true), mGlobalTransform(true), mGridSnap(false), mSelection(EditorSelection::MakePtr()),
-    mEditorPreferences(EditorPreferences::MakePtr()), mEditorHierarchy(EditorHierarchy::MakePtr(mSelection)), mEditorInspector(EditorInspector::MakePtr(mSelection)),
-    mEditorGame(EditorGame::MakePtr())
+    mViewport(nullptr), mDockMainId(0), mApplication(application), mNeedLayoutSetup(true), mSelection(EditorSelection::MakePtr()), mEditorTools(EditorTools::MakePtr()),
+    mEditorPreferences(EditorPreferences::MakePtr()), mEditorGridSnap(EditorGridSnap::MakePtr(mEditorTools)), mEditorHierarchy(EditorHierarchy::MakePtr(mSelection)),
+    mEditorInspector(EditorInspector::MakePtr(mSelection)), mEditorGame(EditorGame::MakePtr())
 {
     for (size_t i = 0; i < ScenePanelCount; i++)
     {
-        mEditorScenes.push_back(EditorScene::MakePtr(mSelection, static_cast<int>(i)));
+        mEditorScenes.push_back(EditorScene::MakePtr(mSelection, mEditorTools, static_cast<int>(i)));
     }
     Lumen::EnginePtr engine;
     if (Lumen::ApplicationPtr applicationLock = mApplication.lock())
@@ -237,6 +242,7 @@ void Editor::Impl::Initialize()
                     mSettings.content = inEditorSettings.value(EditorContent::Name(), mSettings.content);
                     mSettings.log = inEditorSettings.value(EditorLog::Name(), mSettings.log);
                     mSettings.theme = inEditorSettings.value("Theme", mSettings.theme);
+                    mEditorTools->Load(inEditorSettings);
                 }
 
                 // versioning conversion, a layout saved by another version has no place for the windows added since, it is set up again
@@ -288,6 +294,7 @@ void Editor::Impl::Shutdown()
             outEditorSettings[EditorContent::Name()] = mEditorContent->Visible();
             outEditorSettings[EditorLog::Name()] = mEditorLog->Visible();
             outEditorSettings["Theme"] = mEditorPreferences->GetTheme();
+            mEditorTools->Save(outEditorSettings);
             out["Editor"] = outEditorSettings;
         }
     }
@@ -318,6 +325,7 @@ void Editor::Impl::FirstRun()
 {
     // apply settings
     mEditorPreferences->Show(false);
+    mEditorGridSnap->Show(false);
     mEditorHierarchy->Show(mSettings.hierarchy);
     mEditorInspector->Show(mSettings.inspector);
     for (size_t i = 0; i < ScenePanelCount; i++)
@@ -366,13 +374,14 @@ void Editor::Impl::Run()
         ResetLayout();
     }
 
+    RunToolShortcuts();
     RunTopBar();
     mEditorPreferences->Run(engine);
+    mEditorGridSnap->Run();
     mEditorHierarchy->Run();
     mEditorInspector->Run();
     for (const EditorScenePtr &editorScene : mEditorScenes)
     {
-        editorScene->SetGlobalTransform(mGlobalTransform);
         editorScene->Run(engine);
     }
     mEditorGame->Run(engine);
@@ -414,6 +423,7 @@ void Editor::Impl::ResetLayout()
     ImGui::DockBuilderFinish(mDockMainId);
 
     mEditorPreferences->Show(false);
+    mEditorGridSnap->Show(false);
     mEditorHierarchy->Show(true);
     mEditorInspector->Show(true);
     for (size_t i = 0; i < ScenePanelCount; i++)
@@ -445,6 +455,31 @@ void Editor::Impl::Save()
         if (!scene->Save())
         {
             Lumen::DebugLog::Error("Unable to save scene {}", scene->Path().generic_string());
+        }
+    }
+}
+
+/// Q, W, E and R pick the Hand, Move, Rotate and Scale tools from anywhere in the editor, on the press of the key; not while a field takes text,
+/// nor with Ctrl, Shift or Alt held, nor while the mouse flies or pans the camera of a Scene panel (W, E and Q move it then) or drags its gizmo
+void Editor::Impl::RunToolShortcuts()
+{
+    if (ImGui::GetIO().WantTextInput || (ImGui::GetIO().KeyMods != ImGuiMod_None))
+    {
+        return;
+    }
+    for (const EditorScenePtr &editorScene : mEditorScenes)
+    {
+        if (editorScene->IsMouseActive())
+        {
+            return;
+        }
+    }
+    static constexpr ImGuiKey sKeys[static_cast<size_t>(EditorTools::Tool::Count)] = { ImGuiKey_Q, ImGuiKey_W, ImGuiKey_E, ImGuiKey_R };
+    for (size_t tool = 0; tool < static_cast<size_t>(EditorTools::Tool::Count); tool++)
+    {
+        if (ImGui::IsKeyPressed(sKeys[tool], false))
+        {
+            mEditorTools->SetTool(static_cast<EditorTools::Tool>(tool));
         }
     }
 }
@@ -486,6 +521,11 @@ void Editor::Impl::RunTopBar()
             {
                 mEditorPreferences->Show(true);
                 ImGui::SetWindowFocus(EditorPreferences::Name());
+            }
+            if (ImGui::MenuItem(EditorGridSnap::Name()))
+            {
+                mEditorGridSnap->Show(true);
+                ImGui::SetWindowFocus(EditorGridSnap::Name());
             }
             ImGui::EndMenu();
         }
@@ -550,26 +590,43 @@ void Editor::Impl::RunTopBar()
     float totalGroupWidth = playWidth + ImGui::GetStyle().ItemSpacing.x + pauseWidth + ImGui::GetStyle().ItemSpacing.x + stepWidth - ImGui::GetStyle().WindowPadding.x * 2.f;
     float centerX = (ImGui::GetContentRegionAvail().x - totalGroupWidth) * 0.5f;
 
-    // side buttons
-    if (ImGuiLib::Button(MATERIAL_ICONS_HAND, 5.f, ImDrawFlags_RoundCornersLeft)) {}
+    // the tools of the Scene panels, one of them is picked and shown pressed, the corners of the first and the last are rounded
+    const auto toolButton = [this](const char *icon, EditorTools::Tool tool, ImDrawFlags corners)
+    {
+        const bool picked = mEditorTools->GetTool() == tool;
+        if (picked)
+        {
+            ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyle().Colors[ImGuiCol_ButtonActive]);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImGui::GetStyle().Colors[ImGuiCol_ButtonActive]);
+        }
+        if ((corners == ImDrawFlags_None) ? ImGui::Button(icon) : ImGuiLib::Button(icon, 5.f, corners))
+        {
+            mEditorTools->SetTool(tool);
+        }
+        if (picked)
+        {
+            ImGui::PopStyleColor(2);
+        }
+    };
+    toolButton(MATERIAL_ICONS_HAND, EditorTools::Tool::Hand, ImDrawFlags_RoundCornersLeft);
     ImGui::SameLine();
-    if (ImGui::Button(MATERIAL_ICONS_MOVE)) {}
+    toolButton(MATERIAL_ICONS_MOVE, EditorTools::Tool::Move, ImDrawFlags_None);
     ImGui::SameLine();
-    if (ImGui::Button(MATERIAL_ICONS_ROTATE)) {}
+    toolButton(MATERIAL_ICONS_ROTATE, EditorTools::Tool::Rotate, ImDrawFlags_None);
     ImGui::SameLine();
-    if (ImGuiLib::Button(MATERIAL_ICONS_SCALE, 5.f, ImDrawFlags_RoundCornersRight)) {}
+    toolButton(MATERIAL_ICONS_SCALE, EditorTools::Tool::Scale, ImDrawFlags_RoundCornersRight);
     ImGui::SameLine(0.f, ImGuiLib::gMaterialIconsFontSize * 0.5f);
 
     // transform space toggle, as wide as its longest label so it does not change size
     const float spaceWidth = ImMax(ImGui::CalcTextSize("Global").x, ImGui::CalcTextSize("Local").x) + ImGui::GetStyle().FramePadding.x * 2.f;
-    if (ImGuiLib::Button(mGlobalTransform ? "Global" : "Local", 5.f, ImDrawFlags_RoundCornersAll, ImVec2(spaceWidth, 0.f)))
+    if (ImGuiLib::Button(mEditorTools->IsGlobal() ? "Global" : "Local", 5.f, ImDrawFlags_RoundCornersAll, ImVec2(spaceWidth, 0.f)))
     {
-        mGlobalTransform = !mGlobalTransform;
+        mEditorTools->SetGlobal(!mEditorTools->IsGlobal());
     }
     ImGui::SameLine(0.f, ImGuiLib::gMaterialIconsFontSize * 0.5f);
 
     // grid snap toggle, shown pressed while it is on
-    const bool gridSnap = mGridSnap;
+    const bool gridSnap = mEditorTools->IsSnapping();
     if (gridSnap)
     {
         ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyle().Colors[ImGuiCol_ButtonActive]);
@@ -577,7 +634,7 @@ void Editor::Impl::RunTopBar()
     }
     if (ImGuiLib::Button(MATERIAL_ICONS_GRID_SNAP, 5.f, ImDrawFlags_RoundCornersAll))
     {
-        mGridSnap = !mGridSnap;
+        mEditorTools->SetSnapping(!gridSnap);
     }
     if (gridSnap)
     {

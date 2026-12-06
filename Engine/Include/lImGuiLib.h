@@ -11,6 +11,8 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 
+#include "lMath.h"
+
 #define MATERIAL_ICONS_HAND              "\xee\x9d\xa4" // E764
 #define MATERIAL_ICONS_MOVE              "\xee\xa2\x9f" // E89F
 #define MATERIAL_ICONS_ROTATE            "\xee\x80\xa8" // E028
@@ -50,5 +52,8 @@ namespace Lumen::ImGuiLib
 
     /// custom version ImGui::Button with round value and draw flags
     bool Button(const char *label, float round_val, ImDrawFlags draw_flags = ImDrawFlags_None, const ImVec2 &size = ImVec2(0, 0));
+
+    /// a position or a size of ImGui as a vector, a vector converts to ImVec2 by itself
+    inline Math::Vector2 ToVector2(const ImVec2 &vector) { return Math::Vector2(vector.x, vector.y); }
 }
 #endif

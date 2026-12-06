@@ -5,6 +5,7 @@
 //==============================================================================================================================================================================
 
 #include "lCameraBase.h"
+#include "lCameraProjection.h"
 #include "lEngine.h"
 #include "lSetCamera.h"
 
@@ -44,6 +45,14 @@ void CameraBase::Post(Engine &engine, Id::Type viewId) const
     Math::Matrix44 world;
     GetWorldMatrix(world);
     engine.PostRenderCommand(SetCamera::MakeUniquePtr(viewId, world, mFieldOfView, mNearPlane, mFarPlane, mBackgroundColor));
+}
+
+/// get the projection of the camera on a viewport of the screen, its top left corner and its size in pixels, false when nothing can be projected
+bool CameraBase::GetProjection(const Math::Vector2 &origin, const Math::Vector2 &size, CameraProjection &projection) const
+{
+    Math::Matrix44 world;
+    GetWorldMatrix(world);
+    return projection.Set(world, mFieldOfView, mNearPlane, origin, size);
 }
 
 /// get background color

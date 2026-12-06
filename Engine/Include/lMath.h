@@ -10,6 +10,7 @@
 /// \cond
 #include <type_traits>
 #include <cstring>
+#include <limits>
 /// \endcond
 
 /// Lumen Math namespace
@@ -46,6 +47,8 @@ namespace Lumen::Math
 #endif
 
     constexpr float PI = 3.14159265358979323846f;
+    constexpr float EPSILON = std::numeric_limits<float>::epsilon();
+
     constexpr float ToRadians(float degrees) noexcept { return degrees * (PI / 180.f); }
     constexpr float ToDegrees(float radians) noexcept { return radians * (180.f / PI); }
 
@@ -344,6 +347,24 @@ namespace Lumen::Math
 
         operator Vector() const noexcept { return Vector { this->x, this->y, 0.f, 0.f }; }
 
+        /// assignment operators
+        Vector2 &operator+=(const Vector2 &v) noexcept { this->x += v.x; this->y += v.y; return *this; }
+        Vector2 &operator-=(const Vector2 &v) noexcept { this->x -= v.x; this->y -= v.y; return *this; }
+        Vector2 &operator*=(float s) noexcept { this->x *= s; this->y *= s; return *this; }
+        Vector2 &operator/=(float s) noexcept { this->x /= s; this->y /= s; return *this; }
+
+        /// dot product
+        [[nodiscard]] float Dot(const Vector2 &v) const noexcept { return this->x * v.x + this->y * v.y; }
+
+        /// squared length
+        [[nodiscard]] float LengthSquared() const noexcept { return Dot(*this); }
+
+        /// length
+        [[nodiscard]] float Length() const noexcept;
+
+        /// make the length one, false when the vector has no length, it is left as it is then
+        bool Normalize() noexcept;
+
         static const Vector2 cZero;
         static const Vector2 cOne;
     };
@@ -365,6 +386,30 @@ namespace Lumen::Math
         Vector3 &operator=(Vector3 &&) = default;
 
         operator Vector() const noexcept { return Vector { this->x, this->y, this->z, 0.f }; }
+
+        /// assignment operators
+        Vector3 &operator+=(const Vector3 &v) noexcept { this->x += v.x; this->y += v.y; this->z += v.z; return *this; }
+        Vector3 &operator-=(const Vector3 &v) noexcept { this->x -= v.x; this->y -= v.y; this->z -= v.z; return *this; }
+        Vector3 &operator*=(float s) noexcept { this->x *= s; this->y *= s; this->z *= s; return *this; }
+        Vector3 &operator/=(float s) noexcept { this->x /= s; this->y /= s; this->z /= s; return *this; }
+
+        /// dot product
+        [[nodiscard]] float Dot(const Vector3 &v) const noexcept { return this->x * v.x + this->y * v.y + this->z * v.z; }
+
+        /// cross product
+        [[nodiscard]] Vector3 Cross(const Vector3 &v) const noexcept
+        {
+            return Vector3(this->y * v.z - this->z * v.y, this->z * v.x - this->x * v.z, this->x * v.y - this->y * v.x);
+        }
+
+        /// squared length
+        [[nodiscard]] float LengthSquared() const noexcept { return Dot(*this); }
+
+        /// length
+        [[nodiscard]] float Length() const noexcept;
+
+        /// make the length one, false when the vector has no length, it is left as it is then
+        bool Normalize() noexcept;
 
         static const Vector3 cZero;
         static const Vector3 cOne;
@@ -388,9 +433,49 @@ namespace Lumen::Math
 
         operator Vector() const noexcept { return Vector { this->x, this->y, this->z, this->w }; }
 
+        /// assignment operators
+        Vector4 &operator+=(const Vector4 &v) noexcept { this->x += v.x; this->y += v.y; this->z += v.z; this->w += v.w; return *this; }
+        Vector4 &operator-=(const Vector4 &v) noexcept { this->x -= v.x; this->y -= v.y; this->z -= v.z; this->w -= v.w; return *this; }
+        Vector4 &operator*=(float s) noexcept { this->x *= s; this->y *= s; this->z *= s; this->w *= s; return *this; }
+        Vector4 &operator/=(float s) noexcept { this->x /= s; this->y /= s; this->z /= s; this->w /= s; return *this; }
+
+        /// dot product
+        [[nodiscard]] float Dot(const Vector4 &v) const noexcept { return this->x * v.x + this->y * v.y + this->z * v.z + this->w * v.w; }
+
+        /// squared length
+        [[nodiscard]] float LengthSquared() const noexcept { return Dot(*this); }
+
+        /// length
+        [[nodiscard]] float Length() const noexcept;
+
+        /// make the length one, false when the vector has no length, it is left as it is then
+        bool Normalize() noexcept;
+
         static const Vector4 cZero;
         static const Vector4 cOne;
     };
+
+    /// binary and unary operators of the vectors
+    inline Vector2 operator+(const Vector2 &a, const Vector2 &b) noexcept { return Vector2(a.x + b.x, a.y + b.y); }
+    inline Vector2 operator-(const Vector2 &a, const Vector2 &b) noexcept { return Vector2(a.x - b.x, a.y - b.y); }
+    inline Vector2 operator-(const Vector2 &v) noexcept { return Vector2(-v.x, -v.y); }
+    inline Vector2 operator*(const Vector2 &v, float s) noexcept { return Vector2(v.x * s, v.y * s); }
+    inline Vector2 operator*(float s, const Vector2 &v) noexcept { return Vector2(v.x * s, v.y * s); }
+    inline Vector2 operator/(const Vector2 &v, float s) noexcept { return Vector2(v.x / s, v.y / s); }
+
+    inline Vector3 operator+(const Vector3 &a, const Vector3 &b) noexcept { return Vector3(a.x + b.x, a.y + b.y, a.z + b.z); }
+    inline Vector3 operator-(const Vector3 &a, const Vector3 &b) noexcept { return Vector3(a.x - b.x, a.y - b.y, a.z - b.z); }
+    inline Vector3 operator-(const Vector3 &v) noexcept { return Vector3(-v.x, -v.y, -v.z); }
+    inline Vector3 operator*(const Vector3 &v, float s) noexcept { return Vector3(v.x * s, v.y * s, v.z * s); }
+    inline Vector3 operator*(float s, const Vector3 &v) noexcept { return Vector3(v.x * s, v.y * s, v.z * s); }
+    inline Vector3 operator/(const Vector3 &v, float s) noexcept { return Vector3(v.x / s, v.y / s, v.z / s); }
+
+    inline Vector4 operator+(const Vector4 &a, const Vector4 &b) noexcept { return Vector4(a.x + b.x, a.y + b.y, a.z + b.z, a.w + b.w); }
+    inline Vector4 operator-(const Vector4 &a, const Vector4 &b) noexcept { return Vector4(a.x - b.x, a.y - b.y, a.z - b.z, a.w - b.w); }
+    inline Vector4 operator-(const Vector4 &v) noexcept { return Vector4(-v.x, -v.y, -v.z, -v.w); }
+    inline Vector4 operator*(const Vector4 &v, float s) noexcept { return Vector4(v.x * s, v.y * s, v.z * s, v.w * s); }
+    inline Vector4 operator*(float s, const Vector4 &v) noexcept { return Vector4(v.x * s, v.y * s, v.z * s, v.w * s); }
+    inline Vector4 operator/(const Vector4 &v, float s) noexcept { return Vector4(v.x / s, v.y / s, v.z / s, v.w / s); }
 
     /// 2x2 Matrix (assumes right-handed cooordinates)
     struct Matrix22 : public Float22
@@ -406,6 +491,9 @@ namespace Lumen::Math
             Float22(r0.x, r0.y,
                     r1.x, r1.y) {}
         Matrix22(const Float22 &m) noexcept { memcpy(this, &m, sizeof(Float22)); }
+
+        /// a row
+        [[nodiscard]] Vector2 Row(size_t row) const noexcept { return Vector2(m[row][0], m[row][1]); }
 
         /// constants
         static const Matrix22 cIdentity;
@@ -424,15 +512,27 @@ namespace Lumen::Math
             Float33(m00, m01, m02,
                     m10, m11, m12,
                     m20, m21, m22) {}
-        explicit Matrix33(const Vector3 &r0, const Vector3 &r1, const Vector3 &r2, const Vector3 &r3) noexcept :
+        explicit Matrix33(const Vector3 &r0, const Vector3 &r1, const Vector3 &r2) noexcept :
             Float33(r0.x, r0.y, r0.z,
                     r1.x, r1.y, r1.z,
                     r2.x, r2.y, r2.z) {}
         Matrix33(const Float33 &m) noexcept { memcpy(this, &m, sizeof(Float33)); }
 
+        /// a row
+        [[nodiscard]] Vector3 Row(size_t row) const noexcept { return Vector3(m[row][0], m[row][1], m[row][2]); }
+
+        /// determinant
+        [[nodiscard]] float Determinant() const noexcept;
+
+        /// inverse, false when the matrix has none, its rows are flat, the result is left as it is then
+        bool Inverse(Matrix33 &result) const noexcept;
+
         /// constants
         static const Matrix33 cIdentity;
     };
+
+    /// a row vector times a matrix, the rows of the matrix summed by the components of the vector
+    Vector3 operator*(const Vector3 &v, const Matrix33 &m) noexcept;
 
     /// 4x4 Matrix (assumes right-handed cooordinates)
     struct Matrix44 : public Float44
@@ -463,6 +563,11 @@ namespace Lumen::Math
         Matrix44(const Float44 &m) noexcept { memcpy(this, &m, sizeof(Float44)); }
         Matrix44(const Float33 &m) noexcept;
 
+        /// a row
+        [[nodiscard]] Vector4 Row(size_t row) const noexcept { return Vector4(m[row][0], m[row][1], m[row][2], m[row][3]); }
+
+        /// the first three components of a row, of a world matrix an axis (rows 0 to 2) or the position (row 3)
+        [[nodiscard]] Vector3 Row3(size_t row) const noexcept { return Vector3(m[row][0], m[row][1], m[row][2]); }
 
         /// assignment operators
         Matrix44 &operator+=(const Matrix44 &m) noexcept;
@@ -530,18 +635,22 @@ namespace Lumen::Math
 
         operator Vector() const noexcept { return Vector { this->x, this->y, this->z, this->w }; }
 
-        // Static functions
+        /// rotation about an axis by an angle in radians, the axis needs no unit length
         static Quaternion FromAxisAngle(const Vector3 &axis, float angle) noexcept;
 
-        // Rotates about y-axis (yaw), then x-axis (pitch), then z-axis (roll)
+        /// rotates about y-axis (yaw), then x-axis (pitch), then z-axis (roll)
         static Quaternion FromYawPitchRoll(float yaw, float pitch, float roll) noexcept;
 
-        // Rotates about y-axis (angles.y), then x-axis (angles.x), then z-axis (angles.z)
+        /// rotates about y-axis (angles.y), then x-axis (angles.x), then z-axis (angles.z)
         static Quaternion FromYawPitchRoll(const Vector3 &angles) noexcept;
 
+        /// constructs a quaternion from a rotation matrix, the matrix needs to be orthonormal
         static Quaternion FromRotationMatrix(const Matrix44 &M) noexcept;
 
-        // Quaternion operations
+        /// euler angles in degrees about the x-axis (pitch), the y-axis (yaw) and the z-axis (roll), FromYawPitchRoll(y, x, z) gives the rotation back
+        Vector3 ToEulerAngles() const noexcept;
+
+        /// quaternion operations
         float Length() const noexcept;
 
         void Normalize() noexcept;
@@ -554,8 +663,8 @@ namespace Lumen::Math
 
         void RotateTowards(const Quaternion &target, float maxAngle) noexcept;
 
-        // Euler angles in degrees about the x-axis (pitch), the y-axis (yaw) and the z-axis (roll), FromYawPitchRoll(y, x, z) gives the rotation back
-        Vector3 ToEulerAngles() const noexcept;
+        /// a vector turned by the rotation, the quaternion needs a unit length
+        [[nodiscard]] Vector3 Rotate(const Vector3 &vector) const noexcept;
 
         /// constants
         static const Quaternion cIdentity;
@@ -568,4 +677,23 @@ namespace Lumen::Math
     Quaternion operator*(const Quaternion &q, float s) noexcept;
     Quaternion operator*(float s, const Quaternion &q) noexcept;
     Quaternion operator/(const Quaternion &q1, const Quaternion &q2) noexcept;
+
+    /// half line from an origin along a direction, the direction needs no unit length, a distance along the ray is in lengths of the direction
+    struct Ray
+    {
+        Ray() = default;
+        constexpr Ray(const Vector3 &origin, const Vector3 &direction) noexcept : mOrigin(origin), mDirection(direction) {}
+
+        /// the point at a distance along the ray
+        [[nodiscard]] Vector3 GetPoint(float distance) const noexcept { return mOrigin + mDirection * distance; }
+
+        /// distance along the ray where it meets a plane through a point, false when the ray is parallel to the plane or the plane is behind its origin
+        bool IntersectPlane(const Vector3 &point, const Vector3 &normal, float &distance) const noexcept;
+
+        /// origin
+        Vector3 mOrigin;
+
+        /// direction
+        Vector3 mDirection;
+    };
 }

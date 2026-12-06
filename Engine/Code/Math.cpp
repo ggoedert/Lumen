@@ -31,6 +31,91 @@ const Math::Matrix44 Math::Matrix44::cIdentity { 1.f, 0.f, 0.f, 0.f,
 
 const Math::Quaternion Math::Quaternion::cIdentity { 0.f, 0.f, 0.f, 1.f };
 
+/// length
+float Math::Vector2::Length() const noexcept
+{
+    return std::sqrt(LengthSquared());
+}
+
+/// make the length one, false when the vector has no length, it is left as it is then
+bool Math::Vector2::Normalize() noexcept
+{
+    const float length = Length();
+    if (length <= EPSILON)
+    {
+        return false;
+    }
+    *this /= length;
+    return true;
+}
+
+/// length
+float Math::Vector3::Length() const noexcept
+{
+    return std::sqrt(LengthSquared());
+}
+
+/// make the length one, false when the vector has no length, it is left as it is then
+bool Math::Vector3::Normalize() noexcept
+{
+    const float length = Length();
+    if (length <= EPSILON)
+    {
+        return false;
+    }
+    *this /= length;
+    return true;
+}
+
+/// length
+float Math::Vector4::Length() const noexcept
+{
+    return std::sqrt(LengthSquared());
+}
+
+/// make the length one, false when the vector has no length, it is left as it is then
+bool Math::Vector4::Normalize() noexcept
+{
+    const float length = Length();
+    if (length <= EPSILON)
+    {
+        return false;
+    }
+    *this /= length;
+    return true;
+}
+
+/// determinant
+float Math::Matrix33::Determinant() const noexcept
+{
+    return Row(0).Dot(Row(1).Cross(Row(2)));
+}
+
+/// inverse, false when the matrix has none, its rows are flat, the result is left as it is then
+bool Math::Matrix33::Inverse(Math::Matrix33 &result) const noexcept
+{
+    // the columns of the inverse are the cross products of the other two rows, over the determinant
+    const Vector3 c0 = Row(1).Cross(Row(2));
+    const Vector3 c1 = Row(2).Cross(Row(0));
+    const Vector3 c2 = Row(0).Cross(Row(1));
+    const float determinant = Row(0).Dot(c0);
+    if (std::abs(determinant) < 1e-12f)
+    {
+        return false;
+    }
+    const float scale = 1.f / determinant;
+    result = Matrix33(c0.x * scale, c1.x * scale, c2.x * scale,
+                      c0.y * scale, c1.y * scale, c2.y * scale,
+                      c0.z * scale, c1.z * scale, c2.z * scale);
+    return true;
+}
+
+/// a row vector times a matrix, the rows of the matrix summed by the components of the vector
+Math::Vector3 Math::operator*(const Math::Vector3 &v, const Math::Matrix33 &m) noexcept
+{
+    return m.Row(0) * v.x + m.Row(1) * v.y + m.Row(2) * v.z;
+}
+
 // Translation matrix
 Math::Matrix44 Math::Matrix44::Translation(const Math::Vector3 &position) noexcept
 {
@@ -130,6 +215,38 @@ Math::Quaternion Math::Quaternion::FromYawPitchRoll(float yaw, float pitch, floa
     return q;
 }
 
+/// rotation about an axis by an angle in radians, the axis needs no unit length, a zero axis gives the identity
+Math::Quaternion Math::Quaternion::FromAxisAngle(const Math::Vector3 &axis, float angle) noexcept
+{
+    const float length = std::sqrt(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z);
+    if (length <= EPSILON)
+    {
+        return cIdentity;
+    }
+    const float s = std::sin(angle * 0.5f) / length;
+    return Quaternion(axis.x * s, axis.y * s, axis.z * s, std::cos(angle * 0.5f));
+}
+
+/// conjugate, the opposite rotation of a unit quaternion
+void Math::Quaternion::Conjugate() noexcept
+{
+    x = -x;
+    y = -y;
+    z = -z;
+}
+
+/// inverse, the conjugate divided by the squared length, the identity for a zero quaternion
+void Math::Quaternion::Inverse(Math::Quaternion &result) const noexcept
+{
+    const float lengthSquared = x * x + y * y + z * z + w * w;
+    if (lengthSquared <= 0.f)
+    {
+        result = cIdentity;
+        return;
+    }
+    result = Quaternion(-x / lengthSquared, -y / lengthSquared, -z / lengthSquared, w / lengthSquared);
+}
+
 float Math::Quaternion::Length() const noexcept
 {
     return std::sqrt(x * x + y * y + z * z + w * w);
@@ -138,7 +255,7 @@ float Math::Quaternion::Length() const noexcept
 void Math::Quaternion::Normalize() noexcept
 {
     const float len = Length();
-    if (len > 0.f)
+    if (len > EPSILON)
     {
         const float invLen = 1.f / len;
         x *= invLen;
@@ -156,6 +273,7 @@ void Math::Quaternion::Normalize() noexcept
     }
 }
 
+/// euler angles in degrees about the x-axis (pitch), the y-axis (yaw) and the z-axis (roll), FromYawPitchRoll(y, x, z) gives the rotation back
 Math::Vector3 Math::Quaternion::ToEulerAngles() const noexcept
 {
     // the terms of the rotation matrix that hold the angles
@@ -188,4 +306,29 @@ Math::Quaternion Math::operator*(const Math::Quaternion &q1, const Math::Quatern
     result.y = q1.w * q2.y - q1.x * q2.z + q1.y * q2.w + q1.z * q2.x;
     result.z = q1.w * q2.z + q1.x * q2.y - q1.y * q2.x + q1.z * q2.w;
     return result;
+}
+
+/// a vector turned by the rotation, the quaternion needs a unit length
+Math::Vector3 Math::Quaternion::Rotate(const Math::Vector3 &vector) const noexcept
+{
+    const Vector3 axis(x, y, z);
+    const Vector3 t = axis.Cross(vector) * 2.f;
+    return vector + t * w + axis.Cross(t);
+}
+
+/// distance along the ray where it meets a plane through a point, false when the ray is parallel to the plane or the plane is behind its origin
+bool Math::Ray::IntersectPlane(const Math::Vector3 &point, const Math::Vector3 &normal, float &distance) const noexcept
+{
+    const float denominator = mDirection.Dot(normal);
+    if (std::abs(denominator) < 1e-6f * std::sqrt(mDirection.LengthSquared() * normal.LengthSquared()))
+    {
+        return false;
+    }
+    const float along = (point - mOrigin).Dot(normal) / denominator;
+    if (along <= 0.f)
+    {
+        return false;
+    }
+    distance = along;
+    return true;
 }

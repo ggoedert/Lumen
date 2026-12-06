@@ -15,6 +15,7 @@
 namespace Lumen
 {
     class Engine;
+    class CameraProjection;
 
     /// CameraBase class, shared common base class
     class CameraBase
@@ -27,6 +28,9 @@ namespace Lumen
 
         /// post the camera of a render view, the view is drawn from it in the frame that is drawn next
         void Post(Engine &engine, Id::Type viewId) const;
+
+        /// get the projection of the camera on a viewport of the screen, its top left corner and its size in pixels, false when nothing can be projected
+        bool GetProjection(const Math::Vector2 &origin, const Math::Vector2 &size, CameraProjection &projection) const;
 
         /// get the camera's background color
         [[nodiscard]] const Math::Vector4 &GetBackgroundColor() const;
