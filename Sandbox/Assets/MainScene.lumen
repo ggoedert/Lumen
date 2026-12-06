@@ -21,6 +21,13 @@
     },
     {
         "Name": "Sphere",
+        "Transform": {
+            "Position": [
+                -1.0,
+                0.0,
+                0.0
+            ]
+        },
         "Components": {
             "Lumen::Geometry": {
                 "Mesh": "0000000000000001"
@@ -31,6 +38,32 @@
                 ]
             },
             "SphereScript": {}
+        }
+    },
+    {
+        "Name": "Duck",
+        "Transform": {
+            "Position": [
+                1.0,
+                -0.5,
+                0.0
+            ],
+            "Rotation": [
+                0.0,
+                0.7071067690849304,
+                0.0,
+                0.7071067690849304
+            ]
+        },
+        "Components": {
+            "Lumen::Geometry": {
+                "Mesh": "44d5b5fd0ae4afee"
+            },
+            "Lumen::Renderer": {
+                "Materials": [
+                    "5d6ca20e8f0eb1dc"
+                ]
+            }
         }
     }
 ]

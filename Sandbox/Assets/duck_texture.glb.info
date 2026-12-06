@@ -1,0 +1,19 @@
+"122d7805a44805fa": {
+    "SubAssets": {
+        "d8b9d2c522403d04": {
+            "Key": "Texture/DuckSkin",
+            "Type": "Lumen::Texture",
+            "Import": {}
+        },
+        "5d6ca20e8f0eb1dc": {
+            "Key": "Material/Rubber",
+            "Type": "Lumen::Material",
+            "Import": {}
+        },
+        "44d5b5fd0ae4afee": {
+            "Key": "Mesh/RubberDuck",
+            "Type": "Lumen::Mesh",
+            "Import": {}
+        }
+    }
+}
