@@ -421,12 +421,14 @@
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\Code\DuckController.h" />
     <ClInclude Include="..\..\Code\SphereScript.h" />
     <ClInclude Include="..\..\Code\Sandbox.h" />
     <ClInclude Include="..\..\Code\Windows\NT10\Resource.h" />
     <ClInclude Include="..\..\Code\Windows\NT10\targetver.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\Code\DuckController.cpp" />
     <ClCompile Include="..\..\Code\SphereScript.cpp" />
     <ClCompile Include="..\..\Code\Sandbox.cpp" />
     <ClCompile Include="..\..\Code\Windows\Main.cpp" />

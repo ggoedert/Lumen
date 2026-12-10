@@ -242,7 +242,7 @@ public:
     /// constructor
     explicit Impl(float priority)
     {
-        // the procedural meshes have the sizes of Unity's primitives: the sphere a diameter of 1 in 16 rings of 32 segments, the cube edges of 1, the plane
+        // the procedural meshes have sizes: the sphere a diameter of 1 in 16 rings of 32 segments, the cube edges of 1, the plane
         // sides of 10 in 10 by 10 cells, the capsule a radius of 0.5 and a height of 2
         mBuiltinInfos.push_back(ProceduralMeshInfo::MakePtr("Sphere", BuiltinResources::sSphereMeshPath, static_cast<Lumen::UUID>(1), 1,
             Serialized::Type { { "Radius", 0.5f }, { "Segments", 32 }, { "Rings", 16 } }));

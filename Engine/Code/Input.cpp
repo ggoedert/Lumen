@@ -34,7 +34,7 @@ namespace Lumen::Input::Hidden
     };
     static_assert(std::size(cInputButtons) == static_cast<size_t>(Input::Button::Count));
 
-    /// a tenth of a pixel of the mouse is a unit of the axes MouseX and MouseY, as in Unity
+    /// a tenth of a pixel of the mouse is a unit of the axes MouseX and MouseY
     constexpr float cMouseAxisScale = 0.1f;
 
     /// the state of the input

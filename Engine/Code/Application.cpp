@@ -271,7 +271,7 @@ bool Application::Impl::Run(float deltaTime)
 /// run the fixed steps that the time of a frame holds
 void Application::Impl::RunFixed(float deltaTime)
 {
-    // while a fixed step runs, the delta time is the step, as Unity's Time.deltaTime is in FixedUpdate
+    // while a fixed step runs, the delta time is the step, Time.deltaTime is in FixedUpdate
     mFixedTime += deltaTime;
     int steps = 0;
     while ((mFixedTime >= cFixedDeltaTime) && (steps < cMaxFixedSteps))

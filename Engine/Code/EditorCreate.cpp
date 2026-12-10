@@ -197,7 +197,7 @@ EntityPtr EditorCreate::Create(Scene &scene, Kind kind, const EntityWeakPtr &par
         break;
 
     case Kind::DirectionalLight:
-        // turned down 50 degrees and 30 to the left, a light that comes from above the scene, like Unity's
+        // turned down 50 degrees and 30 to the left, a light that comes from above the scene
         entity = Hidden::CreateLightEntity(scene, "Directional Light", Light::Kind::Directional, parent);
         if (TransformPtr transform = entity ? entity->Transform().lock() : nullptr)
         {

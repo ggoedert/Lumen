@@ -40,7 +40,7 @@ namespace Lumen
             A, B, X, Y, LeftStick, RightStick, LeftShoulder, RightShoulder, Back, Start, DPadUp, DPadDown, DPadLeft, DPadRight, Count
         };
 
-        /// an axis made of several devices, like Unity's Input Manager, from -1 to 1, not smoothed:
+        /// an axis made of several devices, typical Input Manager, from -1 to 1, not smoothed:
         /// Horizontal (A and D, the left and right arrows, the left stick of any gamepad), Vertical (S and W, the down and up arrows, the left stick, up is positive),
         /// MouseX and MouseY (the move of the mouse, a tenth of its pixels, up is positive, not limited to 1)
         enum class Axis : byte { Horizontal, Vertical, MouseX, MouseY, Count };

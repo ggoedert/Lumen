@@ -60,7 +60,7 @@ public:
             return;
         }
 
-        // while a handle is dragged the squares stay on the sides they were on when the drag started, as in Unity, they do not jump under the mouse
+        // while a handle is dragged the squares stay on the sides they were on when the drag started, they do not jump under the mouse
         if (IsDragging())
         {
             std::copy(std::begin(mDragSides), std::end(mDragSides), std::begin(frame.mSides));
@@ -297,7 +297,7 @@ private:
     }
 
     /// the points of a ring of the rotate gizmo in the world, and whether each is on the half that faces the camera, the half in front of the plane
-    /// across the view, as Unity draws them, so a ring that faces the view is whole wherever it is on the screen
+    /// across the view, so a ring that faces the view is whole wherever it is on the screen
     static void RingPoints(const Frame &frame, int axis, std::vector<Math::Vector3> &points, std::vector<bool> &front)
     {
         Math::Vector3 u;

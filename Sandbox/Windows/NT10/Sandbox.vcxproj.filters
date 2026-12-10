@@ -36,6 +36,9 @@
     <ClInclude Include="..\..\Code\Sandbox.h">
       <Filter>Source Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Code\DuckController.h">
+      <Filter>Source Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Code\SphereScript.h">
       <Filter>Source Files</Filter>
     </ClInclude>
@@ -45,6 +48,9 @@
       <Filter>Source Files\Windows</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Code\Sandbox.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Code\DuckController.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Code\SphereScript.cpp">

@@ -21,7 +21,7 @@ namespace Lumen::Hidden
     /// default length of an edge of the cube
     static constexpr float cCubeSize = 1.f;
 
-    /// default length of a side of the plane, the one of Unity's plane
+    /// default length of a side of the plane
     static constexpr float cPlaneSize = 10.f;
 
     /// default count of cells along a side of the plane

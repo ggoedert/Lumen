@@ -34,7 +34,7 @@ namespace Lumen
             Sphere,           ///< the builtin sphere, with a geometry and a renderer
             Capsule,          ///< the builtin capsule, with a geometry and a renderer
             Plane,            ///< the builtin plane, with a geometry and a renderer
-            DirectionalLight, ///< a directional light, turned down like Unity's
+            DirectionalLight, ///< a directional light, turned down
             PointLight,       ///< a point light
             SpotLight,        ///< a spot light
             Camera            ///< a camera, back from the origin and looking at it
@@ -54,7 +54,7 @@ namespace Lumen
         /// one child per mesh; nullptr when nothing is made
         EntityPtr CreateFromAsset(Scene &scene, const std::string &path, const EntityWeakPtr &parent, const std::optional<Math::Vector3> &position = std::nullopt);
 
-        /// copy an entity and its children under the same parent, named like Unity's copies ("Cube (1)", then "Cube (2)"), nullptr when it can not be made
+        /// copy an entity and its children under the same parent, named ("Cube (1)", then "Cube (2)"), nullptr when it can not be made
         EntityPtr Duplicate(Scene &scene, const EntityPtr &entity);
     }
 }
