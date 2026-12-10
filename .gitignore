@@ -16,6 +16,11 @@ Bin/
 /Sandbox/Data/
 /Sandbox/Library/
 
+# BallGame automatic data
+/BallGame/BallGameEditor.log
+/BallGame/Data/
+/BallGame/Library/
+
 # Local data
 /html/
 User.settings

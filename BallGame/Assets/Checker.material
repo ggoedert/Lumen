@@ -1,0 +1,8 @@
+{
+    "Shader": "0000000000000005",
+    "Properties": {
+        "baseColorTex": {
+            "Texture": "0000000000000002"
+        }
+    }
+}

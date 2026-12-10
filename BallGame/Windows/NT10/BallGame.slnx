@@ -1,0 +1,12 @@
+<Solution>
+  <Configurations>
+    <BuildType Name="Debug" />
+    <BuildType Name="Debug Editor" />
+    <BuildType Name="Release" />
+    <BuildType Name="Release Editor" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="../../../Engine/Windows/NT10/Engine.vcxproj" Id="2e230d91-ae74-42d3-ae4f-9f489487ac27" />
+  <Project DefaultStartup="true" Path="BallGame.vcxproj" Id="5e21156d-891c-414b-a409-5d38ea8aa40d" />
+</Solution>
