@@ -9,6 +9,10 @@
 #include "lSceneManager.h"
 #include "lFolderFileSystem.h"
 
+/// \cond
+#include <algorithm>
+/// \endcond
+
 #ifdef EDITOR
 #include "lEditor.h"
 #endif
@@ -47,6 +51,12 @@ public:
     /// get time
     [[nodiscard]] float Time() const { return mTime; }
 
+    /// interval of the fixed step, in seconds
+    static constexpr float cFixedDeltaTime = 1.f / 60.f;
+
+    /// most fixed steps in a frame, a slower frame runs the game slower rather than falling further behind
+    static constexpr int cMaxFixedSteps = 5;
+
     /// get background color
     [[nodiscard]] const Math::Vector4 &BackgroundColor() const;
 
@@ -58,6 +68,9 @@ protected:
     /// run editor
     void Editor();
 #endif
+
+    /// run the fixed steps that the time of a frame holds, with the time left from the frames before
+    void RunFixed(float deltaTime);
 
     /// run application
     bool Run(float deltaTime);
@@ -117,6 +130,9 @@ private:
 
     /// time at the beginning of the current frame
     float mTime { 0.f };
+
+    /// time not yet run at the fixed step, less than one step after a frame
+    float mFixedTime { 0.f };
 };
 
 /// set engine
@@ -201,6 +217,7 @@ bool Application::Impl::Run(float deltaTime)
     {
         mDeltaTime = deltaTime;
         mTime += mDeltaTime;
+        RunFixed(mDeltaTime);
         SceneManager::Run();
         return true;
     }
@@ -211,6 +228,7 @@ bool Application::Impl::Run(float deltaTime)
     case State::Running:
         mDeltaTime = deltaTime;
         mTime += mDeltaTime;
+        RunFixed(mDeltaTime);
         SceneManager::Run();
         break;
     case State::Paused:
@@ -221,6 +239,7 @@ bool Application::Impl::Run(float deltaTime)
     case State::Stepping:
         mDeltaTime = 1.f / 30.f;
         mTime += mDeltaTime;
+        RunFixed(mDeltaTime);
         SceneManager::Run();
         mState = State::Stepped;
         break;
@@ -231,6 +250,7 @@ bool Application::Impl::Run(float deltaTime)
     case State::Stopping:
         mDeltaTime = 0.f;
         mTime = 0.f;
+        mFixedTime = 0.f;
         //SceneManager::Run();
         mState = State::Stopped;
         break;
@@ -244,6 +264,28 @@ bool Application::Impl::Run(float deltaTime)
     }
     return true;
 #endif
+}
+
+/// run the fixed steps that the time of a frame holds
+void Application::Impl::RunFixed(float deltaTime)
+{
+    // while a fixed step runs, the delta time is the step, as Unity's Time.deltaTime is in FixedUpdate
+    mFixedTime += deltaTime;
+    int steps = 0;
+    while ((mFixedTime >= cFixedDeltaTime) && (steps < cMaxFixedSteps))
+    {
+        mFixedTime -= cFixedDeltaTime;
+        steps++;
+        mDeltaTime = cFixedDeltaTime;
+        SceneManager::FixedRun();
+    }
+    mDeltaTime = deltaTime;
+
+    // the time that the steps could not catch up with is dropped
+    if (steps == cMaxFixedSteps)
+    {
+        mFixedTime = std::min(mFixedTime, cFixedDeltaTime);
+    }
 }
 
 #ifdef EDITOR
@@ -358,6 +400,12 @@ float Application::DeltaTime() const
 float Application::Time() const
 {
     return mImpl->Time();
+}
+
+/// get the interval of the fixed step
+float Application::FixedDeltaTime() const
+{
+    return Impl::cFixedDeltaTime;
 }
 
 /// get background color

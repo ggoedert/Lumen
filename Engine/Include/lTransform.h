@@ -77,6 +77,30 @@ namespace Lumen
         /// get world matrix
         void GetWorldMatrix(Math::Matrix44 &world) const;
 
+        /// get the position in the world
+        [[nodiscard]] Math::Vector3 GetWorldPosition() const;
+
+        /// set the position in the world, the local position is changed through the parent
+        void SetWorldPosition(const Math::Vector3 &position);
+
+        /// get the rotation in the world, the rotations of the parents and its own
+        [[nodiscard]] Math::Quaternion GetWorldRotation() const;
+
+        /// set the rotation in the world, the local rotation is changed through the rotation of the parent
+        void SetWorldRotation(const Math::Quaternion &rotation);
+
+        /// get the direction the transform faces in the world, its +Z axis, the one a camera looks along and a light shines along
+        [[nodiscard]] Math::Vector3 Forward() const;
+
+        /// get the right of the transform in the world, its +X axis
+        [[nodiscard]] Math::Vector3 Right() const;
+
+        /// get the up of the transform in the world, its +Y axis
+        [[nodiscard]] Math::Vector3 Up() const;
+
+        /// move along the axes of the transform, by its local rotation without its scale (Translate moves along the axes of the parent)
+        void TranslateLocal(const Math::Vector3 &offset);
+
 #ifdef EDITOR
         /// get the properties the editor shows
         void GetEditorProperties(EditorProperties &properties) const override;

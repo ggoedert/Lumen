@@ -54,8 +54,11 @@ namespace Lumen
         /// called on state change
         void OnState(Application::State newState);
 
-        /// run application
+        /// run the current scene, its entities, then draw them
         void Run();
+
+        /// run the current scene at the fixed step, the application calls it zero or more times per frame before Run while the game plays
+        void FixedRun();
 
 #ifdef EDITOR
         /// capture current scene state

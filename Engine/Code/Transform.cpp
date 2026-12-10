@@ -219,6 +219,73 @@ public:
         }
     }
 
+    /// get the position in the world
+    [[nodiscard]] Math::Vector3 GetWorldPosition() const
+    {
+        Math::Matrix44 world;
+        GetWorldMatrix(world);
+        return world.Row3(3);
+    }
+
+    /// set the position in the world, turned into the local position through the parent, left as it is under a parent scaled to nothing
+    void SetWorldPosition(const Math::Vector3 &position)
+    {
+        TransformPtr parent = mParent.lock();
+        if (!parent)
+        {
+            mPosition = position;
+            return;
+        }
+        Math::Matrix44 parentWorld;
+        parent->mImpl->GetWorldMatrix(parentWorld);
+        Math::Matrix33 toParent;
+        if (Math::Matrix33(parentWorld.Row3(0), parentWorld.Row3(1), parentWorld.Row3(2)).Inverse(toParent))
+        {
+            mPosition = (position - parentWorld.Row3(3)) * toParent;
+        }
+    }
+
+    /// get the rotation in the world, the rotations of the parents and its own, the scales are left out
+    [[nodiscard]] Math::Quaternion GetWorldRotation() const
+    {
+        Math::Quaternion rotation = mRotation;
+        for (TransformPtr parent = mParent.lock(); parent; parent = parent->GetParent().lock())
+        {
+            rotation = parent->GetRotation() * rotation;
+        }
+        rotation.Normalize();
+        return rotation;
+    }
+
+    /// set the rotation in the world, turned into the local rotation through the rotation of the parent
+    void SetWorldRotation(const Math::Quaternion &rotation)
+    {
+        mRotation = rotation;
+        if (TransformPtr parent = mParent.lock())
+        {
+            Math::Quaternion parentInverse;
+            parent->mImpl->GetWorldRotation().Inverse(parentInverse);
+            mRotation = parentInverse * rotation;
+        }
+        mRotation.Normalize();
+    }
+
+    /// get an axis of the transform in the world, without its length, the world axis when it has none
+    [[nodiscard]] Math::Vector3 WorldAxis(size_t row, const Math::Vector3 &fallback) const
+    {
+        Math::Matrix44 world;
+        GetWorldMatrix(world);
+        Math::Vector3 axis = world.Row3(row);
+        return axis.Normalize() ? axis : fallback;
+    }
+
+    /// move along the axes of the transform, by the local rotation, the scale is left out
+    void TranslateLocal(const Math::Vector3 &offset)
+    {
+        const Math::Matrix44 rotation = Math::Matrix44::FromQuaternion(mRotation);
+        mPosition += rotation.Row3(0) * offset.x + rotation.Row3(1) * offset.y + rotation.Row3(2) * offset.z;
+    }
+
 #ifdef EDITOR
     /// name of the position property
     inline static const char *sPositionProperty = "Position";
@@ -406,6 +473,54 @@ void Transform::Scale(const Math::Vector3 &relativeScale)
 void Transform::GetWorldMatrix(Math::Matrix44 &world) const
 {
     return mImpl->GetWorldMatrix(world);
+}
+
+/// get the position in the world
+Math::Vector3 Transform::GetWorldPosition() const
+{
+    return mImpl->GetWorldPosition();
+}
+
+/// set the position in the world
+void Transform::SetWorldPosition(const Math::Vector3 &position)
+{
+    mImpl->SetWorldPosition(position);
+}
+
+/// get the rotation in the world
+Math::Quaternion Transform::GetWorldRotation() const
+{
+    return mImpl->GetWorldRotation();
+}
+
+/// set the rotation in the world
+void Transform::SetWorldRotation(const Math::Quaternion &rotation)
+{
+    mImpl->SetWorldRotation(rotation);
+}
+
+/// get the direction the transform faces in the world, its +Z axis
+Math::Vector3 Transform::Forward() const
+{
+    return mImpl->WorldAxis(2, Math::Vector3(0.f, 0.f, 1.f));
+}
+
+/// get the right of the transform in the world, its +X axis
+Math::Vector3 Transform::Right() const
+{
+    return mImpl->WorldAxis(0, Math::Vector3(1.f, 0.f, 0.f));
+}
+
+/// get the up of the transform in the world, its +Y axis
+Math::Vector3 Transform::Up() const
+{
+    return mImpl->WorldAxis(1, Math::Vector3(0.f, 1.f, 0.f));
+}
+
+/// move along the axes of the transform
+void Transform::TranslateLocal(const Math::Vector3 &offset)
+{
+    mImpl->TranslateLocal(offset);
 }
 
 #ifdef EDITOR

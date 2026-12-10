@@ -50,8 +50,11 @@ namespace Lumen
         /// TEMP DELME!
         virtual void Open() = 0;
 
-        /// get delta time
+        /// get delta time, the interval from the last frame to the current one, the fixed step while a fixed step runs
         [[nodiscard]] float DeltaTime() const;
+
+        /// get the interval of the fixed step, in seconds, at which FixedUpdate and physics run
+        [[nodiscard]] float FixedDeltaTime() const;
 
         /// get time
         [[nodiscard]] float Time() const;

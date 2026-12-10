@@ -170,6 +170,18 @@ void SceneManager::Run()
     }
 }
 
+/// run the current scene at the fixed step
+void SceneManager::FixedRun()
+{
+    L_ASSERT(Hidden::gSceneManagerState);
+
+    // the copy keeps the scene alive when a component unloads it from its call
+    if (ScenePtr scene = Hidden::gSceneManagerState->mCurrentScene)
+    {
+        scene->FixedRun();
+    }
+}
+
 #ifdef EDITOR
 /// capture current scene state
 void SceneManager::CaptureSnapshot()

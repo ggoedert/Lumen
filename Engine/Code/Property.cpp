@@ -5,7 +5,7 @@
 //==============================================================================================================================================================================
 
 #include "lProperty.h"
-#include "lBehavior.h"
+#include "lComponent.h"
 
 /// \cond
 #include <algorithm>
@@ -15,8 +15,8 @@
 
 using namespace Lumen;
 
-/// constructs a property of a behavior, it is added to the list of the behavior
-PropertyBase::PropertyBase(Behavior &owner, std::string_view name, PropertyOptions options) :
+/// constructs a property of a component, it is added to the list of the component
+PropertyBase::PropertyBase(Component &owner, std::string_view name, PropertyOptions options) :
     mName(name), mNamePacked(Serialized::PackToken(mName)), mOptions(std::move(options))
 {
     owner.RegisterProperty(*this);

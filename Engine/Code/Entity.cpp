@@ -54,10 +54,14 @@ public:
             Serialized::SerializeValue(out, packed, Hidden::cTransformToken, Hidden::cTransformTokenPacked, outTransform);
         }
 
-        // get components
+        // get components, a slot emptied by a removal during a loop over them is skipped
         Serialized::Type outComponents = {};
         for (const ComponentPtr &componentPtr : mComponents)
         {
+            if (!componentPtr)
+            {
+                continue;
+            }
             Serialized::Type outComponent = {};
             componentPtr->Serialize(outComponent, packed);
             Serialized::SerializeValue(outComponents, packed, std::string(componentPtr->Name()), componentPtr->Type(), outComponent);
@@ -83,7 +87,7 @@ public:
         mTransform->Deserialize(inTransform, packed);
 
         // get components
-        mComponents.clear();
+        RemoveComponents();
         Serialized::Type inComponents = {};
         if (Serialized::DeserializeValue(in, packed, Hidden::cComponentsToken, Hidden::cComponentsTokenPacked, inComponents))
         {
@@ -123,6 +127,17 @@ public:
 
     /// get name
     [[nodiscard]] std::string_view Name() const { return mName; }
+
+    /// set the name, an entity is not left without a name
+    bool SetName(std::string_view name)
+    {
+        if (name.empty())
+        {
+            return false;
+        }
+        mName = name;
+        return true;
+    }
 
     /// get transform
     [[nodiscard]] TransformWeakPtr Transform() const noexcept { return mTransform; }
@@ -166,6 +181,11 @@ public:
         properties.push_back({ "Transform", EditorProperty::Type::Object, ObjectWeakPtr(mTransform) });
         for (const ComponentPtr &component : mComponents)
         {
+            if (!component)
+            {
+                continue;
+            }
+
             // a component is shown by the name of its class, without the namespaces
             const std::string_view name = component->Name();
             const size_t scope = name.rfind("::");
@@ -177,12 +197,7 @@ public:
     bool SetEditorProperty(const EditorProperty &property)
     {
         const std::string *name = std::get_if<std::string>(&property.mValue);
-        if ((property.mName != sNameProperty) || !name || name->empty())
-        {
-            return false;
-        }
-        mName = *name;
-        return true;
+        return (property.mName == sNameProperty) && name && SetName(*name);
     }
 #endif
 
@@ -194,6 +209,55 @@ public:
 
     /// add a component
     [[maybe_unused]] ComponentWeakPtr AddComponent(const EntityWeakPtr &entity, Hash type);
+
+    /// remove a component of the entity, it is told first, false when it is not a component of the entity
+    bool RemoveComponent(const ComponentWeakPtr &component);
+
+    /// remove all the components, each is told first
+    void RemoveComponents();
+
+    /// the entity leaves its scene, destroyed or released with it, each component is told
+    void OnRemove();
+
+    /// a loop over the components in progress, the last one to end removes the slots emptied meanwhile
+    struct ComponentLoop
+    {
+        CLASS_NO_COPY_MOVE(ComponentLoop);
+
+        /// begins the loop
+        explicit ComponentLoop(Impl &entity) : mEntity(entity) { mEntity.mComponentLoops++; }
+
+        /// ends the loop
+        ~ComponentLoop()
+        {
+            if ((--mEntity.mComponentLoops == 0) && mEntity.mComponentSlotsEmptied)
+            {
+                RemoveFromVector(mEntity.mComponents, nullptr);
+                mEntity.mComponentSlotsEmptied = false;
+            }
+        }
+
+        /// entity of the loop
+        Impl &mEntity;
+    };
+
+    /// call a function with each component, the function may add components, from the next loop on, and remove them
+    template<typename Function>
+    void ForEachComponent(Function function)
+    {
+        ComponentLoop loop(*this);
+
+        // the loop goes by index over the components that were here when it began, the vector only grows while it runs, the copy keeps the
+        // component alive until its call returns, a removed component left its slot empty
+        const size_t count = mComponents.size();
+        for (size_t i = 0; i < count; i++)
+        {
+            if (ComponentPtr component = mComponents[i])
+            {
+                function(*component);
+            }
+        }
+    }
 
     /// add the component of a serialized type, a type without a registered maker is a data error, so is a name that only shares the hash of a type
     ComponentPtr AddSerializedComponent(Hash type, const std::string &typeName, bool checkName)
@@ -213,6 +277,12 @@ protected:
     /// run entity
     void Run();
 
+    /// run entity at the fixed step
+    void FixedRun();
+
+    /// draw entity, with its renderer
+    void Render();
+
 private:
     /// owner
     const EntityWeakPtr mOwner;
@@ -226,8 +296,14 @@ private:
     /// transform
     TransformPtr mTransform;
 
-    /// components, the entity owns them
+    /// components, the entity owns them, a component removed during a loop over them leaves an empty slot until the loop ends
     std::vector<ComponentPtr> mComponents;
+
+    /// count of the loops over the components that are in progress
+    int mComponentLoops = 0;
+
+    /// whether the components have empty slots to remove
+    bool mComponentSlotsEmptied = false;
 };
 
 /// constructs a entity
@@ -242,7 +318,7 @@ ComponentWeakPtr Entity::Impl::Component(Hash type) const noexcept
 {
     for (const ComponentPtr &component : mComponents)
     {
-        if (component->Type() == type)
+        if (component && (component->Type() == type))
         {
             return component;
         }
@@ -256,7 +332,7 @@ Components Entity::Impl::GetComponents(Hash type) const
     Components result;
     for (const ComponentPtr &component : mComponents)
     {
-        if (component->Type() == type)
+        if (component && (component->Type() == type))
         {
             result.push_back(component);
         }
@@ -282,38 +358,84 @@ ComponentWeakPtr Entity::Impl::AddComponent(const EntityWeakPtr &entity, Hash ty
     return component;
 }
 
+/// remove a component of the entity
+bool Entity::Impl::RemoveComponent(const ComponentWeakPtr &component)
+{
+    ComponentPtr componentPtr = component.lock();
+    auto it = componentPtr ? std::find(mComponents.begin(), mComponents.end(), componentPtr) : mComponents.end();
+    if (it == mComponents.end())
+    {
+        return false;
+    }
+
+    // inside a loop over the components the slot is emptied, removing it would move the components the loop has not reached yet; the
+    // component is told after it left the list, what it does then does not find it again
+    if (mComponentLoops > 0)
+    {
+        it->reset();
+        mComponentSlotsEmptied = true;
+    }
+    else
+    {
+        mComponents.erase(it);
+    }
+    componentPtr->OnRemove();
+    return true;
+}
+
+/// remove all the components
+void Entity::Impl::RemoveComponents()
+{
+    std::vector<ComponentPtr> removed;
+    if (mComponentLoops > 0)
+    {
+        removed = mComponents;
+        std::fill(mComponents.begin(), mComponents.end(), nullptr);
+        mComponentSlotsEmptied = true;
+    }
+    else
+    {
+        removed.swap(mComponents);
+    }
+    for (const ComponentPtr &component : removed)
+    {
+        if (component)
+        {
+            component->OnRemove();
+        }
+    }
+}
+
+/// the entity leaves its scene
+void Entity::Impl::OnRemove()
+{
+    ForEachComponent([](Lumen::Component &component) { component.OnRemove(); });
+}
+
 /// called on state change
 void Entity::Impl::OnState(Lumen::Application::State newState)
 {
-    // a component may add components to this entity from its call, so the loop goes by index over the components that were here
-    // when it began, and the copy leaves the vector free to grow
-    const size_t count = mComponents.size();
-    for (size_t i = 0; (i < count) && (i < mComponents.size()); i++)
-    {
-        ComponentPtr componentPtr = mComponents[i];
-        componentPtr->OnState(newState);
-    }
+    ForEachComponent([newState](Lumen::Component &component) { component.OnState(newState); });
 }
 
 /// run entity
 void Entity::Impl::Run()
 {
-    // same loop as OnState, a component may add components to this entity from its call
-    RendererPtr rendererPtr;
-    const size_t count = mComponents.size();
-    for (size_t i = 0; (i < count) && (i < mComponents.size()); i++)
+    ForEachComponent([](Lumen::Component &component) { component.Run(); });
+}
+
+/// run entity at the fixed step
+void Entity::Impl::FixedRun()
+{
+    ForEachComponent([](Lumen::Component &component) { component.FixedRun(); });
+}
+
+/// draw entity, an entity has at most one renderer
+void Entity::Impl::Render()
+{
+    if (ComponentPtr renderer = Component(Renderer::Type()).lock())
     {
-        ComponentPtr componentPtr = mComponents[i];
-        if (componentPtr->Type() == Renderer::Type())
-        {
-            L_ASSERT(rendererPtr == nullptr);
-            rendererPtr = static_pointer_cast<Renderer>(componentPtr);
-        }
-        componentPtr->Run();
-    }
-    if (rendererPtr)
-    {
-        rendererPtr->Render();
+        static_pointer_cast<Renderer>(renderer)->Render();
     }
 }
 
@@ -400,6 +522,24 @@ ComponentWeakPtr Entity::AddComponent(Hash type)
     return mImpl->AddComponent(shared_from_this(), type);
 }
 
+/// remove a component of the entity
+bool Entity::RemoveComponent(const ComponentWeakPtr &component)
+{
+    return mImpl->RemoveComponent(component);
+}
+
+/// remove the first component of a type
+bool Entity::RemoveComponent(Hash type)
+{
+    return mImpl->RemoveComponent(mImpl->Component(type));
+}
+
+/// set the name
+bool Entity::SetName(std::string_view name)
+{
+    return mImpl->SetName(name);
+}
+
 /// called on state change
 void Entity::OnState(Lumen::Application::State newState)
 {
@@ -410,6 +550,24 @@ void Entity::OnState(Lumen::Application::State newState)
 void Entity::Run()
 {
     mImpl->Run();
+}
+
+/// run entity at the fixed step
+void Entity::FixedRun()
+{
+    mImpl->FixedRun();
+}
+
+/// draw entity
+void Entity::Render()
+{
+    mImpl->Render();
+}
+
+/// the entity leaves its scene
+void Entity::OnRemove()
+{
+    mImpl->OnRemove();
 }
 
 #ifdef EDITOR

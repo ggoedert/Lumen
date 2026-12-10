@@ -118,14 +118,20 @@ public:
             return false;
         }
 
-        // the children go with their parent
+        // the children go with their parent, the components of each are told before it goes
         for (const EntityWeakPtr &child : entityPtr->GetChildren())
         {
             DestroyEntity(child);
         }
+        entityPtr->OnRemove();
 
-        // inside a loop over the entities the slot is emptied, removing it would move the entities the loop has not reached yet
+        // inside a loop over the entities the slot is emptied, removing it would move the entities the loop has not reached yet; a component
+        // told above may have destroyed the entity already
         auto it = std::find(mEntities.begin(), mEntities.end(), entityPtr);
+        if (it == mEntities.end())
+        {
+            return true;
+        }
         if (mEntityLoops > 0)
         {
             it->reset();
@@ -173,10 +179,52 @@ public:
         ForEachEntity([newState](Lumen::Entity &entity) { entity.OnState(newState); });
     }
 
-    /// run the entities
+    /// run the entities, then draw them, so an entity moved by another one is drawn where it is now
     void Run()
     {
         ForEachEntity([](Lumen::Entity &entity) { entity.Run(); });
+        ForEachEntity([](Lumen::Entity &entity) { entity.Render(); });
+    }
+
+    /// run the entities at the fixed step
+    void FixedRun()
+    {
+        ForEachEntity([](Lumen::Entity &entity) { entity.FixedRun(); });
+    }
+
+    /// find an entity by name, the roots and their children depth first, in the order of the scene
+    EntityWeakPtr FindEntity(std::string_view name) const
+    {
+        for (const EntityWeakPtr &root : GetRootEntities())
+        {
+            if (EntityWeakPtr found = FindEntity(root, name); !found.expired())
+            {
+                return found;
+            }
+        }
+        return {};
+    }
+
+    /// find an entity by name, the entity and its children depth first
+    static EntityWeakPtr FindEntity(const EntityWeakPtr &entity, std::string_view name)
+    {
+        EntityPtr entityPtr = entity.lock();
+        if (!entityPtr)
+        {
+            return {};
+        }
+        if (entityPtr->Name() == name)
+        {
+            return entity;
+        }
+        for (const EntityWeakPtr &child : entityPtr->GetChildren())
+        {
+            if (EntityWeakPtr found = FindEntity(child, name); !found.expired())
+            {
+                return found;
+            }
+        }
+        return {};
     }
 
     /// serialize an entity, with its children nested in it
@@ -308,6 +356,16 @@ public:
         {
             Lumen::DebugLog::Info("Scene::Release");
 
+            // the components are told first, while every entity is still there
+            const std::vector<EntityPtr> entities = mEntities;
+            for (const EntityPtr &entity : entities)
+            {
+                if (entity)
+                {
+                    entity->OnRemove();
+                }
+            }
+
             // the entities are destroyed once the list is empty, inside a loop over them the slots are emptied and the loop removes them
             std::vector<EntityPtr> released;
             if (mEntityLoops > 0)
@@ -413,6 +471,18 @@ void Scene::OnState(Lumen::Application::State newState)
 void Scene::Run()
 {
     mImpl->Run();
+}
+
+/// run the entities at the fixed step
+void Scene::FixedRun()
+{
+    mImpl->FixedRun();
+}
+
+/// find an entity by name
+EntityWeakPtr Scene::FindEntity(std::string_view name) const
+{
+    return mImpl->FindEntity(name);
 }
 
 /// serialize

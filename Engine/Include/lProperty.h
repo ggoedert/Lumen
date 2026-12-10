@@ -25,9 +25,9 @@
 /// Lumen namespace
 namespace Lumen
 {
-    class Behavior;
+    class Component;
 
-    /// PropertyOptions struct, how a property of a behavior is limited and shown, every field is optional: { .mMin = 0.f, .mMax = 360.f }
+    /// PropertyOptions struct, how a property of a component is limited and shown, every field is optional: { .mMin = 0.f, .mMax = 360.f }
     struct PropertyOptions
     {
         /// lowest value of an int or a float, there are no limits when it is not below the highest
@@ -49,8 +49,8 @@ namespace Lumen
         bool mHidden = false;
     };
 
-    /// PropertyBase class, a value of a behavior that is saved with the scene and shown in the editor, what every Property has in common; the
-    /// behavior keeps a list of its properties in the order they are declared
+    /// PropertyBase class, a value of a component that is saved with the scene and shown in the editor, what every Property has in common; the
+    /// component keeps a list of its properties in the order they are declared
     class PropertyBase
     {
         CLASS_NO_DEFAULT_CTOR(PropertyBase);
@@ -82,8 +82,8 @@ namespace Lumen
 #endif
 
     protected:
-        /// constructs a property of a behavior, it is added to the list of the behavior
-        explicit PropertyBase(Behavior &owner, std::string_view name, PropertyOptions options);
+        /// constructs a property of a component, it is added to the list of the component
+        explicit PropertyBase(Component &owner, std::string_view name, PropertyOptions options);
 
         /// destructor
         virtual ~PropertyBase() = default;
@@ -134,7 +134,7 @@ namespace Lumen
         struct IsAssetPtr<std::shared_ptr<A>> : std::bool_constant<std::is_base_of_v<Asset, A>> {};
     }
 
-    /// Property class, a value of a behavior that is saved with the scene and shown in the editor, declared as a member of the behavior with its
+    /// Property class, a value of a component that is saved with the scene and shown in the editor, declared as a member of the component with its
     /// name, its default and its options: Property<float> mSpeed { *this, "Speed", 90.f, { .mMin = 0.f, .mMax = 360.f } }; a value is a bool, an
     /// int, a float, a std::string, a Math::Vector3, a Math::Vector4 (a color), an enum (with the names of its values as choices) or the smart
     /// pointer of an asset (MeshPtr, MaterialPtr, TexturePtr, ShaderPtr), saved by its UUID, without an asset by default
@@ -149,8 +149,8 @@ namespace Lumen
             std::is_same_v<T, Math::Vector3> || std::is_same_v<T, Math::Vector4> || std::is_enum_v<T> || cIsAsset,
             "a Property is a bool, an int, a float, a std::string, a Math::Vector3, a Math::Vector4, an enum or the smart pointer of an asset");
 
-        /// constructs a property of a behavior with its default value, it starts at the default
-        explicit Property(Behavior &owner, std::string_view name, const T &defaultValue, PropertyOptions options = {}) :
+        /// constructs a property of a component with its default value, it starts at the default
+        explicit Property(Component &owner, std::string_view name, const T &defaultValue, PropertyOptions options = {}) :
             PropertyBase(owner, name, std::move(options)), mValue(defaultValue), mDefault(defaultValue)
         {
 #ifdef EDITOR

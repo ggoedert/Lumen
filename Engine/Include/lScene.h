@@ -59,14 +59,20 @@ namespace Lumen
         /// get the entities without a parent, in the order of the scene, the others are reached with Entity::GetChildren
         [[nodiscard]] Entities GetRootEntities() const;
 
+        /// find the first entity of a name, the roots and their children depth first, in the order of the scene, empty when there is none
+        [[nodiscard]] EntityWeakPtr FindEntity(std::string_view name) const;
+
         /// get the components of a type from all the entities
         [[nodiscard]] Components GetComponents(Hash type) const;
 
         /// called on state change, the scene manager calls it for the current scene
         void OnState(Application::State newState);
 
-        /// run the entities, the scene manager calls it for the current scene
+        /// run the entities, then draw them, the scene manager calls it for the current scene
         void Run();
+
+        /// run the entities at the fixed step, the scene manager calls it for the current scene
+        void FixedRun();
 
         /// serialize
         void Serialize(Serialized::Type &out, bool packed) const override;
