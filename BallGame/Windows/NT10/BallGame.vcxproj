@@ -422,11 +422,15 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="..\..\Code\BallGame.h" />
+    <ClInclude Include="..\..\Code\FollowCamera.h" />
+    <ClInclude Include="..\..\Code\PlayerController.h" />
     <ClInclude Include="..\..\Code\Windows\NT10\Resource.h" />
     <ClInclude Include="..\..\Code\Windows\NT10\targetver.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\Code\BallGame.cpp" />
+    <ClCompile Include="..\..\Code\FollowCamera.cpp" />
+    <ClCompile Include="..\..\Code\PlayerController.cpp" />
     <ClCompile Include="..\..\Code\Windows\Main.cpp" />
   </ItemGroup>
   <ItemGroup>

@@ -81,9 +81,11 @@ namespace Lumen
         /// run the entities, then draw them, the scene manager calls it for the current scene
         void Run();
 
-        /// run the entities at the fixed step, the scene manager calls it for the current scene: the behaviors run their FixedUpdate, then the physics world
-        /// of the scene, made at the first fixed step, takes the bodies of the entities, steps and gives the collisions
+        /// run fixed-step entities, the scene manager calls this for the current scene, behaviors run FixedUpdate, then its physics world steps bodies and delivers collisions
         void FixedRun();
+
+        /// show moving bodies a fraction past the last fixed step; the scene manager calls it for the current scene after fixed steps, before its run
+        void Interpolate(float fraction);
 
         /// the physics world of the scene, none before its first fixed step and after it is released
         [[nodiscard]] Physics::World *GetPhysicsWorld() const;

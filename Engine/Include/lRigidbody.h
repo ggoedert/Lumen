@@ -86,6 +86,9 @@ namespace Lumen
         /// the body does not turn, collisions only move it
         Property<bool> mFreezeRotation { *this, "FreezeRotation", false };
 
+        /// a dynamic body is shown between its last two fixed steps, so it moves at every frame when the frames are faster than the steps, a part of a step behind
+        Property<bool> mInterpolate { *this, "Interpolate", true };
+
     private:
         /// constructs a rigidbody
         explicit Rigidbody(const EntityWeakPtr &entity);

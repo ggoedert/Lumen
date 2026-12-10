@@ -75,6 +75,9 @@ namespace Lumen
         /// run the current scene at the fixed step, the application calls it zero or more times per frame before Run while the game plays
         void FixedRun();
 
+        /// show moving bodies a fraction of a step past the last fixed step; the application calls it after fixed steps, before Run, while the game plays
+        void Interpolate(float fraction);
+
 #ifdef EDITOR
         /// capture current scene state
         void CaptureSnapshot();

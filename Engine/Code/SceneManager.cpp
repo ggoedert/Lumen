@@ -202,6 +202,16 @@ void SceneManager::FixedRun()
     }
 }
 
+/// show the moving bodies of the current scene a fraction of a step past the last fixed step
+void SceneManager::Interpolate(float fraction)
+{
+    L_ASSERT(Hidden::gSceneManagerState);
+    if (ScenePtr scene = Hidden::gSceneManagerState->mCurrentScene)
+    {
+        scene->Interpolate(fraction);
+    }
+}
+
 #ifdef EDITOR
 /// capture current scene state
 void SceneManager::CaptureSnapshot()

@@ -38,6 +38,12 @@ namespace Lumen::Physics
         /// step the world, move the entities of the dynamic bodies, and give the collisions that began and ended to the behaviors of their entities
         void Step(float deltaTime);
 
+        /// interpolate dynamic bodies between fixed steps for smooth frame updates, called after fixed steps, before updates, leave moved entities untouched
+        void Interpolate(float fraction);
+
+        /// put the entities shown between two steps back at the places of their bodies, before the fixed updates of a step
+        void Restore();
+
         /// remove the bodies, the scene is released: a step that is giving its collisions stops
         void Release();
 
@@ -82,6 +88,17 @@ namespace Lumen::Physics
             /// the place of the entity in the world when the body was put there or moved it
             Math::Vector3 mPosition;
             Math::Quaternion mRotation;
+
+            /// the place of the entity before the last step, an interpolated body is shown from there toward its place
+            Math::Vector3 mPreviousPosition;
+            Math::Quaternion mPreviousRotation;
+
+            /// the place the entity is shown at between two steps, read back from it, while mShown
+            Math::Vector3 mShownPosition;
+            Math::Quaternion mShownRotation;
+
+            /// whether the entity is shown between two steps, away from the place of its body
+            bool mShown = false;
 
             /// whether the entity was found in the last sync
             bool mSeen = false;

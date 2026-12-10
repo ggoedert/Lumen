@@ -219,6 +219,7 @@ bool Application::Impl::Run(float deltaTime)
         mDeltaTime = deltaTime;
         mTime += mDeltaTime;
         RunFixed(mDeltaTime);
+        SceneManager::Interpolate(mFixedTime / cFixedDeltaTime);
         SceneManager::Run();
         return true;
     }
@@ -230,6 +231,7 @@ bool Application::Impl::Run(float deltaTime)
         mDeltaTime = deltaTime;
         mTime += mDeltaTime;
         RunFixed(mDeltaTime);
+        SceneManager::Interpolate(mFixedTime / cFixedDeltaTime);
         SceneManager::Run();
         break;
     case State::Paused:
@@ -241,6 +243,7 @@ bool Application::Impl::Run(float deltaTime)
         mDeltaTime = 1.f / 30.f;
         mTime += mDeltaTime;
         RunFixed(mDeltaTime);
+        SceneManager::Interpolate(1.f); // a step shows where the bodies are
         SceneManager::Run();
         mState = State::Stepped;
         break;

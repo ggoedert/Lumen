@@ -4,14 +4,14 @@
         "Transform": {
             "Position": [
                 0.0,
-                5.0,
-                -9.0
+                4.0,
+                -14.0
             ],
             "Rotation": [
-                0.258819043636322,
+                0.21644000709056854,
                 0.0,
                 0.0,
-                0.9659258127212524
+                0.9762960076332092
             ]
         },
         "Components": {
@@ -22,16 +22,17 @@
                     1.0,
                     1.0
                 ]
-            }
+            },
+            "FollowCamera": {}
         }
     },
     {
-        "Name": "Sphere",
+        "Name": "Player",
         "Transform": {
             "Position": [
                 0.0,
-                0.0,
-                0.0
+                0.5,
+                -6.0
             ]
         },
         "Components": {
@@ -40,43 +41,1955 @@
             },
             "Lumen::Renderer": {
                 "Materials": [
-                    "7eb3631acd3a1df0"
+                    "e858de54149cd4d7"
                 ]
             },
             "Lumen::SphereCollider": {},
-            "Lumen::Rigidbody": {}
+            "Lumen::Rigidbody": {
+                "AngularDamping": 0.6000000238418579
+            },
+            "PlayerController": {}
         }
     },
     {
-        "Name": "Plane",
+        "Name": "Ground",
+        "Components": {
+            "Lumen::BoxCollider": {
+                "Center": [
+                    0.0,
+                    -0.25,
+                    0.0
+                ],
+                "Size": [
+                    30.0,
+                    0.5,
+                    30.0
+                ]
+            }
+        },
+        "Children": [
+            {
+                "Name": "Tile 0,0",
+                "Transform": {
+                    "Position": [
+                        -12.5,
+                        0.0,
+                        -12.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "2ba0ce326d90aafc"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 1,0",
+                "Transform": {
+                    "Position": [
+                        -7.5,
+                        0.0,
+                        -12.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "590b64ab4b5f95f5"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 2,0",
+                "Transform": {
+                    "Position": [
+                        -2.5,
+                        0.0,
+                        -12.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "2ba0ce326d90aafc"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 3,0",
+                "Transform": {
+                    "Position": [
+                        2.5,
+                        0.0,
+                        -12.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "590b64ab4b5f95f5"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 4,0",
+                "Transform": {
+                    "Position": [
+                        7.5,
+                        0.0,
+                        -12.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "2ba0ce326d90aafc"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 5,0",
+                "Transform": {
+                    "Position": [
+                        12.5,
+                        0.0,
+                        -12.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "590b64ab4b5f95f5"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 0,1",
+                "Transform": {
+                    "Position": [
+                        -12.5,
+                        0.0,
+                        -7.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "590b64ab4b5f95f5"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 1,1",
+                "Transform": {
+                    "Position": [
+                        -7.5,
+                        0.0,
+                        -7.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "2ba0ce326d90aafc"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 2,1",
+                "Transform": {
+                    "Position": [
+                        -2.5,
+                        0.0,
+                        -7.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "590b64ab4b5f95f5"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 3,1",
+                "Transform": {
+                    "Position": [
+                        2.5,
+                        0.0,
+                        -7.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "2ba0ce326d90aafc"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 4,1",
+                "Transform": {
+                    "Position": [
+                        7.5,
+                        0.0,
+                        -7.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "590b64ab4b5f95f5"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 5,1",
+                "Transform": {
+                    "Position": [
+                        12.5,
+                        0.0,
+                        -7.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "2ba0ce326d90aafc"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 0,2",
+                "Transform": {
+                    "Position": [
+                        -12.5,
+                        0.0,
+                        -2.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "2ba0ce326d90aafc"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 1,2",
+                "Transform": {
+                    "Position": [
+                        -7.5,
+                        0.0,
+                        -2.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "590b64ab4b5f95f5"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 2,2",
+                "Transform": {
+                    "Position": [
+                        -2.5,
+                        0.0,
+                        -2.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "2ba0ce326d90aafc"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 3,2",
+                "Transform": {
+                    "Position": [
+                        2.5,
+                        0.0,
+                        -2.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "590b64ab4b5f95f5"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 4,2",
+                "Transform": {
+                    "Position": [
+                        7.5,
+                        0.0,
+                        -2.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "2ba0ce326d90aafc"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 5,2",
+                "Transform": {
+                    "Position": [
+                        12.5,
+                        0.0,
+                        -2.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "590b64ab4b5f95f5"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 0,3",
+                "Transform": {
+                    "Position": [
+                        -12.5,
+                        0.0,
+                        2.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "590b64ab4b5f95f5"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 1,3",
+                "Transform": {
+                    "Position": [
+                        -7.5,
+                        0.0,
+                        2.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "2ba0ce326d90aafc"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 2,3",
+                "Transform": {
+                    "Position": [
+                        -2.5,
+                        0.0,
+                        2.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "590b64ab4b5f95f5"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 3,3",
+                "Transform": {
+                    "Position": [
+                        2.5,
+                        0.0,
+                        2.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "2ba0ce326d90aafc"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 4,3",
+                "Transform": {
+                    "Position": [
+                        7.5,
+                        0.0,
+                        2.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "590b64ab4b5f95f5"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 5,3",
+                "Transform": {
+                    "Position": [
+                        12.5,
+                        0.0,
+                        2.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "2ba0ce326d90aafc"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 0,4",
+                "Transform": {
+                    "Position": [
+                        -12.5,
+                        0.0,
+                        7.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "2ba0ce326d90aafc"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 1,4",
+                "Transform": {
+                    "Position": [
+                        -7.5,
+                        0.0,
+                        7.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "590b64ab4b5f95f5"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 2,4",
+                "Transform": {
+                    "Position": [
+                        -2.5,
+                        0.0,
+                        7.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "2ba0ce326d90aafc"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 3,4",
+                "Transform": {
+                    "Position": [
+                        2.5,
+                        0.0,
+                        7.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "590b64ab4b5f95f5"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 4,4",
+                "Transform": {
+                    "Position": [
+                        7.5,
+                        0.0,
+                        7.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "2ba0ce326d90aafc"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 5,4",
+                "Transform": {
+                    "Position": [
+                        12.5,
+                        0.0,
+                        7.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "590b64ab4b5f95f5"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 0,5",
+                "Transform": {
+                    "Position": [
+                        -12.5,
+                        0.0,
+                        12.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "590b64ab4b5f95f5"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 1,5",
+                "Transform": {
+                    "Position": [
+                        -7.5,
+                        0.0,
+                        12.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "2ba0ce326d90aafc"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 2,5",
+                "Transform": {
+                    "Position": [
+                        -2.5,
+                        0.0,
+                        12.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "590b64ab4b5f95f5"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 3,5",
+                "Transform": {
+                    "Position": [
+                        2.5,
+                        0.0,
+                        12.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "2ba0ce326d90aafc"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 4,5",
+                "Transform": {
+                    "Position": [
+                        7.5,
+                        0.0,
+                        12.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "590b64ab4b5f95f5"
+                        ]
+                    }
+                }
+            },
+            {
+                "Name": "Tile 5,5",
+                "Transform": {
+                    "Position": [
+                        12.5,
+                        0.0,
+                        12.5
+                    ],
+                    "Scale": [
+                        0.5,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000007"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "2ba0ce326d90aafc"
+                        ]
+                    }
+                }
+            }
+        ]
+    },
+    {
+        "Name": "Pyramid",
         "Transform": {
             "Position": [
                 0.0,
-                -0.8537892699241638,
-                0.0
+                0.0,
+                4.0
+            ]
+        },
+        "Children": [
+            {
+                "Name": "Cube 0.0",
+                "Transform": {
+                    "Position": [
+                        -1.5299999713897705,
+                        0.5,
+                        0.0
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000006"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "a29ecac72263e2e8"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {},
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.30000001192092896
+                    }
+                }
+            },
+            {
+                "Name": "Cube 0.1",
+                "Transform": {
+                    "Position": [
+                        -0.5099999904632568,
+                        0.5,
+                        0.0
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000006"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "97f47572117bc8b1"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {},
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.30000001192092896
+                    }
+                }
+            },
+            {
+                "Name": "Cube 0.2",
+                "Transform": {
+                    "Position": [
+                        0.5099999904632568,
+                        0.5,
+                        0.0
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000006"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "a29ecac72263e2e8"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {},
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.30000001192092896
+                    }
+                }
+            },
+            {
+                "Name": "Cube 0.3",
+                "Transform": {
+                    "Position": [
+                        1.5299999713897705,
+                        0.5,
+                        0.0
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000006"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "97f47572117bc8b1"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {},
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.30000001192092896
+                    }
+                }
+            },
+            {
+                "Name": "Cube 1.0",
+                "Transform": {
+                    "Position": [
+                        -1.0199999809265137,
+                        1.5,
+                        0.0
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000006"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "97f47572117bc8b1"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {},
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.30000001192092896
+                    }
+                }
+            },
+            {
+                "Name": "Cube 1.1",
+                "Transform": {
+                    "Position": [
+                        0.0,
+                        1.5,
+                        0.0
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000006"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "a29ecac72263e2e8"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {},
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.30000001192092896
+                    }
+                }
+            },
+            {
+                "Name": "Cube 1.2",
+                "Transform": {
+                    "Position": [
+                        1.0199999809265137,
+                        1.5,
+                        0.0
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000006"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "97f47572117bc8b1"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {},
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.30000001192092896
+                    }
+                }
+            },
+            {
+                "Name": "Cube 2.0",
+                "Transform": {
+                    "Position": [
+                        -0.5099999904632568,
+                        2.5,
+                        0.0
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000006"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "a29ecac72263e2e8"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {},
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.30000001192092896
+                    }
+                }
+            },
+            {
+                "Name": "Cube 2.1",
+                "Transform": {
+                    "Position": [
+                        0.5099999904632568,
+                        2.5,
+                        0.0
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000006"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "97f47572117bc8b1"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {},
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.30000001192092896
+                    }
+                }
+            },
+            {
+                "Name": "Cube 3.0",
+                "Transform": {
+                    "Position": [
+                        0.0,
+                        3.5,
+                        0.0
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000006"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "97f47572117bc8b1"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {},
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.30000001192092896
+                    }
+                }
+            }
+        ]
+    },
+    {
+        "Name": "Tower",
+        "Transform": {
+            "Position": [
+                -7.0,
+                0.0,
+                6.0
+            ]
+        },
+        "Children": [
+            {
+                "Name": "Crate 0",
+                "Transform": {
+                    "Position": [
+                        0.0,
+                        0.4000000059604645,
+                        0.0
+                    ],
+                    "Scale": [
+                        0.800000011920929,
+                        0.800000011920929,
+                        0.800000011920929
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000006"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "7b324d5a2e4840b4"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {},
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.25
+                    }
+                }
+            },
+            {
+                "Name": "Crate 1",
+                "Transform": {
+                    "Position": [
+                        0.0,
+                        1.2000000476837158,
+                        0.0
+                    ],
+                    "Rotation": [
+                        0.0,
+                        0.13052600622177124,
+                        0.0,
+                        0.991445004940033
+                    ],
+                    "Scale": [
+                        0.800000011920929,
+                        0.800000011920929,
+                        0.800000011920929
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000006"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "7b324d5a2e4840b4"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {},
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.25
+                    }
+                }
+            },
+            {
+                "Name": "Crate 2",
+                "Transform": {
+                    "Position": [
+                        0.0,
+                        2.0,
+                        0.0
+                    ],
+                    "Rotation": [
+                        0.0,
+                        0.25881999731063843,
+                        0.0,
+                        0.9659259915351868
+                    ],
+                    "Scale": [
+                        0.800000011920929,
+                        0.800000011920929,
+                        0.800000011920929
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000006"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "7b324d5a2e4840b4"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {},
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.25
+                    }
+                }
+            },
+            {
+                "Name": "Crate 3",
+                "Transform": {
+                    "Position": [
+                        0.0,
+                        2.799999952316284,
+                        0.0
+                    ],
+                    "Rotation": [
+                        0.0,
+                        0.38268399238586426,
+                        0.0,
+                        0.9238790273666382
+                    ],
+                    "Scale": [
+                        0.800000011920929,
+                        0.800000011920929,
+                        0.800000011920929
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000006"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "7b324d5a2e4840b4"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {},
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.25
+                    }
+                }
+            },
+            {
+                "Name": "Crate 4",
+                "Transform": {
+                    "Position": [
+                        0.0,
+                        3.5999999046325684,
+                        0.0
+                    ],
+                    "Rotation": [
+                        0.0,
+                        0.5000010132789612,
+                        0.0,
+                        0.8660249710083008
+                    ],
+                    "Scale": [
+                        0.800000011920929,
+                        0.800000011920929,
+                        0.800000011920929
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000006"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "7b324d5a2e4840b4"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {},
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.25
+                    }
+                }
+            },
+            {
+                "Name": "Crate 5",
+                "Transform": {
+                    "Position": [
+                        0.0,
+                        4.400000095367432,
+                        0.0
+                    ],
+                    "Rotation": [
+                        0.0,
+                        0.6087629795074463,
+                        0.0,
+                        0.7933520078659058
+                    ],
+                    "Scale": [
+                        0.800000011920929,
+                        0.800000011920929,
+                        0.800000011920929
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000006"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "7b324d5a2e4840b4"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {},
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.25
+                    }
+                }
+            }
+        ]
+    },
+    {
+        "Name": "Pins",
+        "Transform": {
+            "Position": [
+                7.0,
+                0.0,
+                5.0
+            ]
+        },
+        "Children": [
+            {
+                "Name": "Pin 1",
+                "Transform": {
+                    "Position": [
+                        0.0,
+                        0.6000000238418579,
+                        0.0
+                    ],
+                    "Scale": [
+                        0.4000000059604645,
+                        0.6000000238418579,
+                        0.4000000059604645
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000008"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "4c4b12d3d1400b73"
+                        ]
+                    },
+                    "Lumen::CapsuleCollider": {},
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.15000000596046448
+                    }
+                }
+            },
+            {
+                "Name": "Pin 2",
+                "Transform": {
+                    "Position": [
+                        -0.3499999940395355,
+                        0.6000000238418579,
+                        0.6000000238418579
+                    ],
+                    "Scale": [
+                        0.4000000059604645,
+                        0.6000000238418579,
+                        0.4000000059604645
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000008"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "4c4b12d3d1400b73"
+                        ]
+                    },
+                    "Lumen::CapsuleCollider": {},
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.15000000596046448
+                    }
+                }
+            },
+            {
+                "Name": "Pin 3",
+                "Transform": {
+                    "Position": [
+                        0.3499999940395355,
+                        0.6000000238418579,
+                        0.6000000238418579
+                    ],
+                    "Scale": [
+                        0.4000000059604645,
+                        0.6000000238418579,
+                        0.4000000059604645
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000008"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "4c4b12d3d1400b73"
+                        ]
+                    },
+                    "Lumen::CapsuleCollider": {},
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.15000000596046448
+                    }
+                }
+            },
+            {
+                "Name": "Pin 4",
+                "Transform": {
+                    "Position": [
+                        -0.699999988079071,
+                        0.6000000238418579,
+                        1.2000000476837158
+                    ],
+                    "Scale": [
+                        0.4000000059604645,
+                        0.6000000238418579,
+                        0.4000000059604645
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000008"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "4c4b12d3d1400b73"
+                        ]
+                    },
+                    "Lumen::CapsuleCollider": {},
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.15000000596046448
+                    }
+                }
+            },
+            {
+                "Name": "Pin 5",
+                "Transform": {
+                    "Position": [
+                        0.0,
+                        0.6000000238418579,
+                        1.2000000476837158
+                    ],
+                    "Scale": [
+                        0.4000000059604645,
+                        0.6000000238418579,
+                        0.4000000059604645
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000008"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "4c4b12d3d1400b73"
+                        ]
+                    },
+                    "Lumen::CapsuleCollider": {},
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.15000000596046448
+                    }
+                }
+            },
+            {
+                "Name": "Pin 6",
+                "Transform": {
+                    "Position": [
+                        0.699999988079071,
+                        0.6000000238418579,
+                        1.2000000476837158
+                    ],
+                    "Scale": [
+                        0.4000000059604645,
+                        0.6000000238418579,
+                        0.4000000059604645
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000008"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "4c4b12d3d1400b73"
+                        ]
+                    },
+                    "Lumen::CapsuleCollider": {},
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.15000000596046448
+                    }
+                }
+            },
+            {
+                "Name": "Pin 7",
+                "Transform": {
+                    "Position": [
+                        -1.0499999523162842,
+                        0.6000000238418579,
+                        1.7999999523162842
+                    ],
+                    "Scale": [
+                        0.4000000059604645,
+                        0.6000000238418579,
+                        0.4000000059604645
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000008"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "4c4b12d3d1400b73"
+                        ]
+                    },
+                    "Lumen::CapsuleCollider": {},
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.15000000596046448
+                    }
+                }
+            },
+            {
+                "Name": "Pin 8",
+                "Transform": {
+                    "Position": [
+                        -0.3499999940395355,
+                        0.6000000238418579,
+                        1.7999999523162842
+                    ],
+                    "Scale": [
+                        0.4000000059604645,
+                        0.6000000238418579,
+                        0.4000000059604645
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000008"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "4c4b12d3d1400b73"
+                        ]
+                    },
+                    "Lumen::CapsuleCollider": {},
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.15000000596046448
+                    }
+                }
+            },
+            {
+                "Name": "Pin 9",
+                "Transform": {
+                    "Position": [
+                        0.3499999940395355,
+                        0.6000000238418579,
+                        1.7999999523162842
+                    ],
+                    "Scale": [
+                        0.4000000059604645,
+                        0.6000000238418579,
+                        0.4000000059604645
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000008"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "4c4b12d3d1400b73"
+                        ]
+                    },
+                    "Lumen::CapsuleCollider": {},
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.15000000596046448
+                    }
+                }
+            },
+            {
+                "Name": "Pin 10",
+                "Transform": {
+                    "Position": [
+                        1.0499999523162842,
+                        0.6000000238418579,
+                        1.7999999523162842
+                    ],
+                    "Scale": [
+                        0.4000000059604645,
+                        0.6000000238418579,
+                        0.4000000059604645
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000008"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "4c4b12d3d1400b73"
+                        ]
+                    },
+                    "Lumen::CapsuleCollider": {},
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.15000000596046448
+                    }
+                }
+            }
+        ]
+    },
+    {
+        "Name": "Ducks",
+        "Children": [
+            {
+                "Name": "Duck 1",
+                "Transform": {
+                    "Position": [
+                        -4.0,
+                        0.4000000059604645,
+                        -2.0
+                    ],
+                    "Rotation": [
+                        0.0,
+                        0.9997051358222961,
+                        0.0,
+                        0.024283362552523613
+                    ],
+                    "Scale": [
+                        0.800000011920929,
+                        0.800000011920929,
+                        0.800000011920929
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "44d5b5fd0ae4afee"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "5d6ca20e8f0eb1dc"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {
+                        "Center": [
+                            0.0,
+                            0.5,
+                            0.0
+                        ]
+                    },
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.30000001192092896,
+                        "Restitution": 0.4000000059604645,
+                        "AngularDamping": 0.30000001192092896
+                    }
+                }
+            },
+            {
+                "Name": "Duck 2",
+                "Transform": {
+                    "Position": [
+                        -5.0,
+                        0.4000000059604645,
+                        0.0
+                    ],
+                    "Rotation": [
+                        0.0,
+                        -0.8907684087753296,
+                        0.0,
+                        0.45445775985717773
+                    ],
+                    "Scale": [
+                        0.800000011920929,
+                        0.800000011920929,
+                        0.800000011920929
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "44d5b5fd0ae4afee"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "5d6ca20e8f0eb1dc"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {
+                        "Center": [
+                            0.0,
+                            0.5,
+                            0.0
+                        ]
+                    },
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.30000001192092896,
+                        "Restitution": 0.4000000059604645,
+                        "AngularDamping": 0.30000001192092896
+                    }
+                }
+            },
+            {
+                "Name": "Duck 3",
+                "Transform": {
+                    "Position": [
+                        -3.0,
+                        0.4000000059604645,
+                        1.0
+                    ],
+                    "Rotation": [
+                        0.0,
+                        0.9204860925674438,
+                        0.0,
+                        0.3907754421234131
+                    ],
+                    "Scale": [
+                        0.800000011920929,
+                        0.800000011920929,
+                        0.800000011920929
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "44d5b5fd0ae4afee"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "5d6ca20e8f0eb1dc"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {
+                        "Center": [
+                            0.0,
+                            0.5,
+                            0.0
+                        ]
+                    },
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.30000001192092896,
+                        "Restitution": 0.4000000059604645,
+                        "AngularDamping": 0.30000001192092896
+                    }
+                }
+            },
+            {
+                "Name": "Duck 4",
+                "Transform": {
+                    "Position": [
+                        4.0,
+                        0.4000000059604645,
+                        -1.0
+                    ],
+                    "Rotation": [
+                        0.0,
+                        -0.7996147274971008,
+                        0.0,
+                        0.6005132794380188
+                    ],
+                    "Scale": [
+                        0.800000011920929,
+                        0.800000011920929,
+                        0.800000011920929
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "44d5b5fd0ae4afee"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "5d6ca20e8f0eb1dc"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {
+                        "Center": [
+                            0.0,
+                            0.5,
+                            0.0
+                        ]
+                    },
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.30000001192092896,
+                        "Restitution": 0.4000000059604645,
+                        "AngularDamping": 0.30000001192092896
+                    }
+                }
+            },
+            {
+                "Name": "Duck 5",
+                "Transform": {
+                    "Position": [
+                        5.5,
+                        0.4000000059604645,
+                        1.0
+                    ],
+                    "Rotation": [
+                        0.0,
+                        -0.999980628490448,
+                        0.0,
+                        -0.006231069564819336
+                    ],
+                    "Scale": [
+                        0.800000011920929,
+                        0.800000011920929,
+                        0.800000011920929
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "44d5b5fd0ae4afee"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "5d6ca20e8f0eb1dc"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {
+                        "Center": [
+                            0.0,
+                            0.5,
+                            0.0
+                        ]
+                    },
+                    "Lumen::Rigidbody": {
+                        "Mass": 0.30000001192092896,
+                        "Restitution": 0.4000000059604645,
+                        "AngularDamping": 0.30000001192092896
+                    }
+                }
+            }
+        ]
+    },
+    {
+        "Name": "Ramp",
+        "Transform": {
+            "Position": [
+                8.0,
+                0.6000000238418579,
+                -6.0
+            ],
+            "Rotation": [
+                -0.13052600622177124,
+                0.0,
+                0.0,
+                0.991445004940033
+            ],
+            "Scale": [
+                3.0,
+                0.30000001192092896,
+                6.0
             ]
         },
         "Components": {
             "Lumen::Geometry": {
-                "Mesh": "0000000000000007"
+                "Mesh": "0000000000000006"
             },
             "Lumen::Renderer": {
                 "Materials": [
-                    "0000000000000004"
+                    "4c4b12d3d1400b73"
                 ]
             },
-            "Lumen::BoxCollider": {
-                "Center": [
-                    0.0,
-                    -0.005,
-                    0.0
-                ],
-                "Size": [
-                    10.0,
-                    0.001,
-                    10.0
-                ]
-            }
+            "Lumen::BoxCollider": {}
         }
     }
 ]

@@ -140,6 +140,16 @@ namespace Lumen::Physics::Hidden
         return Math::Vector3(world.Row3(0).Length(), world.Row3(1).Length(), world.Row3(2).Length());
     }
 
+    /// a rotation a fraction of the way from one to another, along the shorter way, normalized: near enough to a slerp for the turn of a step
+    static Math::Quaternion Blend(const Math::Quaternion &from, const Math::Quaternion &to, float fraction)
+    {
+        const float sign = ((from.x * to.x + from.y * to.y + from.z * to.z + from.w * to.w) < 0.f) ? -1.f : 1.f;
+        Math::Quaternion blend(from.x + (sign * to.x - from.x) * fraction, from.y + (sign * to.y - from.y) * fraction,
+            from.z + (sign * to.z - from.z) * fraction, from.w + (sign * to.w - from.w) * fraction);
+        blend.Normalize();
+        return blend;
+    }
+
     /// make the shape of a collider, scaled
     static JPH::ShapeRefC MakeShape(const ColliderShape &shape, const Math::Vector3 &scale)
     {
@@ -350,6 +360,10 @@ void World::Sync(const std::vector<EntityPtr> &entities, float deltaTime)
                 {
                     bodies.SetPositionAndRotation(body.mId, Hidden::ToJolt(position), Hidden::ToJolt(rotation),
                         (body.mMotion == JPH::EMotionType::Dynamic) ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
+
+                    // a body put somewhere is not shown on its way there
+                    body.mPreviousPosition = position;
+                    body.mPreviousRotation = rotation;
                 }
                 body.mPosition = position;
                 body.mRotation = rotation;
@@ -401,7 +415,8 @@ void World::Step(float deltaTime)
     }
     mSystem.Update(deltaTime, 1, Hidden::gPhysicsState->mTempAllocator.get(), Hidden::gPhysicsState->mJobSystem.get());
 
-    // a dynamic body moves its entity, the place is read back from the entity so a sync finds it unmoved
+    // a dynamic body moves its entity, the place is read back from the entity so a sync finds it unmoved, and the place before the step is kept to
+    // interpolate from
     JPH::BodyInterface &bodies = mSystem.GetBodyInterface();
     for (auto &[entityKey, body] : mBodies)
     {
@@ -409,6 +424,9 @@ void World::Step(float deltaTime)
         {
             continue;
         }
+        body.mPreviousPosition = body.mPosition;
+        body.mPreviousRotation = body.mRotation;
+        body.mShown = false;
         const EntityPtr entity = body.mEntity.lock();
         const TransformPtr transform = entity ? entity->Transform().lock() : nullptr;
         if (!transform)
@@ -514,6 +532,78 @@ void World::Step(float deltaTime)
                 component->OnCollision(delivery.mCollision, delivery.mEnter);
             }
         }
+    }
+}
+
+/// show the interpolating dynamic bodies a fraction of a step past their place before the last step, toward their place after it
+void World::Interpolate(float fraction)
+{
+    if (mReleased)
+    {
+        return;
+    }
+    fraction = std::clamp(fraction, 0.f, 1.f);
+    for (auto &[entityKey, body] : mBodies)
+    {
+        if (body.mMotion != JPH::EMotionType::Dynamic)
+        {
+            continue;
+        }
+        const RigidbodyPtr rigidbody = body.mRigidbody.lock();
+        const EntityPtr entity = body.mEntity.lock();
+        const TransformPtr transform = entity ? entity->Transform().lock() : nullptr;
+        if (!rigidbody || !rigidbody->mInterpolate || !transform)
+        {
+            continue;
+        }
+
+        // an entity moved since by something else than the world stays where it was put, the next sync puts its body there
+        const Math::Vector3 &expectedPosition = body.mShown ? body.mShownPosition : body.mPosition;
+        const Math::Quaternion &expectedRotation = body.mShown ? body.mShownRotation : body.mRotation;
+        if (!(transform->GetWorldPosition() == expectedPosition) || !(transform->GetWorldRotation() == expectedRotation))
+        {
+            body.mShown = false;
+            continue;
+        }
+
+        // a body that did not move in the last step is already where it is shown
+        if ((body.mPreviousPosition == body.mPosition) && (body.mPreviousRotation == body.mRotation))
+        {
+            continue;
+        }
+
+        // the place shown is read back from the entity, so the next frame and the next restore find it unmoved
+        transform->SetWorldPosition(body.mPreviousPosition + (body.mPosition - body.mPreviousPosition) * fraction);
+        transform->SetWorldRotation(Hidden::Blend(body.mPreviousRotation, body.mRotation, fraction));
+        body.mShownPosition = transform->GetWorldPosition();
+        body.mShownRotation = transform->GetWorldRotation();
+        body.mShown = true;
+    }
+}
+
+/// put the entities shown between two steps back at the places of their bodies
+void World::Restore()
+{
+    for (auto &[entityKey, body] : mBodies)
+    {
+        if (!std::exchange(body.mShown, false))
+        {
+            continue;
+        }
+        const EntityPtr entity = body.mEntity.lock();
+        const TransformPtr transform = entity ? entity->Transform().lock() : nullptr;
+
+        // an entity moved since by something else than the world stays where it was put, the sync puts its body there
+        if (!transform || !(transform->GetWorldPosition() == body.mShownPosition) || !(transform->GetWorldRotation() == body.mShownRotation))
+        {
+            continue;
+        }
+
+        // the place is read back from the entity, so the sync finds it unmoved
+        transform->SetWorldPosition(body.mPosition);
+        transform->SetWorldRotation(body.mRotation);
+        body.mPosition = transform->GetWorldPosition();
+        body.mRotation = transform->GetWorldRotation();
     }
 }
 
@@ -675,6 +765,8 @@ bool World::MakeBody(const EntityPtr &entity, const std::vector<ColliderPtr> &co
     body.mKey = std::move(key);
     body.mPosition = position;
     body.mRotation = rotation;
+    body.mPreviousPosition = position;
+    body.mPreviousRotation = rotation;
     body.mSeen = true;
     mEntities[id.GetIndexAndSequenceNumber()] = entity.get();
     mBodies.emplace(entity.get(), std::move(body));

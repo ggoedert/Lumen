@@ -202,6 +202,11 @@ public:
     /// run the entities at the fixed step
     void FixedRun()
     {
+        // the entities shown between two steps are put back at their bodies, the behaviors and the step see where they are
+        if (mPhysicsWorld)
+        {
+            mPhysicsWorld->Restore();
+        }
         ForEachEntity([](Lumen::Entity &entity) { entity.FixedRun(); });
 
         // the scene is released by a behavior, or has nothing to simulate
@@ -541,6 +546,15 @@ void Scene::Run()
 void Scene::FixedRun()
 {
     mImpl->FixedRun();
+}
+
+/// show the moving bodies a fraction of a step past the last fixed step
+void Scene::Interpolate(float fraction)
+{
+    if (mImpl->mPhysicsWorld)
+    {
+        mImpl->mPhysicsWorld->Interpolate(fraction);
+    }
 }
 
 /// the physics world of the scene
