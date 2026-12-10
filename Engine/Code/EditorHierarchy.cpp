@@ -9,13 +9,9 @@
 #include "lEditorSelection.h"
 #include "lImGuiLib.h"
 #include "lEditorContent.h"
+#include "lEditorCreate.h"
 #include "lEntity.h"
 #include "lSceneManager.h"
-#include "lAssetManager.h"
-#include "lAssetPath.h"
-#include "lGeometry.h"
-#include "lRenderer.h"
-#include "lMesh.h"
 
 using namespace Lumen;
 
@@ -71,7 +67,7 @@ public:
                 RunDropTarget({});
                 if (ImGui::BeginPopupContextItem())
                 {
-                    RunCreateMenu();
+                    RunCreateMenu({});
                     ImGui::EndPopup();
                 }
                 if (open)
@@ -94,7 +90,7 @@ public:
                 }
                 if (ImGui::BeginPopupContextWindow("##HierarchyContext", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems))
                 {
-                    RunCreateMenu();
+                    RunCreateMenu({});
                     ImGui::EndPopup();
                 }
 
@@ -123,12 +119,12 @@ private:
     struct Action
     {
         /// kind of change
-        enum class Type { None, Create, Destroy, Parent, CreateFromAsset };
+        enum class Type { None, Create, Destroy, Duplicate, Parent, CreateFromAsset };
 
         /// kind of change
         Type mType = Type::None;
 
-        /// entity that is destroyed or gets a parent
+        /// entity that is destroyed, copied or gets a parent
         EntityWeakPtr mEntity;
 
         /// parent of the entity that is created or gets a parent, empty for a root
@@ -136,6 +132,9 @@ private:
 
         /// path of the mesh or the package an entity is created from
         std::string mPath;
+
+        /// what the Create menu makes
+        EditorCreate::Kind mKind = EditorCreate::Kind::None;
     };
 
     /// run the node of an entity and of its children
@@ -171,16 +170,19 @@ private:
         }
         RunDropTarget(entity);
 
+        // the menu of an entity copies it, destroys it and creates its children
         if (ImGui::BeginPopupContextItem())
         {
-            if (ImGui::MenuItem("Create Empty Child"))
+            if (ImGui::MenuItem("Duplicate", "Ctrl+D"))
             {
-                mAction = { Action::Type::Create, {}, entity };
+                mAction = { Action::Type::Duplicate, entity, {} };
             }
-            if (ImGui::MenuItem("Delete"))
+            if (ImGui::MenuItem("Delete", "Del"))
             {
                 mAction = { Action::Type::Destroy, entity, {} };
             }
+            ImGui::Separator();
+            RunCreateMenu(entity);
             ImGui::EndPopup();
         }
 
@@ -199,12 +201,13 @@ private:
         ImGui::PopID();
     }
 
-    /// run the menu that creates a root entity
-    void RunCreateMenu()
+    /// run the items that create an entity under a parent, empty for a root
+    void RunCreateMenu(const EntityWeakPtr &parent)
     {
-        if (ImGui::MenuItem("Create Empty"))
+        const EditorCreate::Kind kind = EditorCreate::RunMenu();
+        if (kind != EditorCreate::Kind::None)
         {
-            mAction = { Action::Type::Create, {}, {} };
+            mAction = { Action::Type::Create, {}, parent, {}, kind };
         }
     }
 
@@ -214,7 +217,7 @@ private:
         // an asset is taken only when it can be placed, another one is not
         const ImGuiPayload *dragged = ImGui::GetDragDropPayload();
         const bool placeable = dragged && dragged->IsDataType(EditorContent::AssetPayload()) && dragged->Data &&
-            CanPlace(static_cast<const char *>(dragged->Data));
+            EditorCreate::CanPlace(static_cast<const char *>(dragged->Data));
         if (!ImGui::BeginDragDropTarget())
         {
             return;
@@ -230,86 +233,6 @@ private:
         ImGui::EndDragDropTarget();
     }
 
-    /// whether an asset can be placed in the scene: a mesh, or a package (its meshes)
-    static bool CanPlace(const std::filesystem::path &path)
-    {
-        return (AssetManager::GetAssetType(path) == Mesh::Type()) || AssetManager::IsPackage(path);
-    }
-
-    /// name of the entity of a mesh, the last part of its path ("RubberDuck" for "Assets/duck.glb|Mesh/RubberDuck", "Sphere" for a builtin)
-    static std::string MeshEntityName(const std::string &path)
-    {
-        const size_t separator = path.find_last_of("/|");
-        return (separator == std::string::npos) ? path : path.substr(separator + 1);
-    }
-
-    /// create the entity of a mesh under a parent, with a geometry that holds the mesh and a renderer that takes its materials, nullptr when the mesh does not load
-    static EntityPtr CreateMeshEntity(Scene &scene, const std::string &path, std::string_view name, const EntityWeakPtr &parent)
-    {
-        Expected<AssetPtr> meshExp = AssetManager::Load(Mesh::Type(), path);
-        if (!meshExp.HasValue())
-        {
-            DebugLog::Warning("Unable to load mesh {}, {}", path, meshExp.Error());
-            return nullptr;
-        }
-        const MeshPtr mesh = static_pointer_cast<Mesh>(meshExp.Value());
-        EntityPtr entity = scene.CreateEntity(name).lock();
-        if (!entity)
-        {
-            return nullptr;
-        }
-        entity->SetParent(parent);
-        if (GeometryPtr geometry = std::static_pointer_cast<Geometry>(entity->AddComponent(Geometry::Type()).lock()))
-        {
-            geometry->SetMesh(mesh);
-        }
-        if (RendererPtr renderer = std::static_pointer_cast<Renderer>(entity->AddComponent(Renderer::Type()).lock()))
-        {
-            renderer->UseMeshMaterials(mesh);
-        }
-        return entity;
-    }
-
-    /// create the entities of a dropped asset under a parent: a mesh is one entity, a package of one mesh is one entity named after the file, a package of several is
-    /// an entity named after the file with one child per mesh (all at its origin until the nodes of a glTF file are imported), nullptr when nothing is created
-    static EntityPtr CreateFromAsset(Scene &scene, const std::string &path, const EntityWeakPtr &parent)
-    {
-        if (!AssetManager::IsPackage(path))
-        {
-            return CreateMeshEntity(scene, path, MeshEntityName(path), parent);
-        }
-
-        std::vector<std::string> meshes;
-        for (const std::string &subAsset : AssetManager::ListSubAssets(path))
-        {
-            if (AssetManager::GetAssetType(subAsset) == Mesh::Type())
-            {
-                meshes.push_back(subAsset);
-            }
-        }
-        const std::string name = std::filesystem::path(path).stem().string();
-        if (meshes.empty())
-        {
-            DebugLog::Warning("{} has no mesh to place", path);
-            return nullptr;
-        }
-        if (meshes.size() == 1)
-        {
-            return CreateMeshEntity(scene, meshes.front(), name, parent);
-        }
-        EntityPtr root = scene.CreateEntity(name).lock();
-        if (!root)
-        {
-            return nullptr;
-        }
-        root->SetParent(parent);
-        for (const std::string &mesh : meshes)
-        {
-            CreateMeshEntity(scene, mesh, MeshEntityName(mesh), root);
-        }
-        return root;
-    }
-
     /// apply the change asked from the tree
     void ApplyAction(Scene &scene)
     {
@@ -318,9 +241,15 @@ private:
         switch (action.mType)
         {
         case Action::Type::Create:
-            if (EntityPtr entity = scene.CreateEntity("Entity").lock())
+            if (EntityPtr entity = EditorCreate::Create(scene, action.mKind, action.mParent))
             {
-                entity->SetParent(action.mParent);
+                mSelection->Select(entity);
+            }
+            break;
+
+        case Action::Type::Duplicate:
+            if (EntityPtr entity = EditorCreate::Duplicate(scene, action.mEntity.lock()))
+            {
                 mSelection->Select(entity);
             }
             break;
@@ -350,7 +279,7 @@ private:
             break;
 
         case Action::Type::CreateFromAsset:
-            if (EntityPtr entity = CreateFromAsset(scene, action.mPath, action.mParent))
+            if (EntityPtr entity = EditorCreate::CreateFromAsset(scene, action.mPath, action.mParent))
             {
                 mSelection->Select(entity);
             }

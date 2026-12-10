@@ -39,13 +39,20 @@ public:
             return;
         }
         // the first size fits the fields at any scale of the display
-        ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 24.f, ImGui::GetFrameHeightWithSpacing() * 7.f), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 24.f, ImGui::GetFrameHeightWithSpacing() * 9.f), ImGuiCond_FirstUseEver);
         if (!ImGui::Begin(sName, &mWindowOpen, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoFocusOnAppearing))
         {
             ImGui::End();
             return;
         }
         ImGui::PushItemWidth(ImGui::GetWindowWidth() * 0.5f);
+        ImGui::SeparatorText("Grid");
+        bool grid = mTools->IsGridVisible();
+        if (ImGui::Checkbox("Show Grid", &grid))
+        {
+            mTools->SetGridVisible(grid);
+        }
+        ImGui::SetItemTooltip("The grid on the ground of the Scene panels, its cells have the size of the move step");
         ImGui::SeparatorText("Snapping");
         bool snapping = mTools->IsSnapping();
         if (ImGui::Checkbox("Snap", &snapping))

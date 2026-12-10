@@ -266,8 +266,8 @@ public:
         }
     }
 
-    /// deserialize an entity and the children nested in it
-    void DeserializeEntity(const Serialized::Type &entityData, bool packed, const EntityWeakPtr &parent)
+    /// deserialize an entity and the children nested in it, returns the entity
+    EntityPtr DeserializeEntity(const Serialized::Type &entityData, bool packed, const EntityWeakPtr &parent)
     {
         Serialized::Type name;
         if (!Serialized::DeserializeValue(entityData, packed, Hidden::cNameToken, Hidden::cNameTokenPacked, name) || !name.is_string())
@@ -289,6 +289,29 @@ public:
             {
                 DeserializeEntity(childData, packed, entity);
             }
+        }
+        return entity;
+    }
+
+    /// copy an entity and its children, with their components, under the same parent, through their serialized form: the copy is what loading the
+    /// entity from a scene file would make
+    EntityWeakPtr DuplicateEntity(const EntityWeakPtr &entity)
+    {
+        EntityPtr entityPtr = entity.lock();
+        if (!entityPtr)
+        {
+            return {};
+        }
+        Serialized::Type entityData;
+        SerializeEntity(*entityPtr, entityData, false);
+        try
+        {
+            return DeserializeEntity(entityData, false, entityPtr->GetParent());
+        }
+        catch (const std::exception &e)
+        {
+            Lumen::DebugLog::Error("Unable to duplicate entity {}, {}", entityPtr->Name(), e.what());
+            return {};
         }
     }
 
@@ -477,6 +500,12 @@ void Scene::Run()
 void Scene::FixedRun()
 {
     mImpl->FixedRun();
+}
+
+/// copy an entity and its children
+EntityWeakPtr Scene::DuplicateEntity(const EntityWeakPtr &entity)
+{
+    return mImpl->DuplicateEntity(entity);
 }
 
 /// find an entity by name

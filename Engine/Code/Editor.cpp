@@ -16,6 +16,8 @@
 #include "lEditorInspector.h"
 #include "lEditorContent.h"
 #include "lEditorLog.h"
+#include "lEditorCreate.h"
+#include "lEntity.h"
 #include "lImGuiLib.h"
 #include "lEngine.h"
 #include "lAsset.h"
@@ -103,6 +105,18 @@ private:
 
     /// Q, W, E and R pick the Hand, Move, Rotate and Scale tools
     void RunToolShortcuts();
+
+    /// Ctrl+D copies the selected entity and Delete destroys it
+    void RunEntityShortcuts();
+
+    /// create an entity of a kind from the Entity menu, a root at the origin, and select it
+    void CreateEntity(EditorCreate::Kind kind);
+
+    /// copy the selected entity and select the copy
+    void DuplicateSelected();
+
+    /// destroy the selected entity, with its children
+    void DeleteSelected();
 
     /// run status Bar
     void RunStatusBar();
@@ -375,6 +389,7 @@ void Editor::Impl::Run()
     }
 
     RunToolShortcuts();
+    RunEntityShortcuts();
     RunTopBar();
     mEditorPreferences->Run(engine);
     mEditorGridSnap->Run();
@@ -484,6 +499,65 @@ void Editor::Impl::RunToolShortcuts()
     }
 }
 
+/// Ctrl+D copies the selected entity and Delete destroys it, from any window; not while a field takes text, nor while the mouse flies or pans the camera
+/// of a Scene panel or drags its gizmo
+void Editor::Impl::RunEntityShortcuts()
+{
+    if (ImGui::GetIO().WantTextInput || mSelection->GetEntity().expired())
+    {
+        return;
+    }
+    for (const EditorScenePtr &editorScene : mEditorScenes)
+    {
+        if (editorScene->IsMouseActive())
+        {
+            return;
+        }
+    }
+    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_D, ImGuiInputFlags_RouteGlobal))
+    {
+        DuplicateSelected();
+    }
+    else if ((ImGui::GetIO().KeyMods == ImGuiMod_None) && ImGui::IsKeyPressed(ImGuiKey_Delete, false))
+    {
+        DeleteSelected();
+    }
+}
+
+/// create an entity of a kind from the Entity menu
+void Editor::Impl::CreateEntity(EditorCreate::Kind kind)
+{
+    if (ScenePtr scene = SceneManager::CurrentScene())
+    {
+        if (EntityPtr entity = EditorCreate::Create(*scene, kind, {}))
+        {
+            mSelection->Select(entity);
+        }
+    }
+}
+
+/// copy the selected entity and select the copy
+void Editor::Impl::DuplicateSelected()
+{
+    ScenePtr scene = SceneManager::CurrentScene();
+    if (EntityPtr copy = scene ? EditorCreate::Duplicate(*scene, mSelection->GetEntity().lock()) : nullptr)
+    {
+        mSelection->Select(copy);
+    }
+}
+
+/// destroy the selected entity, the selection goes with it
+void Editor::Impl::DeleteSelected()
+{
+    ScenePtr scene = SceneManager::CurrentScene();
+    const EntityWeakPtr entity = mSelection->GetEntity();
+    if (scene && !entity.expired())
+    {
+        mSelection->Clear();
+        scene->DestroyEntity(entity);
+    }
+}
+
 /// run top bar
 void Editor::Impl::RunTopBar()
 {
@@ -526,6 +600,28 @@ void Editor::Impl::RunTopBar()
             {
                 mEditorGridSnap->Show(true);
                 ImGui::SetWindowFocus(EditorGridSnap::Name());
+            }
+            ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu("Entity"))
+        {
+            // what the Create menu makes is a root at the origin, the menu of an entity in the Hierarchy creates its children
+            ImGui::BeginDisabled(!SceneManager::CurrentScene());
+            const EditorCreate::Kind kind = EditorCreate::RunMenu();
+            ImGui::EndDisabled();
+            if (kind != EditorCreate::Kind::None)
+            {
+                CreateEntity(kind);
+            }
+            ImGui::Separator();
+            const bool selected = !mSelection->GetEntity().expired();
+            if (ImGui::MenuItem("Duplicate", "Ctrl+D", false, selected))
+            {
+                DuplicateSelected();
+            }
+            if (ImGui::MenuItem("Delete", "Del", false, selected))
+            {
+                DeleteSelected();
             }
             ImGui::EndMenu();
         }

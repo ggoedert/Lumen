@@ -53,6 +53,7 @@ public:
         }
         readBool(sGlobalKey, mGlobal);
         readBool(sSnapKey, mSnapping);
+        readBool(sGridKey, mGrid);
         readStep(sMoveStepKey, mMoveStep);
         readStep(sRotateStepKey, mRotateStep);
         readStep(sScaleStepKey, mScaleStep);
@@ -64,6 +65,7 @@ public:
         settings[sToolKey] = static_cast<int>(mTool);
         settings[sGlobalKey] = mGlobal;
         settings[sSnapKey] = mSnapping;
+        settings[sGridKey] = mGrid;
         settings[sMoveStepKey] = mMoveStep;
         settings[sRotateStepKey] = mRotateStep;
         settings[sScaleStepKey] = mScaleStep;
@@ -77,6 +79,9 @@ public:
 
     /// key of the snapping in the settings
     inline static const char *sSnapKey = "Snap";
+
+    /// key of the visibility of the grid in the settings
+    inline static const char *sGridKey = "Grid";
 
     /// key of the move step in the settings
     inline static const char *sMoveStepKey = "MoveSnap";
@@ -95,6 +100,9 @@ public:
 
     /// the gizmo snaps
     bool mSnapping = false;
+
+    /// the Scene panels draw the grid on the ground
+    bool mGrid = true;
 
     /// move step
     float mMoveStep = 1.f;
@@ -157,6 +165,18 @@ bool EditorTools::IsSnapping() const
 void EditorTools::SetSnapping(bool snapping)
 {
     mImpl->mSnapping = snapping;
+}
+
+/// whether the Scene panels draw the grid
+bool EditorTools::IsGridVisible() const
+{
+    return mImpl->mGrid;
+}
+
+/// set whether the Scene panels draw the grid
+void EditorTools::SetGridVisible(bool visible)
+{
+    mImpl->mGrid = visible;
 }
 
 /// get the move step, the size of a cell of the grid

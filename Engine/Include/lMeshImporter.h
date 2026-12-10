@@ -47,6 +47,37 @@ namespace Lumen
         /// generate a UV sphere centered on the origin, the settings have its Radius, its Segments around the vertical axis and its Rings from pole to pole
         [[nodiscard]] Expected<Mesh::Data> Import(const std::filesystem::path &path, const Serialized::Type &settings);
     }
+
+    /// CubeImporter namespace, the procedural cube
+    namespace CubeImporter
+    {
+        /// path of the builtin cube
+        inline constexpr std::string_view cPath = "|Procedural|Cube";
+
+        /// generate a cube centered on the origin, the settings have the length of its edges, Size
+        [[nodiscard]] Expected<Mesh::Data> Import(const std::filesystem::path &path, const Serialized::Type &settings);
+    }
+
+    /// PlaneImporter namespace, the procedural plane
+    namespace PlaneImporter
+    {
+        /// path of the builtin plane
+        inline constexpr std::string_view cPath = "|Procedural|Plane";
+
+        /// generate a square plane centered on the origin facing +Y, the settings have the length of its sides, Size, and the count of cells along a side, Subdivisions
+        [[nodiscard]] Expected<Mesh::Data> Import(const std::filesystem::path &path, const Serialized::Type &settings);
+    }
+
+    /// CapsuleImporter namespace, the procedural capsule
+    namespace CapsuleImporter
+    {
+        /// path of the builtin capsule
+        inline constexpr std::string_view cPath = "|Procedural|Capsule";
+
+        /// generate a capsule centered on the origin along the vertical axis, the settings have its Radius, its Height from end to end, its Segments around
+        /// the axis and the Rings of each cap
+        [[nodiscard]] Expected<Mesh::Data> Import(const std::filesystem::path &path, const Serialized::Type &settings);
+    }
 }
 
 #endif

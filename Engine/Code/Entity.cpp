@@ -516,6 +516,20 @@ Components Entity::GetComponents(Hash type) const
     return mImpl->GetComponents(type);
 }
 
+/// get all the components
+Components Entity::GetAllComponents() const
+{
+    Components result;
+    for (const ComponentPtr &component : mImpl->mComponents)
+    {
+        if (component)
+        {
+            result.push_back(component);
+        }
+    }
+    return result;
+}
+
 /// add a component
 ComponentWeakPtr Entity::AddComponent(Hash type)
 {

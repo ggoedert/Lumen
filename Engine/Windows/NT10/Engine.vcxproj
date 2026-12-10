@@ -324,6 +324,7 @@
     <ClInclude Include="..\..\Include\lSetCamera.h" />
     <ClInclude Include="..\..\Include\lEditor.h" />
     <ClInclude Include="..\..\Include\lEditorContent.h" />
+    <ClInclude Include="..\..\Include\lEditorCreate.h" />
     <ClInclude Include="..\..\Include\lEditorHierarchy.h" />
     <ClInclude Include="..\..\Include\lEditorInspector.h" />
     <ClInclude Include="..\..\Include\lEditorProperty.h" />
@@ -401,6 +402,7 @@
     <ClCompile Include="..\..\Code\DebugLog.cpp" />
     <ClCompile Include="..\..\Code\Editor.cpp" />
     <ClCompile Include="..\..\Code\EditorContent.cpp" />
+    <ClCompile Include="..\..\Code\EditorCreate.cpp" />
     <ClCompile Include="..\..\Code\EditorHierarchy.cpp" />
     <ClCompile Include="..\..\Code\EditorInspector.cpp" />
     <ClCompile Include="..\..\Code\EditorLog.cpp" />
@@ -431,6 +433,7 @@
     <ClCompile Include="..\..\Code\ImageImporter.cpp" />
     <ClCompile Include="..\..\Code\MaterialImporter.cpp" />
     <ClCompile Include="..\..\Code\PackageImporter.cpp" />
+    <ClCompile Include="..\..\Code\PrimitiveImporter.cpp" />
     <ClCompile Include="..\..\Code\SphereImporter.cpp" />
     <ClCompile Include="..\..\Code\Geometry.cpp" />
     <ClCompile Include="..\..\Code\Renderer.cpp" />

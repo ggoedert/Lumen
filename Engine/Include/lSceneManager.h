@@ -10,6 +10,8 @@
 
 /// \cond
 #include <functional>
+#include <string>
+#include <vector>
 /// \endcond
 
 /// Lumen namespace
@@ -44,6 +46,19 @@ namespace Lumen
 
         /// get the current scene
         [[nodiscard]] ScenePtr CurrentScene();
+
+        /// a component type that has a maker, its type and its qualified class name
+        struct ComponentType
+        {
+            /// type
+            HashType mType;
+
+            /// qualified class name ("Lumen::Camera", "SphereScript")
+            std::string mName;
+        };
+
+        /// list the component types that have a maker, sorted by their name, the ones an entity can be given
+        [[nodiscard]] std::vector<ComponentType> ListComponentTypes();
 
         /// make a component of a specific type, the entity that asks for it owns it, null when the type has no maker
         [[nodiscard]] ComponentPtr CreateComponent(const EngineWeakPtr &engine, const EntityWeakPtr &entity, Hash type);

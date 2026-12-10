@@ -58,6 +58,12 @@ namespace Lumen
         /// set whether the gizmo snaps
         void SetSnapping(bool snapping);
 
+        /// whether the Scene panels draw the grid on the ground, the plane y = 0, its cells of the move step
+        [[nodiscard]] bool IsGridVisible() const;
+
+        /// set whether the Scene panels draw the grid
+        void SetGridVisible(bool visible);
+
         /// get the move step, the size of a cell of the grid
         [[nodiscard]] float GetMoveStep() const;
 

@@ -17,6 +17,12 @@
 #include "lTexture.h"
 #include "lMaterial.h"
 #include "lMesh.h"
+#include "lRenderer.h"
+#include "lSceneManager.h"
+
+/// \cond
+#include <algorithm>
+/// \endcond
 
 using namespace Lumen;
 
@@ -116,7 +122,19 @@ public:
             // the object is asked for its properties every frame, what the game changes shows as it happens
             if (ObjectPtr object = mObject.lock())
             {
+                // the selected entity: its components have a menu on their header, and more can be added under them
+                mEntity = mSelection->GetEntity().lock();
                 RunObject(*object);
+                if (mEntity && (mEntity.get() == object.get()))
+                {
+                    RunAddComponent(*mEntity);
+                    if (mRemovedComponent)
+                    {
+                        mEntity->RemoveComponent(mRemovedComponent);
+                    }
+                }
+                mRemovedComponent.reset();
+                mEntity.reset();
             }
             else if (!mAssetPath.empty())
             {
@@ -456,7 +474,12 @@ private:
                 if (ObjectPtr child = value ? value->lock() : nullptr)
                 {
                     ImGui::PushID(static_cast<int>(i));
-                    if (ImGui::CollapsingHeader(property.mName.c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+                    const bool open = ImGui::CollapsingHeader(property.mName.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
+                    if (mEntity && (&object == mEntity.get()))
+                    {
+                        changed = RunComponentMenu(child) || changed;
+                    }
+                    if (open)
                     {
                         changed = RunObject(*child) || changed;
                     }
@@ -465,6 +488,106 @@ private:
             }
         }
         return changed;
+    }
+
+    /// the name of a component type without its namespaces, the one its header shows
+    static std::string_view ShortTypeName(std::string_view name)
+    {
+        const size_t separator = name.rfind("::");
+        return (separator == std::string_view::npos) ? name : name.substr(separator + 2);
+    }
+
+    /// run the menu of the header of an object of the selected entity, when the object is one of its components (the transform is not): Reset puts every
+    /// property that has a default back to it, Remove Component takes the component off the entity once the properties are shown; returns whether a
+    /// property was changed
+    bool RunComponentMenu(const ObjectPtr &object)
+    {
+        ComponentPtr component;
+        for (const ComponentWeakPtr &candidate : mEntity->GetAllComponents())
+        {
+            if (ComponentPtr candidatePtr = candidate.lock(); candidatePtr && (candidatePtr.get() == object.get()))
+            {
+                component = candidatePtr;
+                break;
+            }
+        }
+        if (!component || !ImGui::BeginPopupContextItem("##Component"))
+        {
+            return false;
+        }
+        bool changed = false;
+        EditorProperties properties;
+        component->GetEditorProperties(properties);
+        const bool resettable = std::any_of(properties.begin(), properties.end(),
+            [](const EditorProperty &property) { return property.mDefault && !property.mReadOnly; });
+        if (ImGui::MenuItem("Reset", nullptr, false, resettable))
+        {
+            for (EditorProperty &property : properties)
+            {
+                if (property.mDefault && !property.mReadOnly)
+                {
+                    property.mValue = *property.mDefault;
+                    changed = component->SetEditorProperty(property) || changed;
+                }
+            }
+        }
+        ImGui::Separator();
+        if (ImGui::MenuItem("Remove Component"))
+        {
+            mRemovedComponent = component;
+        }
+        ImGui::EndPopup();
+        return changed;
+    }
+
+    /// run the Add Component button under the components of the entity: it lists the component types by name, with a filter, a type the entity can
+    /// not have twice (a renderer) is disabled when it has one
+    void RunAddComponent(Entity &entity)
+    {
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Spacing();
+        const float width = ImGui::GetContentRegionAvail().x * 0.6f;
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (ImGui::GetContentRegionAvail().x - width) * 0.5f);
+        if (ImGui::Button("Add Component", ImVec2(width, 0.f)))
+        {
+            mComponentFilter.Clear();
+            ImGui::OpenPopup("##AddComponent");
+        }
+        if (!ImGui::BeginPopup("##AddComponent"))
+        {
+            return;
+        }
+        if (ImGui::IsWindowAppearing())
+        {
+            ImGui::SetKeyboardFocusHere();
+        }
+        mComponentFilter.Draw("##Filter", width);
+
+        std::vector<SceneManager::ComponentType> types = SceneManager::ListComponentTypes();
+        std::sort(types.begin(), types.end(), [](const SceneManager::ComponentType &a, const SceneManager::ComponentType &b)
+            { return ShortTypeName(a.mName) < ShortTypeName(b.mName); });
+        for (const SceneManager::ComponentType &type : types)
+        {
+            const std::string label(ShortTypeName(type.mName));
+            if (!mComponentFilter.PassFilter(label.c_str()))
+            {
+                continue;
+            }
+            const bool allowed = (type.mType != Renderer::Type()) || entity.Component(Renderer::Type()).expired();
+            if (ImGui::Selectable(label.c_str(), false, allowed ? ImGuiSelectableFlags_None : ImGuiSelectableFlags_Disabled))
+            {
+                if (entity.AddComponent(type.mType).expired())
+                {
+                    DebugLog::Warning("Unable to add a {} to {}", label, entity.Name());
+                }
+            }
+            if (!allowed && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            {
+                ImGui::SetTooltip("An entity has at most one %s", label.c_str());
+            }
+        }
+        ImGui::EndPopup();
     }
 
     /// run the field of a value, returns whether the value was changed and is to be sent to the object
@@ -659,6 +782,15 @@ private:
 
     /// object whose properties are shown, the selected entity
     ObjectWeakPtr mObject;
+
+    /// the selected entity while its properties are shown
+    EntityPtr mEntity;
+
+    /// component of the entity that the menu of its header removes, once the properties are shown
+    ComponentPtr mRemovedComponent;
+
+    /// text that filters the list of the component types to add
+    ImGuiTextFilter mComponentFilter;
 
     /// path of the selected asset, empty when no asset is selected
     std::string mAssetPath;

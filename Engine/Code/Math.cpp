@@ -7,7 +7,9 @@
 #include "lMath.h"
 
 /// \cond
+#include <algorithm>
 #include <cmath>
+#include <utility>
 /// \endcond
 
 using namespace Lumen;
@@ -325,6 +327,80 @@ bool Math::Ray::IntersectPlane(const Math::Vector3 &point, const Math::Vector3 &
         return false;
     }
     const float along = (point - mOrigin).Dot(normal) / denominator;
+    if (along <= 0.f)
+    {
+        return false;
+    }
+    distance = along;
+    return true;
+}
+
+/// distance along the ray where it enters a box, by the slabs of its three axes
+bool Math::Ray::IntersectBounds(const Math::Bounds &bounds, float &distance) const noexcept
+{
+    if (bounds.IsEmpty())
+    {
+        return false;
+    }
+    float enter = 0.f;
+    float leave = (std::numeric_limits<float>::max)();
+    const float origin[3] = { mOrigin.x, mOrigin.y, mOrigin.z };
+    const float direction[3] = { mDirection.x, mDirection.y, mDirection.z };
+    const float minimum[3] = { bounds.mMin.x, bounds.mMin.y, bounds.mMin.z };
+    const float maximum[3] = { bounds.mMax.x, bounds.mMax.y, bounds.mMax.z };
+    for (size_t axis = 0; axis < 3; axis++)
+    {
+        // a ray parallel to the slab is in it or never
+        if (std::abs(direction[axis]) < (std::numeric_limits<float>::min)())
+        {
+            if ((origin[axis] < minimum[axis]) || (origin[axis] > maximum[axis]))
+            {
+                return false;
+            }
+            continue;
+        }
+        float slabNear = (minimum[axis] - origin[axis]) / direction[axis];
+        float slabFar = (maximum[axis] - origin[axis]) / direction[axis];
+        if (slabNear > slabFar)
+        {
+            std::swap(slabNear, slabFar);
+        }
+        enter = (std::max)(enter, slabNear);
+        leave = (std::min)(leave, slabFar);
+        if (enter > leave)
+        {
+            return false;
+        }
+    }
+    distance = enter;
+    return true;
+}
+
+/// distance along the ray where it meets a triangle, Moeller and Trumbore: the point as the barycentric coordinates of the triangle
+bool Math::Ray::IntersectTriangle(const Math::Vector3 &a, const Math::Vector3 &b, const Math::Vector3 &c, float &distance) const noexcept
+{
+    const Math::Vector3 edge1 = b - a;
+    const Math::Vector3 edge2 = c - a;
+    const Math::Vector3 p = mDirection.Cross(edge2);
+    const float determinant = edge1.Dot(p);
+    if (std::abs(determinant) <= (std::numeric_limits<float>::min)())
+    {
+        return false;
+    }
+    const float inverse = 1.f / determinant;
+    const Math::Vector3 t = mOrigin - a;
+    const float u = t.Dot(p) * inverse;
+    if ((u < 0.f) || (u > 1.f))
+    {
+        return false;
+    }
+    const Math::Vector3 q = t.Cross(edge1);
+    const float v = mDirection.Dot(q) * inverse;
+    if ((v < 0.f) || (u + v > 1.f))
+    {
+        return false;
+    }
+    const float along = edge2.Dot(q) * inverse;
     if (along <= 0.f)
     {
         return false;

@@ -251,6 +251,9 @@
     <ClInclude Include="..\..\Include\lEditorCamera.h">
       <Filter>Header Files\Editor</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Include\lEditorCreate.h">
+      <Filter>Header Files\Editor</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Include\lEditorHierarchy.h">
       <Filter>Header Files\Editor</Filter>
     </ClInclude>
@@ -403,6 +406,9 @@
     <ClCompile Include="..\..\Code\SubAssetInfo.cpp">
       <Filter>Source Files\Assets</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\Code\PrimitiveImporter.cpp">
+      <Filter>Source Files\Assets</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\Code\SphereImporter.cpp">
       <Filter>Source Files\Assets</Filter>
     </ClCompile>
@@ -482,6 +488,9 @@
       <Filter>Source Files\Editor</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Code\EditorCamera.cpp">
+      <Filter>Source Files\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Code\EditorCreate.cpp">
       <Filter>Source Files\Editor</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Code\EditorHierarchy.cpp">

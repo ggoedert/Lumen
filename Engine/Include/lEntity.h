@@ -63,6 +63,9 @@ namespace Lumen
         /// get all the components of a type
         [[nodiscard]] Components GetComponents(Hash type) const;
 
+        /// get all the components, in their order on the entity
+        [[nodiscard]] Components GetAllComponents() const;
+
         /// add a component
         [[maybe_unused]] ComponentWeakPtr AddComponent(Hash type);
 

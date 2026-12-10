@@ -56,6 +56,9 @@ namespace Lumen
         /// destroy an entity of this scene, with its components and its children, an entity that is running stays alive until its run returns
         bool DestroyEntity(const EntityWeakPtr &entity);
 
+        /// copy an entity and its children, with their components, under the same parent, copy is last among its siblings and has the same name, empty when it can not be made
+        EntityWeakPtr DuplicateEntity(const EntityWeakPtr &entity);
+
         /// get the entities without a parent, in the order of the scene, the others are reached with Entity::GetChildren
         [[nodiscard]] Entities GetRootEntities() const;
 

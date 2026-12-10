@@ -10,6 +10,10 @@
 #include "lLight.h"
 #include "lRenderer.h"
 
+/// \cond
+#include <algorithm>
+/// \endcond
+
 using namespace Lumen;
 
 /// Lumen Hidden namespace
@@ -120,6 +124,18 @@ ScenePtr SceneManager::CurrentScene()
 {
     L_ASSERT(Hidden::gSceneManagerState);
     return Hidden::gSceneManagerState->mCurrentScene;
+}
+
+/// list the component types that have a maker, sorted by their name
+std::vector<SceneManager::ComponentType> SceneManager::ListComponentTypes()
+{
+    std::vector<ComponentType> types;
+    for (const auto &[type, entry] : Hidden::GetComponentMakers())
+    {
+        types.push_back({ type, entry.mName });
+    }
+    std::sort(types.begin(), types.end(), [](const ComponentType &a, const ComponentType &b) { return a.mName < b.mName; });
+    return types;
 }
 
 /// make a component of a specific type, the entity that asks for it owns it, null when the type has no maker

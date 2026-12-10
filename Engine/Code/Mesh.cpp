@@ -286,6 +286,13 @@ public:
         }
         mData = std::move(data);
 
+        // the box of the vertices, the editor picks a mesh with it before it tests its triangles
+        mBounds = {};
+        for (const Vertex &vertex : mData.mVertices)
+        {
+            mBounds.Add(vertex.mPosition);
+        }
+
         // the platform builds a new mesh from the new data, the renderer reads the id of the mesh every frame
         Release();
         if (auto engineLock = mEngine.lock())
@@ -306,6 +313,9 @@ public:
 
     /// geometry, kept for the platform to build the mesh again (after a lost device) and for the Library
     Data mData;
+
+    /// box of the vertices, empty until the data is pushed
+    Math::Bounds mBounds;
 
     /// engine mesh id
     Id::Type mMeshId;
@@ -426,6 +436,12 @@ void Mesh::PushMeshData(Data &&data)
 const Mesh::Data &Mesh::GetMeshData() const
 {
     return mImpl->mData;
+}
+
+/// get the box of the vertices
+const Math::Bounds &Mesh::GetBounds() const
+{
+    return mImpl->mBounds;
 }
 
 /// number of parts, at least 1 once the geometry is pushed (a mesh without sub-meshes is one part)

@@ -124,6 +124,9 @@ namespace Lumen
         /// get the geometry, empty until it is pushed
         [[nodiscard]] const Data &GetMeshData() const;
 
+        /// get the box of the vertices, in the space of the mesh, empty until the geometry is pushed
+        [[nodiscard]] const Math::Bounds &GetBounds() const;
+
         /// number of parts, at least 1 once the geometry is pushed (a mesh without sub-meshes is one part)
         [[nodiscard]] size_t SubMeshCount() const;
 

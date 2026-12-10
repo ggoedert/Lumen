@@ -10,6 +10,8 @@
 #include "lEditorSelection.h"
 #include "lEditorTools.h"
 #include "lEditorGizmo.h"
+#include "lEditorContent.h"
+#include "lEditorCreate.h"
 #include "lCameraProjection.h"
 #include "lImGuiLib.h"
 #include "lEngine.h"
@@ -17,6 +19,9 @@
 #include "lDrawSprites.h"
 #include "lCamera.h"
 #include "lLight.h"
+#include "lGeometry.h"
+#include "lRenderer.h"
+#include "lMesh.h"
 #include "lEntity.h"
 #include "lTransform.h"
 #include "lSceneManager.h"
@@ -25,6 +30,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <optional>
 #include <string>
 #include <vector>
 /// \endcond
@@ -105,17 +111,21 @@ public:
             const ImVec2 viewOrigin = ImGui::GetItemRectMin();
             RunCamera(hovered);
             RunPan(hovered, viewOrigin, viewportPanelSize);
+            RunFrame(hovered);
             mCamera.Post(*engine, mViewId);
 
-            // the shapes and the icons are drawn in the view with the scene, so the part an object is in front of is seen through the object,
-            // the gizmo is drawn over the view with the panel
+            // the grid, the shapes and the icons are drawn in the view with the scene, so the part an object is in front of is seen through the object,
+            // the gizmo is drawn over the view with the panel; a click that grabs no handle of the gizmo selects what is under the mouse
             RunSelectedCamera(*engine, viewportPanelSize.x / viewportPanelSize.y);
             CameraProjection projection;
             if (mCamera.GetProjection(ImGuiLib::ToVector2(viewOrigin), ImGuiLib::ToVector2(viewportPanelSize), projection))
             {
+                RunGrid(*engine, projection);
                 RunSelectedLight(*engine, projection);
                 RunIcons(*engine);
                 mGizmo->Run(projection, mSelectedEntity.lock(), *mTools, hovered && !mFlying && !mPanning);
+                RunPick(projection, hovered);
+                RunDrop(projection, viewOrigin, viewportPanelSize);
             }
             else
             {
@@ -240,6 +250,277 @@ private:
             return (ImGui::IsKeyDown(positive) ? 1.f : 0.f) - (ImGui::IsKeyDown(negative) ? 1.f : 0.f);
         };
         mCamera.Move(Math::Vector3(axis(ImGuiKey_D, ImGuiKey_A) * distance, axis(ImGuiKey_E, ImGuiKey_Q) * distance, axis(ImGuiKey_W, ImGuiKey_S) * distance));
+    }
+
+    /// an entity under the mouse, and its distance along the ray of the mouse
+    struct Hit
+    {
+        /// entity
+        EntityPtr mEntity;
+
+        /// distance along the ray
+        float mDistance = 0.f;
+    };
+
+    /// find the nearest entity whose mesh the ray meets, the meshes drawn by a renderer: the ray is taken into the space of each mesh, tested against
+    /// the box of its vertices, then against its triangles, from either side; nothing when it meets none
+    static std::optional<Hit> PickMesh(const Math::Ray &ray)
+    {
+        std::optional<Hit> nearest;
+        for (const ComponentWeakPtr &component : SceneManager::GetComponents(Renderer::Type()))
+        {
+            const ComponentPtr renderer = component.lock();
+            const EntityPtr entity = renderer ? renderer->Entity().lock() : nullptr;
+            const GeometryPtr geometry = entity ? entity->GetComponent<Geometry>().lock() : nullptr;
+            const MeshPtr mesh = geometry ? geometry->GetMesh() : nullptr;
+            const TransformPtr transform = entity ? entity->Transform().lock() : nullptr;
+            if (!mesh || !transform)
+            {
+                continue;
+            }
+
+            // a point of the ray in the space of the mesh is at the same distance along the ray taken there, the direction is scaled with the space
+            Math::Matrix44 world;
+            transform->GetWorldMatrix(world);
+            Math::Matrix33 toMesh;
+            if (!Math::Matrix33(world.Row3(0), world.Row3(1), world.Row3(2)).Inverse(toMesh))
+            {
+                continue;
+            }
+            const Math::Ray meshRay((ray.mOrigin - world.Row3(3)) * toMesh, ray.mDirection * toMesh);
+            float distance = 0.f;
+            if (!meshRay.IntersectBounds(mesh->GetBounds(), distance) || (nearest && (distance >= nearest->mDistance)))
+            {
+                continue;
+            }
+            const Mesh::Data &data = mesh->GetMeshData();
+            for (size_t index = 0; index + 2 < data.mIndices.size(); index += 3)
+            {
+                const uint32_t a = data.mIndices[index];
+                const uint32_t b = data.mIndices[index + 1];
+                const uint32_t c = data.mIndices[index + 2];
+                if ((a >= data.mVertices.size()) || (b >= data.mVertices.size()) || (c >= data.mVertices.size()))
+                {
+                    continue;
+                }
+                if (meshRay.IntersectTriangle(data.mVertices[a].mPosition, data.mVertices[b].mPosition, data.mVertices[c].mPosition, distance) &&
+                    (!nearest || (distance < nearest->mDistance)))
+                {
+                    nearest = Hit { entity, distance };
+                }
+            }
+        }
+        return nearest;
+    }
+
+    /// find the entity whose icon, the one of a camera or a light, is under a point of the screen, the nearest to the camera when icons overlap
+    static EntityPtr PickIcon(const CameraProjection &projection, const Math::Vector2 &point)
+    {
+        const float radius = sIconSize * ImGui::GetFontSize() * 0.5f;
+        EntityPtr picked;
+        float pickedDepth = 0.f;
+        const auto test = [&](const ComponentPtr &component, const Math::Matrix44 &world)
+        {
+            Math::Vector2 screen;
+            const Math::Vector3 position = world.Row3(3);
+            if (!projection.WorldToScreen(position, screen) || ((screen - point).Length() > radius))
+            {
+                return;
+            }
+            const float depth = projection.WorldToCamera(position).z;
+            if (!picked || (depth < pickedDepth))
+            {
+                picked = component->Entity().lock();
+                pickedDepth = depth;
+            }
+        };
+        for (const ComponentWeakPtr &component : SceneManager::GetComponents(Camera::Type()))
+        {
+            if (auto camera = std::static_pointer_cast<Camera>(component.lock()))
+            {
+                Math::Matrix44 world;
+                camera->GetWorldMatrix(world);
+                test(camera, world);
+            }
+        }
+        for (const ComponentWeakPtr &component : SceneManager::GetComponents(Light::Type()))
+        {
+            if (auto light = std::static_pointer_cast<Light>(component.lock()))
+            {
+                Math::Matrix44 world;
+                light->GetWorldMatrix(world);
+                test(light, world);
+            }
+        }
+        return picked;
+    }
+
+    /// select what is under the mouse when the left button is pressed on the view and grabs no handle of the gizmo: the icon of a camera or a light first, then
+    /// the nearest mesh; a press on nothing clears the selection; the Hand tool pans with the left button and selects nothing
+    void RunPick(const CameraProjection &projection, bool hovered)
+    {
+        if (!hovered || mFlying || mPanning || mGizmo->IsDragging() || (mTools->GetTool() == EditorTools::Tool::Hand) ||
+            !ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+        {
+            return;
+        }
+        ImGui::SetWindowFocus();
+        const Math::Vector2 mouse = ImGuiLib::ToVector2(ImGui::GetIO().MousePos);
+        EntityPtr picked = PickIcon(projection, mouse);
+        if (!picked)
+        {
+            if (std::optional<Hit> hit = PickMesh(projection.ScreenRay(mouse)))
+            {
+                picked = hit->mEntity;
+            }
+        }
+        if (picked)
+        {
+            mSelection->Select(picked);
+        }
+        else
+        {
+            mSelection->Clear();
+        }
+    }
+
+    /// place a mesh or a package dragged from the Content panel and dropped on the view, where the ray of the mouse meets the first mesh, else the ground (the
+    /// plane y = 0) when it is near enough, else at a distance in front of the camera; the new entity is a root and it is selected
+    void RunDrop(const CameraProjection &projection, const ImVec2 &viewOrigin, const ImVec2 &viewSize)
+    {
+        const ImGuiPayload *dragged = ImGui::GetDragDropPayload();
+        if (!dragged || !dragged->IsDataType(EditorContent::AssetPayload()) || !dragged->Data || !EditorCreate::CanPlace(static_cast<const char *>(dragged->Data)))
+        {
+            return;
+        }
+        if (!ImGui::BeginDragDropTargetCustom(ImRect(viewOrigin, ImVec2(viewOrigin.x + viewSize.x, viewOrigin.y + viewSize.y)), ImGui::GetID("##Drop")))
+        {
+            return;
+        }
+        const ImGuiPayload *payload = ImGui::AcceptDragDropPayload(EditorContent::AssetPayload());
+        ScenePtr scene = SceneManager::CurrentScene();
+        if (payload && scene)
+        {
+            const Math::Ray ray = projection.ScreenRay(ImGuiLib::ToVector2(ImGui::GetIO().MousePos));
+            Math::Vector3 position = ray.GetPoint(sDropDistance);
+            float distance = 0.f;
+            if (std::optional<Hit> hit = PickMesh(ray))
+            {
+                position = ray.GetPoint(hit->mDistance);
+            }
+            else if (ray.IntersectPlane(Math::Vector3(), Math::Vector3(0.f, 1.f, 0.f), distance) && (distance < sDropMaxDistance))
+            {
+                position = ray.GetPoint(distance);
+            }
+            if (EntityPtr entity = EditorCreate::CreateFromAsset(*scene, static_cast<const char *>(payload->Data), {}, position))
+            {
+                mSelection->Select(entity);
+                ImGui::SetWindowFocus();
+            }
+        }
+        ImGui::EndDragDropTarget();
+    }
+
+    /// add the box of the meshes of an entity and its children to a box in the world, the corners of the box of each mesh moved into the world
+    static void AddWorldBounds(const EntityPtr &entity, Math::Bounds &bounds)
+    {
+        const GeometryPtr geometry = entity->GetComponent<Geometry>().lock();
+        const MeshPtr mesh = geometry ? geometry->GetMesh() : nullptr;
+        const TransformPtr transform = entity->Transform().lock();
+        if (mesh && transform && !mesh->GetBounds().IsEmpty())
+        {
+            Math::Matrix44 world;
+            transform->GetWorldMatrix(world);
+            const Math::Bounds &local = mesh->GetBounds();
+            for (size_t corner = 0; corner < 8; corner++)
+            {
+                const float x = (corner & 1) ? local.mMax.x : local.mMin.x;
+                const float y = (corner & 2) ? local.mMax.y : local.mMin.y;
+                const float z = (corner & 4) ? local.mMax.z : local.mMin.z;
+                bounds.Add(world.Row3(0) * x + world.Row3(1) * y + world.Row3(2) * z + world.Row3(3));
+            }
+        }
+        for (const EntityWeakPtr &child : entity->GetChildren())
+        {
+            if (EntityPtr childPtr = child.lock())
+            {
+                AddWorldBounds(childPtr, bounds);
+            }
+        }
+    }
+
+    /// F moves the camera of the panel, without turning it, so the selected entity, with its children, fills the view; the panel is hovered or focused
+    void RunFrame(bool hovered)
+    {
+        const ImGuiIO &io = ImGui::GetIO();
+        if (!(hovered || ImGui::IsWindowFocused()) || mFlying || mPanning || mGizmo->IsDragging() || io.WantTextInput || (io.KeyMods != ImGuiMod_None) ||
+            !ImGui::IsKeyPressed(ImGuiKey_F, false))
+        {
+            return;
+        }
+        const EntityPtr entity = mSelectedEntity.lock();
+        const TransformPtr transform = entity ? entity->Transform().lock() : nullptr;
+        if (!transform)
+        {
+            return;
+        }
+
+        // an entity without a mesh is framed as a ball of the size of the frame radius around its position
+        Math::Bounds bounds;
+        AddWorldBounds(entity, bounds);
+        const Math::Vector3 center = bounds.IsEmpty() ? transform->GetWorldPosition() : bounds.Center();
+        const float radius = bounds.IsEmpty() ? sFrameRadius : (std::max)(bounds.Size().Length() * 0.5f, sFrameMinRadius);
+
+        // the ball fits in the field of view, the narrower one of the panel is the vertical one or the horizontal one
+        Math::Matrix44 world;
+        mCamera.GetWorldMatrix(world);
+        Math::Vector3 forward = world.Row3(2);
+        if (!forward.Normalize())
+        {
+            return;
+        }
+        const float halfFieldOfView = Math::ToRadians(mCamera.GetFieldOfView()) * 0.5f;
+        mCamera.SetPosition(center - forward * (radius / std::sin(halfFieldOfView)));
+    }
+
+    /// draw the grid on the ground, the plane y = 0, in the view with the scene, hidden by what is in front of it: cells of the move step, ten times larger as
+    /// the camera rises so they stay a few pixels wide, each tenth line brighter, around the point under the camera
+    void RunGrid(Engine &engine, const CameraProjection &projection)
+    {
+        if (!mTools->IsGridVisible())
+        {
+            return;
+        }
+        const Math::Vector3 &eye = projection.GetPosition();
+        float step = (std::max)(mTools->GetMoveStep(), EditorTools::cMinStep);
+        while (std::abs(eye.y) > step * sGridHeightCells)
+        {
+            step *= 10.f;
+        }
+
+        // the lines are counted from the origin so they stay in place as the camera moves, the center snaps to a whole line
+        const float centerX = std::round(eye.x / step);
+        const float centerZ = std::round(eye.z / step);
+        const float extent = static_cast<float>(sGridLines) * step;
+        std::vector<Math::Vector3> minor;
+        std::vector<Math::Vector3> major;
+        minor.reserve((2 * sGridLines + 1) * 4);
+        major.reserve((2 * sGridLines + 1) * 4 / 10 + 8);
+        for (int line = -sGridLines; line <= sGridLines; line++)
+        {
+            const float indexX = centerX + static_cast<float>(line);
+            const float indexZ = centerZ + static_cast<float>(line);
+            const float x = indexX * step;
+            const float z = indexZ * step;
+            std::vector<Math::Vector3> &linesX = (std::fmod(std::abs(indexX), 10.f) == 0.f) ? major : minor;
+            linesX.push_back(Math::Vector3(x, 0.f, centerZ * step - extent));
+            linesX.push_back(Math::Vector3(x, 0.f, centerZ * step + extent));
+            std::vector<Math::Vector3> &linesZ = (std::fmod(std::abs(indexZ), 10.f) == 0.f) ? major : minor;
+            linesZ.push_back(Math::Vector3(centerX * step - extent, 0.f, z));
+            linesZ.push_back(Math::Vector3(centerX * step + extent, 0.f, z));
+        }
+        engine.PostRenderCommand(DrawLines::MakeUniquePtr(mViewId, std::move(minor), DrawMode::Normal, sGridColor, sGridColor));
+        engine.PostRenderCommand(DrawLines::MakeUniquePtr(mViewId, std::move(major), DrawMode::Normal, sGridMajorColor, sGridMajorColor));
     }
 
     /// called when the selection changes, keeps the entity the gizmo, the frustum and the light shape are drawn for, a drag of the gizmo ends
@@ -596,6 +877,30 @@ private:
 
     /// depth of the point that follows the mouse while the camera pans, when no selected entity is in front of the camera
     inline static constexpr float sPanDepth = 10.f;
+
+    /// distance in front of the camera an asset dropped on the view is placed at when the ray of the mouse meets nothing near enough
+    inline static constexpr float sDropDistance = 10.f;
+
+    /// farthest point of the ground an asset dropped on the view is placed at
+    inline static constexpr float sDropMaxDistance = 100.f;
+
+    /// radius of the ball framed by F for an entity without a mesh
+    inline static constexpr float sFrameRadius = 1.f;
+
+    /// smallest radius of the ball framed by F for an entity with a mesh
+    inline static constexpr float sFrameMinRadius = 0.1f;
+
+    /// lines of the grid on each side of the point under the camera
+    inline static constexpr int sGridLines = 50;
+
+    /// the cells of the grid grow ten times while the camera is higher than this count of cells above the ground
+    inline static constexpr float sGridHeightCells = 20.f;
+
+    /// color of the lines of the grid, its alpha blends it with the scene
+    inline static const Math::Vector4 sGridColor = Math::Vector4(0.7f, 0.7f, 0.7f, 0.15f);
+
+    /// color of each tenth line of the grid
+    inline static const Math::Vector4 sGridMajorColor = Math::Vector4(0.7f, 0.7f, 0.7f, 0.4f);
 
     /// editor scene dialog name
     std::string mName;

@@ -22,6 +22,15 @@ namespace Lumen
         /// path of the builtin sphere mesh
         static constexpr const char *sSphereMeshPath = "|Procedural|Sphere";
 
+        /// path of the builtin cube mesh
+        static constexpr const char *sCubeMeshPath = "|Procedural|Cube";
+
+        /// path of the builtin plane mesh
+        static constexpr const char *sPlaneMeshPath = "|Procedural|Plane";
+
+        /// path of the builtin capsule mesh
+        static constexpr const char *sCapsuleMeshPath = "|Procedural|Capsule";
+
         /// path of the builtin checker texture
         static constexpr const char *sCheckerTexturePath = "|Procedural|Checker-Gray";
 

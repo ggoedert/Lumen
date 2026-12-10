@@ -8,6 +8,7 @@
 #include "lDefs.h"
 
 /// \cond
+#include <algorithm>
 #include <type_traits>
 #include <cstring>
 #include <limits>
@@ -678,6 +679,32 @@ namespace Lumen::Math
     Quaternion operator*(float s, const Quaternion &q) noexcept;
     Quaternion operator/(const Quaternion &q1, const Quaternion &q2) noexcept;
 
+    /// box along the axes, empty until a point is added
+    struct Bounds
+    {
+        /// add a point, the box grows to hold it
+        void Add(const Vector3 &point) noexcept
+        {
+            mMin = Vector3((std::min)(mMin.x, point.x), (std::min)(mMin.y, point.y), (std::min)(mMin.z, point.z));
+            mMax = Vector3((std::max)(mMax.x, point.x), (std::max)(mMax.y, point.y), (std::max)(mMax.z, point.z));
+        }
+
+        /// whether no point was added
+        [[nodiscard]] bool IsEmpty() const noexcept { return (mMin.x > mMax.x) || (mMin.y > mMax.y) || (mMin.z > mMax.z); }
+
+        /// center
+        [[nodiscard]] Vector3 Center() const noexcept { return (mMin + mMax) * 0.5f; }
+
+        /// size along each axis
+        [[nodiscard]] Vector3 Size() const noexcept { return mMax - mMin; }
+
+        /// smallest corner, above the largest one while the box is empty
+        Vector3 mMin { (std::numeric_limits<float>::max)(), (std::numeric_limits<float>::max)(), (std::numeric_limits<float>::max)() };
+
+        /// largest corner
+        Vector3 mMax { (std::numeric_limits<float>::lowest)(), (std::numeric_limits<float>::lowest)(), (std::numeric_limits<float>::lowest)() };
+    };
+
     /// half line from an origin along a direction, the direction needs no unit length, a distance along the ray is in lengths of the direction
     struct Ray
     {
@@ -689,6 +716,12 @@ namespace Lumen::Math
 
         /// distance along the ray where it meets a plane through a point, false when the ray is parallel to the plane or the plane is behind its origin
         bool IntersectPlane(const Vector3 &point, const Vector3 &normal, float &distance) const noexcept;
+
+        /// distance along the ray where it enters a box, 0 when its origin is inside, false when it misses the box or the box is behind its origin
+        bool IntersectBounds(const Bounds &bounds, float &distance) const noexcept;
+
+        /// distance along the ray where it meets a triangle, from either side, false when it misses the triangle, the triangle has no area or is behind its origin
+        bool IntersectTriangle(const Vector3 &a, const Vector3 &b, const Vector3 &c, float &distance) const noexcept;
 
         /// origin
         Vector3 mOrigin;

@@ -83,6 +83,9 @@ public:
         // the importers that make assets from their sources, chosen by the path of the asset (the extension of its package for a sub-asset), with
         // the version of what they make
         MeshImporter::Register(SphereImporter::cPath, 1, SphereImporter::Import);
+        MeshImporter::Register(CubeImporter::cPath, 1, CubeImporter::Import);
+        MeshImporter::Register(PlaneImporter::cPath, 1, PlaneImporter::Import);
+        MeshImporter::Register(CapsuleImporter::cPath, 1, CapsuleImporter::Import);
         MeshImporter::Register(".glb", 5, GltfImporter::Import);
         MeshImporter::Register(".gltf", 5, GltfImporter::Import);
         TextureImporter::Register(".png", 1, ImageImporter::Import);
