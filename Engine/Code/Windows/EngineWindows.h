@@ -71,4 +71,21 @@ namespace Lumen::Windows
         /// private implementation
         CLASS_PIMPL_DEF(Impl);
     };
+
+    /// create the input devices of the main window
+    void InputInitialize(HWND window);
+
+    /// destroy the input devices, the gamepads stop vibrating and the cursor is released
+    void InputShutdown();
+
+    /// give a message of a window to the keyboard and the mouse, they take the ones they need
+    void InputProcessMessage(UINT message, WPARAM wParam, LPARAM lParam);
+
+    /// whether the cursor is hidden over the main window
+    [[nodiscard]] bool InputHidesCursor();
+
+#ifdef EDITOR
+    /// put the input in front of the procedure of the windows ImGui creates, call it after the backend of ImGui is initialized
+    void InputHookImGuiWindows();
+#endif
 }

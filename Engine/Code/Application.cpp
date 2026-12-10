@@ -8,6 +8,7 @@
 #include "lCamera.h"
 #include "lSceneManager.h"
 #include "lFolderFileSystem.h"
+#include "lInput.h"
 
 /// \cond
 #include <algorithm>
@@ -249,6 +250,7 @@ bool Application::Impl::Run(float deltaTime)
         break;
     case State::Stopping:
         mDeltaTime = 0.f;
+        Input::Reset(); // the cursor lock and the vibration end with the game
         mTime = 0.f;
         mFixedTime = 0.f;
         //SceneManager::Run();

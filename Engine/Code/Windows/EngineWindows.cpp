@@ -100,6 +100,7 @@ HWND EngineWindows::Impl::GetWindow()
 /// initialization and management
 bool EngineWindows::Impl::Initialize()
 {
+    InputInitialize(mWindow);
     return true;
 }
 
@@ -321,6 +322,9 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 
     Lumen::Engine *engine = reinterpret_cast<Lumen::Engine *>(GetWindowLongPtr(hWnd, GWLP_USERDATA));
 
+    // the input of the game sees every key and button, before the editor takes them
+    Lumen::Windows::InputProcessMessage(message, wParam, lParam);
+
 #ifdef EDITOR
     if (engine && engine->Initialized())
     {
@@ -377,6 +381,15 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
             PAINTSTRUCT ps;
             (void)BeginPaint(hWnd, &ps);
             EndPaint(hWnd, &ps);
+        }
+        break;
+
+    case WM_SETCURSOR:
+        // a locked cursor is hidden over the window, the editor hides it through ImGui
+        if ((LOWORD(lParam) == HTCLIENT) && Lumen::Windows::InputHidesCursor())
+        {
+            SetCursor(nullptr);
+            return TRUE;
         }
         break;
 

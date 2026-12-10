@@ -21,6 +21,7 @@
 #include "lLight.h"
 #include "lGeometry.h"
 #include "lRenderer.h"
+#include "lInput.h"
 #include "lMesh.h"
 #include "lEntity.h"
 #include "lTransform.h"
@@ -449,11 +450,11 @@ private:
         }
     }
 
-    /// F moves the camera of the panel, without turning it, so the selected entity, with its children, fills the view; the panel is hovered or focused
+    /// F moves the camera of the panel, without turning it, so the selected entity, with its children, fills the view; the panel is hovered or focused, and the game has no input
     void RunFrame(bool hovered)
     {
         const ImGuiIO &io = ImGui::GetIO();
-        if (!(hovered || ImGui::IsWindowFocused()) || mFlying || mPanning || mGizmo->IsDragging() || io.WantTextInput || (io.KeyMods != ImGuiMod_None) ||
+        if (Input::HasInput() || !(hovered || ImGui::IsWindowFocused()) || mFlying || mPanning || mGizmo->IsDragging() || io.WantTextInput || (io.KeyMods != ImGuiMod_None) ||
             !ImGui::IsKeyPressed(ImGuiKey_F, false))
         {
             return;

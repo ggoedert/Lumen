@@ -38,6 +38,9 @@ namespace Lumen
         /// set editor game window visibility
         void Show(bool visible);
 
+        /// whether the panel is focused and its view is drawn, the game has input in Play then
+        [[nodiscard]] bool IsFocused() const;
+
     protected:
         /// constructs editor game
         explicit EditorGame();

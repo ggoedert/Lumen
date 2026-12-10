@@ -435,6 +435,7 @@ namespace Lumen::Windows::NT10
 
         // Setup Platform/Renderer backends
         ImGui_ImplWin32_Init(window);
+        Windows::InputHookImGuiWindows();
         InitializeImGuiRenderer();
 
         // Merge Material Icons PUA range
@@ -536,6 +537,9 @@ namespace Lumen::Windows::NT10
     /// shutdown
     void EngineDX12::Shutdown()
     {
+        // the gamepads stop vibrating and the cursor is released
+        Windows::InputShutdown();
+
         mDeviceResources->WaitForGpu();
 
         CleanupResources(true);

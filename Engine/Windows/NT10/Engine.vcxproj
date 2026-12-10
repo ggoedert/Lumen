@@ -294,6 +294,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="..\..\Code\EnginePlatform.h" />
+    <ClInclude Include="..\..\Code\InputPlatform.h" />
     <ClInclude Include="..\..\Code\Windows\DDS.h" />
     <ClInclude Include="..\..\Code\Windows\EngineWindows.h" />
     <ClInclude Include="..\..\Code\Windows\NT10\D3DX12.h" />
@@ -368,6 +369,7 @@
     <ClInclude Include="..\..\Include\lRenderer.h" />
     <ClInclude Include="..\..\Include\lObject.h" />
     <ClInclude Include="..\..\Include\lSceneManager.h" />
+    <ClInclude Include="..\..\Include\lInput.h" />
     <ClInclude Include="..\..\Include\lScene.h" />
     <ClInclude Include="..\..\Include\lSerializedData.h" />
     <ClInclude Include="..\..\Include\lShader.h" />
@@ -440,6 +442,7 @@
     <ClCompile Include="..\..\Code\Object.cpp" />
     <ClCompile Include="..\..\Code\Scene.cpp" />
     <ClCompile Include="..\..\Code\SceneManager.cpp" />
+    <ClCompile Include="..\..\Code\Input.cpp" />
     <ClCompile Include="..\..\Code\SerializedData.cpp" />
     <ClCompile Include="..\..\Code\Shader.cpp" />
     <ClCompile Include="..\..\Code\EventDispatcher.cpp" />
@@ -447,6 +450,7 @@
     <ClCompile Include="..\..\Code\Material.cpp" />
     <ClCompile Include="..\..\Code\Transform.cpp" />
     <ClCompile Include="..\..\Code\Windows\EngineWindows.cpp" />
+    <ClCompile Include="..\..\Code\Windows\InputWindows.cpp" />
     <ClCompile Include="..\..\Code\Windows\FolderFileSystemWindows.cpp" />
     <ClCompile Include="..\..\Code\Windows\ImGuiLibWindows.cpp" />
     <ClCompile Include="..\..\Code\Windows\NT10\DeviceResources.cpp" />

@@ -7,6 +7,7 @@
 #include "lEngine.h"
 #include "lSceneManager.h"
 #include "lFileSystemResources.h"
+#include "lInput.h"
 #include "lBuiltinResources.h"
 #include "lScene.h"
 #include "lMaterial.h"
@@ -186,7 +187,7 @@ public:
             // run application
             if (mApplication)
             {
-                return mPlatform->Run(std::function<bool()>([&]() { return mApplication->Run(mPlatform->GetElapsedTime()); }),
+                return mPlatform->Run(std::function<bool()>([&]() { Input::Update(); return mApplication->Run(mPlatform->GetElapsedTime()); }),
 #ifdef EDITOR
                     std::function<void()>([&]() { mApplication->Editor(); }));
 #else

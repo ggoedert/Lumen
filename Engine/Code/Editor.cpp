@@ -20,6 +20,7 @@
 #include "lEntity.h"
 #include "lImGuiLib.h"
 #include "lEngine.h"
+#include "lInput.h"
 #include "lAsset.h"
 #include "lSceneManager.h"
 
@@ -108,6 +109,9 @@ private:
 
     /// Ctrl+D copies the selected entity and Delete destroys it
     void RunEntityShortcuts();
+
+    /// let the game have input while it plays and the Game panel is focused, Shift+F1 gives the keys back to the editor
+    void RunGameInput();
 
     /// create an entity of a kind from the Entity menu, a root at the origin, and select it
     void CreateEntity(EditorCreate::Kind kind);
@@ -403,6 +407,7 @@ void Editor::Impl::Run()
     mEditorContent->Run();
     mEditorLog->Run();
     RunStatusBar();
+    RunGameInput();
 }
 
 /// reset layout
@@ -474,11 +479,11 @@ void Editor::Impl::Save()
     }
 }
 
-/// Q, W, E and R pick the Hand, Move, Rotate and Scale tools from anywhere in the editor, on the press of the key; not while a field takes text,
+/// Q, W, E and R pick the Hand, Move, Rotate and Scale tools from anywhere in the editor, on the press of the key; not while the game has input, nor while a field takes text,
 /// nor with Ctrl, Shift or Alt held, nor while the mouse flies or pans the camera of a Scene panel (W, E and Q move it then) or drags its gizmo
 void Editor::Impl::RunToolShortcuts()
 {
-    if (ImGui::GetIO().WantTextInput || (ImGui::GetIO().KeyMods != ImGuiMod_None))
+    if (Input::HasInput() || ImGui::GetIO().WantTextInput || (ImGui::GetIO().KeyMods != ImGuiMod_None))
     {
         return;
     }
@@ -499,11 +504,11 @@ void Editor::Impl::RunToolShortcuts()
     }
 }
 
-/// Ctrl+D copies the selected entity and Delete destroys it, from any window; not while a field takes text, nor while the mouse flies or pans the camera
+/// Ctrl+D copies the selected entity and Delete destroys it, from any window; not while the game has input, nor while a field takes text, nor while the mouse flies or pans the camera
 /// of a Scene panel or drags its gizmo
 void Editor::Impl::RunEntityShortcuts()
 {
-    if (ImGui::GetIO().WantTextInput || mSelection->GetEntity().expired())
+    if (Input::HasInput() || ImGui::GetIO().WantTextInput || mSelection->GetEntity().expired())
     {
         return;
     }
@@ -521,6 +526,40 @@ void Editor::Impl::RunEntityShortcuts()
     else if ((ImGui::GetIO().KeyMods == ImGuiMod_None) && ImGui::IsKeyPressed(ImGuiKey_Delete, false))
     {
         DeleteSelected();
+    }
+}
+
+/// let the game have input while it plays and the Game panel is focused, not while the mouse of a Scene panel flies or pans its camera (the right button
+/// does not take the focus); Shift+F1 takes the focus from the Game panel; the navigation of ImGui with the keyboard and the gamepad is off while the game has
+/// input, its keys and buttons are the game's
+void Editor::Impl::RunGameInput()
+{
+    Lumen::ApplicationPtr application = mApplication.lock();
+    const Application::State state = application ? application->GetState() : Application::State::Stopped;
+    const bool playing = (state == Application::State::Running) || (state == Application::State::Paused) || (state == Application::State::Stepping) ||
+        (state == Application::State::Stepped);
+
+    ImGuiIO &io = ImGui::GetIO();
+    if (Input::HasInput() && io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_F1, false))
+    {
+        ImGui::SetWindowFocus(nullptr);
+    }
+
+    bool sceneMouse = false;
+    for (const EditorScenePtr &editorScene : mEditorScenes)
+    {
+        sceneMouse = sceneMouse || editorScene->IsMouseActive();
+    }
+    Input::SetEnabled(playing && mEditorGame->IsFocused() && !sceneMouse);
+
+    constexpr ImGuiConfigFlags navigation = ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
+    if (Input::HasInput())
+    {
+        io.ConfigFlags &= ~navigation;
+    }
+    else
+    {
+        io.ConfigFlags |= navigation;
     }
 }
 
@@ -762,7 +801,10 @@ void Editor::Impl::RunTopBar()
             }
             else
             {
+                // the game takes the keys from the start, as its panel is focused
                 application->Start();
+                mEditorGame->Show(true);
+                ImGui::SetWindowFocus(EditorGame::Name());
             }
         }
         if (started)

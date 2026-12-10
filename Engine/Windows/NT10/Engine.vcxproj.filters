@@ -182,6 +182,9 @@
     <ClInclude Include="..\..\Include\lSceneManager.h">
       <Filter>Header Files\System</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Include\lInput.h">
+      <Filter>Header Files\System</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Include\lDebugLog.h">
       <Filter>Header Files\Utils</Filter>
     </ClInclude>
@@ -302,6 +305,9 @@
     <ClInclude Include="..\..\Code\EnginePlatform.h">
       <Filter>Source Files\Systems</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Code\InputPlatform.h">
+      <Filter>Source Files\Systems</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Include\lEditorContent.h">
       <Filter>Header Files\Editor</Filter>
     </ClInclude>
@@ -353,6 +359,9 @@
       <Filter>Source Files\Systems\Windows\NT10</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Code\Windows\EngineWindows.cpp">
+      <Filter>Source Files\Systems\Windows</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Code\Windows\InputWindows.cpp">
       <Filter>Source Files\Systems\Windows</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Code\Camera.cpp">
@@ -452,6 +461,9 @@
       <Filter>Source Files\Utils</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Code\SceneManager.cpp">
+      <Filter>Source Files\Systems</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Code\Input.cpp">
       <Filter>Source Files\Systems</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Code\Application.cpp">

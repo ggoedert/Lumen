@@ -8,6 +8,7 @@
 #include "lEditorGame.h"
 #include "lImGuiLib.h"
 #include "lEngine.h"
+#include "lInput.h"
 
 using namespace Lumen;
 
@@ -33,6 +34,7 @@ public:
     /// run editor game
     void Run(Lumen::EnginePtr engine)
     {
+        mFocused = false;
         if (mWindowOpen)
         {
             if (!ImGui::Begin(sName, &mWindowOpen, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoFocusOnAppearing))
@@ -54,9 +56,11 @@ public:
             }
             float totalWidth = maxWidth + ImGui::GetStyle().FramePadding.x * 2.0f + ImGui::GetFrameHeight();
 
-            // draw the combo box
+            // draw the combo box, out of the reach of the keyboard and the gamepad: their keys and buttons are the game's while the panel is focused
             ImGui::SetNextItemWidth(totalWidth);
+            ImGui::PushItemFlag(ImGuiItemFlags_NoTabStop | ImGuiItemFlags_NoNav, true);
             if (ImGui::Combo("##RenderTarget", &currentRenderTarget, renderTargets, IM_ARRAYSIZE(renderTargets))) {}
+            ImGui::PopItemFlag();
 
             // draw the view of the game in the remaining space, the game posts the camera it is drawn from
             ImVec2 viewportPanelSize = ImGui::GetContentRegionAvail();
@@ -70,6 +74,16 @@ public:
             else
             {
                 ImGui::Dummy(viewportPanelSize);
+            }
+
+            // the image is the view of the game for the input, in the pixels of the screen as ImGui places its windows with viewports, and a locked cursor
+            // is hidden over it
+            const ImVec2 viewOrigin = ImGui::GetItemRectMin();
+            Input::SetView({ viewOrigin.x, viewOrigin.y }, { viewportPanelSize.x, viewportPanelSize.y });
+            mFocused = ImGui::IsWindowFocused();
+            if (Input::IsCursorLockActive())
+            {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_None);
             }
 
             ImGui::End();
@@ -88,12 +102,21 @@ public:
         mWindowOpen = visible;
     }
 
+    /// whether the panel is focused and its view is drawn
+    bool IsFocused() const
+    {
+        return mFocused;
+    }
+
 private:
     /// editor game dialog name
     inline static const char *sName = "Game";
 
     /// window open
     bool mWindowOpen;
+
+    /// whether the panel is focused and its view is drawn
+    bool mFocused = false;
 };
 
 //==============================================================================================================================================================================
@@ -132,5 +155,11 @@ bool EditorGame::Visible()
 void EditorGame::Show(bool visible)
 {
     mImpl->Show(visible);
+}
+
+/// whether the panel is focused and its view is drawn
+bool EditorGame::IsFocused() const
+{
+    return mImpl->IsFocused();
 }
 #endif
