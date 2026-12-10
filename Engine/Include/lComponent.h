@@ -15,6 +15,16 @@ namespace Lumen
     CLASS_PTR_DEF(Component);
     CLASS_WEAK_PTR_DEF(Component);
 
+    /// Physics namespace
+    namespace Physics
+    {
+        /// the world of a scene
+        class World;
+
+        /// a collision of an entity with another
+        struct Collision;
+    }
+
     /// Component class, a part of an entity; the values it declares as Property members are saved and shown in the editor without code of its own
     class Component : public Object
     {
@@ -22,6 +32,7 @@ namespace Lumen
         CLASS_NO_COPY_MOVE(Component);
         friend class Entity;
         friend class PropertyBase;
+        friend class Physics::World;
 
     public:
         /// serialize the declared properties, a component with more to save overrides it and calls it first
@@ -66,6 +77,9 @@ namespace Lumen
 
         /// called once when the component leaves its entity: removed from it, or the entity destroyed or released with its scene
         virtual void OnRemove() {}
+
+        /// called after a fixed step when the body of its entity began or stopped touching another body
+        virtual void OnCollision(const Physics::Collision &collision, bool enter) {}
 
         /// add a declared property, the editor shows them in that order
         void RegisterProperty(PropertyBase &property);

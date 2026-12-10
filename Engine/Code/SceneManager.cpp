@@ -6,9 +6,11 @@
 
 #include "lSceneManager.h"
 #include "lCamera.h"
+#include "lCollider.h"
 #include "lGeometry.h"
 #include "lLight.h"
 #include "lRenderer.h"
+#include "lRigidbody.h"
 
 /// \cond
 #include <algorithm>
@@ -67,7 +69,9 @@ void SceneManager::Initialize()
     // library links an object file only when it is referenced: checking their makers by name references them
     const auto &makers = Hidden::GetComponentMakers();
     const std::pair<HashType, std::string_view> engineComponents[] = {
-        { Camera::Type(), Camera::Name() }, { Geometry::Type(), Geometry::Name() }, { Light::Type(), Light::Name() }, { Renderer::Type(), Renderer::Name() } };
+        { Camera::Type(), Camera::Name() }, { Geometry::Type(), Geometry::Name() }, { Light::Type(), Light::Name() }, { Renderer::Type(), Renderer::Name() },
+        { Rigidbody::Type(), Rigidbody::Name() }, { BoxCollider::Type(), BoxCollider::Name() }, { SphereCollider::Type(), SphereCollider::Name() },
+        { CapsuleCollider::Type(), CapsuleCollider::Name() } };
     for (const auto &[type, name] : engineComponents)
     {
         L_CHECK_MSG(makers.contains(type), "Component type '{}' has no maker", name);

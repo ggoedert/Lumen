@@ -37,7 +37,9 @@
                     "7eb3631acd3a1df0"
                 ]
             },
-            "SphereScript": {}
+            "SphereScript": {},
+            "Lumen::SphereCollider": {},
+            "Lumen::Rigidbody": {}
         }
     },
     {
@@ -62,6 +64,46 @@
             "Lumen::Renderer": {
                 "Materials": [
                     "5d6ca20e8f0eb1dc"
+                ]
+            },
+            "Lumen::BoxCollider": {
+                "Center": [
+                    0.0,
+                    0.5,
+                    0.0
+                ]
+            },
+            "Lumen::Rigidbody": {}
+        }
+    },
+    {
+        "Name": "Plane",
+        "Transform": {
+            "Position": [
+                0.0,
+                -0.8537892699241638,
+                0.0
+            ]
+        },
+        "Components": {
+            "Lumen::Geometry": {
+                "Mesh": "0000000000000007"
+            },
+            "Lumen::Renderer": {
+                "Materials": [
+                    "0000000000000004"
+                ]
+            },
+            "Lumen::BoxCollider": {
+                "Center": [
+                    0.0,
+                    -0.005,
+                    0.0
+                ],
+                "Size": [
+                    10.0,
+                    0.001,
+                    10.0
                 ]
             }
         }

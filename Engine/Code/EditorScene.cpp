@@ -18,6 +18,7 @@
 #include "lDrawLines.h"
 #include "lDrawSprites.h"
 #include "lCamera.h"
+#include "lCollider.h"
 #include "lLight.h"
 #include "lGeometry.h"
 #include "lRenderer.h"
@@ -123,6 +124,7 @@ public:
             {
                 RunGrid(*engine, projection);
                 RunSelectedLight(*engine, projection);
+                RunSelectedColliders(*engine);
                 RunIcons(*engine);
                 mGizmo->Run(projection, mSelectedEntity.lock(), *mTools, hovered && !mFlying && !mPanning);
                 RunPick(projection, hovered);
@@ -590,6 +592,112 @@ private:
         }
     }
 
+    /// add the points of the lines of an arc, from an angle to another in radians, about a center in the plane of two axes of unit length
+    static void AddArc(std::vector<Math::Vector3> &points, const Math::Vector3 &center, const Math::Vector3 &axisU, const Math::Vector3 &axisV, float radius,
+        float angleStart, float angleEnd)
+    {
+        const size_t segments = sCircleSegments / 2;
+        for (size_t segment = 0; segment < segments; segment++)
+        {
+            const float angle0 = angleStart + (angleEnd - angleStart) * static_cast<float>(segment) / static_cast<float>(segments);
+            const float angle1 = angleStart + (angleEnd - angleStart) * static_cast<float>(segment + 1) / static_cast<float>(segments);
+            points.push_back(center + (axisU * std::cos(angle0) + axisV * std::sin(angle0)) * radius);
+            points.push_back(center + (axisU * std::cos(angle1) + axisV * std::sin(angle1)) * radius);
+        }
+    }
+
+    /// draw the colliders of the selected entity, drawn in the view of the panel with the scene, dimmer where an object is in front of them, with the
+    /// sizes the physics world gives their shapes: a box scaled along each axis of the entity, a sphere by the largest scale, a capsule by the largest
+    /// scale across and the scale along Y
+    void RunSelectedColliders(Engine &engine)
+    {
+        EntityPtr entity = mSelectedEntity.lock();
+        TransformPtr transform = entity ? entity->Transform().lock() : nullptr;
+        if (!transform)
+        {
+            return;
+        }
+        Math::Matrix44 world;
+        transform->GetWorldMatrix(world);
+        const Math::Vector3 scale(world.Row3(0).Length(), world.Row3(1).Length(), world.Row3(2).Length());
+        Math::Vector3 right = world.Row3(0);
+        Math::Vector3 up = world.Row3(1);
+        Math::Vector3 forward = world.Row3(2);
+        if (!right.Normalize() || !up.Normalize() || !forward.Normalize())
+        {
+            return;
+        }
+        const Math::Vector3 origin = world.Row3(3);
+
+        std::vector<Math::Vector3> points;
+        for (const ComponentWeakPtr &componentWeak : entity->GetAllComponents())
+        {
+            ComponentPtr component = componentWeak.lock();
+            if (!component || !Collider::IsCollider(*component))
+            {
+                continue;
+            }
+            const ColliderShape shape = std::static_pointer_cast<Collider>(component)->GetShape();
+            const Math::Vector3 center = origin + right * (shape.mCenter.x * scale.x) + up * (shape.mCenter.y * scale.y) + forward * (shape.mCenter.z * scale.z);
+            switch (shape.mKind)
+            {
+            case ColliderShape::Kind::Box:
+            {
+                // the twelve edges, each from a corner along one axis
+                const Math::Vector3 axes[3] = { right * (std::abs(shape.mSize.x * scale.x) * 0.5f), up * (std::abs(shape.mSize.y * scale.y) * 0.5f),
+                    forward * (std::abs(shape.mSize.z * scale.z) * 0.5f) };
+                for (size_t axis = 0; axis < 3; axis++)
+                {
+                    const Math::Vector3 &other1 = axes[(axis + 1) % 3];
+                    const Math::Vector3 &other2 = axes[(axis + 2) % 3];
+                    const float signs[4][2] = { { 1.f, 1.f }, { 1.f, -1.f }, { -1.f, 1.f }, { -1.f, -1.f } };
+                    for (const auto &sign : signs)
+                    {
+                        const Math::Vector3 middle = center + other1 * sign[0] + other2 * sign[1];
+                        points.push_back(middle - axes[axis]);
+                        points.push_back(middle + axes[axis]);
+                    }
+                }
+                break;
+            }
+
+            case ColliderShape::Kind::Sphere:
+            {
+                const float radius = shape.mRadius * (std::max)({ scale.x, scale.y, scale.z });
+                AddCircle(points, center, right, up, radius);
+                AddCircle(points, center, up, forward, radius);
+                AddCircle(points, center, forward, right, radius);
+                break;
+            }
+
+            case ColliderShape::Kind::Capsule:
+            {
+                // the circles at the ends of the cylinder, four lines between them, and the half circles of the caps; a capsule not above its diameter is a sphere
+                const float radius = shape.mRadius * (std::max)(scale.x, scale.z);
+                const float halfHeight = (std::max)(shape.mHeight * scale.y * 0.5f - radius, 0.f);
+                const Math::Vector3 top = center + up * halfHeight;
+                const Math::Vector3 bottom = center - up * halfHeight;
+                AddCircle(points, top, right, forward, radius);
+                AddCircle(points, bottom, right, forward, radius);
+                for (const Math::Vector3 &side : { right, right * -1.f, forward, forward * -1.f })
+                {
+                    points.push_back(top + side * radius);
+                    points.push_back(bottom + side * radius);
+                }
+                AddArc(points, top, right, up, radius, 0.f, Math::PI);
+                AddArc(points, top, forward, up, radius, 0.f, Math::PI);
+                AddArc(points, bottom, right, up, radius, Math::PI, 2.f * Math::PI);
+                AddArc(points, bottom, forward, up, radius, Math::PI, 2.f * Math::PI);
+                break;
+            }
+            }
+        }
+        if (!points.empty())
+        {
+            engine.PostRenderCommand(DrawLines::MakeUniquePtr(mViewId, std::move(points), DrawMode::All, sColliderDrawColor, sColliderDrawHiddenColor));
+        }
+    }
+
     /// draw the shape of the light of the selected entity, drawn in the view of the panel with the scene, dimmer where an object is in front of
     /// it: the rays of a directional light, the three circles of the range of a point light, the outer cone of a spot light (and its inner
     /// cone), nothing is drawn when the selection is no entity with a light
@@ -845,6 +953,12 @@ private:
 
     /// hidden draw color of the shape of the selected light, its alpha blends it with the object in front of it
     inline static const Math::Vector4 sLightDrawHiddenColor = Math::Vector4(1.f, 230.f / 255.f, 120.f / 255.f, 0.1f);
+
+    /// draw color of the colliders of the selected entity
+    inline static const Math::Vector4 sColliderDrawColor = Math::Vector4(145.f / 255.f, 244.f / 255.f, 139.f / 255.f, 1.f);
+
+    /// hidden draw color of the colliders of the selected entity, its alpha blends it with the object in front of it
+    inline static const Math::Vector4 sColliderDrawHiddenColor = Math::Vector4(145.f / 255.f, 244.f / 255.f, 139.f / 255.f, 0.1f);
 
     /// size of the shape of a directional light, and of a point or a spot light without range, in font sizes
     inline static constexpr float sLightShapeSize = 3.f;

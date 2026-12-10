@@ -59,6 +59,23 @@ public:
         }
     }
 
+    /// the body of the entity began or stopped touching another body, a disabled behavior is not told
+    void OnCollision(const Physics::Collision &collision, bool enter)
+    {
+        if (Enabled())
+        {
+            EnsureStarted();
+            if (enter)
+            {
+                mOwner.OnCollisionEnter(collision);
+            }
+            else
+            {
+                mOwner.OnCollisionExit(collision);
+            }
+        }
+    }
+
 private:
     /// whether the game plays: always in a game build, in the editor while time goes on
     [[nodiscard]] bool Plays() const
@@ -118,3 +135,6 @@ void Behavior::FixedRun() { mImpl->FixedRun(); }
 
 /// the component leaves its entity
 void Behavior::OnRemove() { mImpl->OnRemove(); }
+
+/// the body of its entity began or stopped touching another body
+void Behavior::OnCollision(const Physics::Collision &collision, bool enter) { mImpl->OnCollision(collision, enter); }

@@ -21,6 +21,13 @@ namespace Lumen
     CLASS_PTR_DEF(Component);
     CLASS_WEAK_PTR_DEF(Component);
 
+    /// Physics namespace
+    namespace Physics
+    {
+        /// the world of a scene
+        class World;
+    }
+
     /// alias for collection of components
     using Components = std::vector<ComponentWeakPtr>;
 
@@ -74,8 +81,12 @@ namespace Lumen
         /// run the entities, then draw them, the scene manager calls it for the current scene
         void Run();
 
-        /// run the entities at the fixed step, the scene manager calls it for the current scene
+        /// run the entities at the fixed step, the scene manager calls it for the current scene: the behaviors run their FixedUpdate, then the physics world
+        /// of the scene, made at the first fixed step, takes the bodies of the entities, steps and gives the collisions
         void FixedRun();
+
+        /// the physics world of the scene, none before its first fixed step and after it is released
+        [[nodiscard]] Physics::World *GetPhysicsWorld() const;
 
         /// serialize
         void Serialize(Serialized::Type &out, bool packed) const override;

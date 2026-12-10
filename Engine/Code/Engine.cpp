@@ -8,6 +8,7 @@
 #include "lSceneManager.h"
 #include "lFileSystemResources.h"
 #include "lInput.h"
+#include "lPhysics.h"
 #include "lBuiltinResources.h"
 #include "lScene.h"
 #include "lMaterial.h"
@@ -102,6 +103,7 @@ public:
         PackageImporter::Register(".gltf", 1, GltfImporter::List);
 #endif
 
+        Physics::Initialize();
         SceneManager::Initialize();
 
         if (!mApplication)
@@ -154,6 +156,7 @@ public:
 
         SceneManager::Shutdown();
         AssetManager::Shutdown();
+        Physics::Shutdown();
         FileSystem::Shutdown();
 
         mPlatform->Shutdown();

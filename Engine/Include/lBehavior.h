@@ -6,6 +6,7 @@
 #pragma once
 
 #include "lComponent.h"
+#include "lPhysics.h"
 
 /// Lumen namespace
 namespace Lumen
@@ -44,6 +45,12 @@ namespace Lumen
         /// called once when the behavior leaves its entity, removed, or the entity destroyed or released with its scene, only after Start
         virtual void OnDestroy() {}
 
+        /// called after a fixed step when the body of its entity began touching the body of another entity, both entities are told
+        virtual void OnCollisionEnter(const Physics::Collision &collision) {}
+
+        /// called after a fixed step when the body of its entity stopped touching the body of another entity, not when one of the bodies is removed
+        virtual void OnCollisionExit(const Physics::Collision &collision) {}
+
     private:
         /// run component
         void Run() override;
@@ -53,6 +60,9 @@ namespace Lumen
 
         /// the component leaves its entity
         void OnRemove() override;
+
+        /// the body of its entity began or stopped touching another body
+        void OnCollision(const Physics::Collision &collision, bool enter) override;
 
         /// private implementation
         CLASS_PIMPL_DEF(Impl);

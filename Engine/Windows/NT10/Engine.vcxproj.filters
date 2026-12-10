@@ -185,6 +185,18 @@
     <ClInclude Include="..\..\Include\lInput.h">
       <Filter>Header Files\System</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Include\lJoltLib.h">
+      <Filter>Header Files\System</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Include\lPhysics.h">
+      <Filter>Header Files\System</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Include\lCollider.h">
+      <Filter>Header Files\Components</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Include\lRigidbody.h">
+      <Filter>Header Files\Components</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Include\lDebugLog.h">
       <Filter>Header Files\Utils</Filter>
     </ClInclude>
@@ -306,6 +318,9 @@
       <Filter>Source Files\Systems</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Code\InputPlatform.h">
+      <Filter>Source Files\Systems</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Code\PhysicsWorld.h">
       <Filter>Source Files\Systems</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Include\lEditorContent.h">
@@ -465,6 +480,15 @@
     </ClCompile>
     <ClCompile Include="..\..\Code\Input.cpp">
       <Filter>Source Files\Systems</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Code\Physics.cpp">
+      <Filter>Source Files\Systems</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Code\Collider.cpp">
+      <Filter>Source Files\Components</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Code\Rigidbody.cpp">
+      <Filter>Source Files\Components</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Code\Application.cpp">
       <Filter>Source Files\Systems</Filter>

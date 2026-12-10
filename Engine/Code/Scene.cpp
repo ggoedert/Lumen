@@ -9,6 +9,12 @@
 #include "lAssetManager.h"
 #include "lEntity.h"
 #include "lSceneManager.h"
+#include "PhysicsWorld.h"
+
+/// \cond
+#include <algorithm>
+#include <iterator>
+/// \endcond
 
 using namespace Lumen;
 
@@ -177,6 +183,13 @@ public:
     void OnState(Lumen::Application::State newState)
     {
         ForEachEntity([newState](Lumen::Entity &entity) { entity.OnState(newState); });
+
+        // a stopped game has no bodies, the next play makes them where the entities are
+        if ((newState == Lumen::Application::State::Stopped) && mPhysicsWorld)
+        {
+            mPhysicsWorld->Release();
+            mPhysicsWorld.reset();
+        }
     }
 
     /// run the entities, then draw them, so an entity moved by another one is drawn where it is now
@@ -190,6 +203,24 @@ public:
     void FixedRun()
     {
         ForEachEntity([](Lumen::Entity &entity) { entity.FixedRun(); });
+
+        // the scene is released by a behavior, or has nothing to simulate
+        if (!mPhysicsWorld && mEntities.empty())
+        {
+            return;
+        }
+        if (!mPhysicsWorld)
+        {
+            mPhysicsWorld = std::make_shared<Physics::World>();
+        }
+
+        // the copy keeps the world alive when a behavior releases the scene from a collision
+        const std::shared_ptr<Physics::World> world = mPhysicsWorld;
+        std::vector<EntityPtr> entities;
+        std::copy_if(mEntities.begin(), mEntities.end(), std::back_inserter(entities), [](const EntityPtr &entity) { return entity != nullptr; });
+        const float deltaTime = mApplication.FixedDeltaTime();
+        world->Sync(entities, deltaTime);
+        world->Step(deltaTime);
     }
 
     /// find an entity by name, the roots and their children depth first, in the order of the scene
@@ -375,6 +406,13 @@ public:
     /// release scene
     void Release()
     {
+        // the bodies go first, the world is made again at the next fixed step
+        if (mPhysicsWorld)
+        {
+            mPhysicsWorld->Release();
+            mPhysicsWorld.reset();
+        }
+
         if (!mEntities.empty())
         {
             Lumen::DebugLog::Info("Scene::Release");
@@ -418,6 +456,9 @@ public:
 
     /// whether the entities have empty slots to remove
     bool mEntitySlotsEmptied = false;
+
+    /// the physics world, made at the first fixed step, shared with a step in progress
+    std::shared_ptr<Physics::World> mPhysicsWorld;
 
     /// static map of asset names to paths
     static StringMap<std::string> mAssetPaths;
@@ -500,6 +541,12 @@ void Scene::Run()
 void Scene::FixedRun()
 {
     mImpl->FixedRun();
+}
+
+/// the physics world of the scene
+Physics::World *Scene::GetPhysicsWorld() const
+{
+    return mImpl->mPhysicsWorld.get();
 }
 
 /// copy an entity and its children

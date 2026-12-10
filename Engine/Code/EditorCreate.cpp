@@ -10,6 +10,7 @@
 #include "lAssetManager.h"
 #include "lBuiltinResources.h"
 #include "lCamera.h"
+#include "lCollider.h"
 #include "lEntity.h"
 #include "lGeometry.h"
 #include "lLight.h"
@@ -163,18 +164,36 @@ EntityPtr EditorCreate::Create(Scene &scene, Kind kind, const EntityWeakPtr &par
 
     case Kind::Cube:
         entity = Hidden::CreateMeshEntity(scene, BuiltinResources::sCubeMeshPath, "Cube", parent);
+        if (entity)
+        {
+            entity->AddComponent<BoxCollider>();
+        }
         break;
 
     case Kind::Sphere:
         entity = Hidden::CreateMeshEntity(scene, BuiltinResources::sSphereMeshPath, "Sphere", parent);
+        if (entity)
+        {
+            entity->AddComponent<SphereCollider>();
+        }
         break;
 
     case Kind::Capsule:
         entity = Hidden::CreateMeshEntity(scene, BuiltinResources::sCapsuleMeshPath, "Capsule", parent);
+        if (entity)
+        {
+            entity->AddComponent<CapsuleCollider>();
+        }
         break;
 
     case Kind::Plane:
         entity = Hidden::CreateMeshEntity(scene, BuiltinResources::sPlaneMeshPath, "Plane", parent);
+        // a thin box under the plane, the plane is seen from above only
+        if (BoxColliderPtr collider = entity ? entity->AddComponent<BoxCollider>().lock() : nullptr)
+        {
+            collider->mSize = Math::Vector3(10.f, 0.1f, 10.f);
+            collider->mCenter = Math::Vector3(0.f, -0.05f, 0.f);
+        }
         break;
 
     case Kind::DirectionalLight:

@@ -133,7 +133,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <PrecompiledHeaderFile>
       </PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>..\..\..\External\Windows\NT10\DirectXTK12\Inc;..\..\..\External\cgltf;..\..\..\External\imgui;..\..\..\External\json\single_include;..\..\..\External\stb;..\..\Code;..\..\Code\Windows;..\..\Code\Windows\NT10;..\..\Include;..\..\Include\Windows;..\..\Include\Windows\NT10</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\..\External\Windows\NT10\DirectXTK12\Inc;..\..\..\External\JoltPhysics;..\..\..\External\cgltf;..\..\..\External\imgui;..\..\..\External\json\single_include;..\..\..\External\stb;..\..\Code;..\..\Code\Windows;..\..\Code\Windows\NT10;..\..\Include;..\..\Include\Windows;..\..\Include\Windows\NT10</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <RuntimeTypeInfo>false</RuntimeTypeInfo>
     </ClCompile>
@@ -152,7 +152,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <PrecompiledHeaderFile>
       </PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>..\..\..\External\Windows\NT10\DirectXTK12\Inc;..\..\..\External\cgltf;..\..\..\External\imgui;..\..\..\External\json\single_include;..\..\..\External\stb;..\..\Code;..\..\Code\Windows;..\..\Code\Windows\NT10;..\..\Include;..\..\Include\Windows;..\..\Include\Windows\NT10</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\..\External\Windows\NT10\DirectXTK12\Inc;..\..\..\External\JoltPhysics;..\..\..\External\cgltf;..\..\..\External\imgui;..\..\..\External\json\single_include;..\..\..\External\stb;..\..\Code;..\..\Code\Windows;..\..\Code\Windows\NT10;..\..\Include;..\..\Include\Windows;..\..\Include\Windows\NT10</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <RuntimeTypeInfo>false</RuntimeTypeInfo>
     </ClCompile>
@@ -173,7 +173,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <PrecompiledHeaderFile>
       </PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>..\..\..\External\Windows\NT10\DirectXTK12\Inc;..\..\..\External\cgltf;..\..\..\External\imgui;..\..\..\External\json\single_include;..\..\..\External\stb;..\..\Code;..\..\Code\Windows;..\..\Code\Windows\NT10;..\..\Include;..\..\Include\Windows;..\..\Include\Windows\NT10</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\..\External\Windows\NT10\DirectXTK12\Inc;..\..\..\External\JoltPhysics;..\..\..\External\cgltf;..\..\..\External\imgui;..\..\..\External\json\single_include;..\..\..\External\stb;..\..\Code;..\..\Code\Windows;..\..\Code\Windows\NT10;..\..\Include;..\..\Include\Windows;..\..\Include\Windows\NT10</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <RuntimeTypeInfo>false</RuntimeTypeInfo>
     </ClCompile>
@@ -196,7 +196,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <PrecompiledHeaderFile>
       </PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>..\..\..\External\Windows\NT10\DirectXTK12\Inc;..\..\..\External\cgltf;..\..\..\External\imgui;..\..\..\External\json\single_include;..\..\..\External\stb;..\..\Code;..\..\Code\Windows;..\..\Code\Windows\NT10;..\..\Include;..\..\Include\Windows;..\..\Include\Windows\NT10</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\..\External\Windows\NT10\DirectXTK12\Inc;..\..\..\External\JoltPhysics;..\..\..\External\cgltf;..\..\..\External\imgui;..\..\..\External\json\single_include;..\..\..\External\stb;..\..\Code;..\..\Code\Windows;..\..\Code\Windows\NT10;..\..\Include;..\..\Include\Windows;..\..\Include\Windows\NT10</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <RuntimeTypeInfo>false</RuntimeTypeInfo>
     </ClCompile>
@@ -217,7 +217,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <PrecompiledHeaderFile>
       </PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>..\..\..\External\Windows\NT10\DirectXTK12\Inc;..\..\..\External\cgltf;..\..\..\External\imgui;..\..\..\External\json\single_include;..\..\..\External\stb;..\..\Code;..\..\Code\Windows;..\..\Code\Windows\NT10;..\..\Include;..\..\Include\Windows;..\..\Include\Windows\NT10</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\..\External\Windows\NT10\DirectXTK12\Inc;..\..\..\External\JoltPhysics;..\..\..\External\cgltf;..\..\..\External\imgui;..\..\..\External\json\single_include;..\..\..\External\stb;..\..\Code;..\..\Code\Windows;..\..\Code\Windows\NT10;..\..\Include;..\..\Include\Windows;..\..\Include\Windows\NT10</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <RuntimeTypeInfo>false</RuntimeTypeInfo>
     </ClCompile>
@@ -236,7 +236,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <PrecompiledHeaderFile>
       </PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>..\..\..\External\Windows\NT10\DirectXTK12\Inc;..\..\..\External\cgltf;..\..\..\External\imgui;..\..\..\External\json\single_include;..\..\..\External\stb;..\..\Code;..\..\Code\Windows;..\..\Code\Windows\NT10;..\..\Include;..\..\Include\Windows;..\..\Include\Windows\NT10</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\..\External\Windows\NT10\DirectXTK12\Inc;..\..\..\External\JoltPhysics;..\..\..\External\cgltf;..\..\..\External\imgui;..\..\..\External\json\single_include;..\..\..\External\stb;..\..\Code;..\..\Code\Windows;..\..\Code\Windows\NT10;..\..\Include;..\..\Include\Windows;..\..\Include\Windows\NT10</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <RuntimeTypeInfo>false</RuntimeTypeInfo>
     </ClCompile>
@@ -257,7 +257,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <PrecompiledHeaderFile>
       </PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>..\..\..\External\Windows\NT10\DirectXTK12\Inc;..\..\..\External\cgltf;..\..\..\External\imgui;..\..\..\External\json\single_include;..\..\..\External\stb;..\..\Code;..\..\Code\Windows;..\..\Code\Windows\NT10;..\..\Include;..\..\Include\Windows;..\..\Include\Windows\NT10</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\..\External\Windows\NT10\DirectXTK12\Inc;..\..\..\External\JoltPhysics;..\..\..\External\cgltf;..\..\..\External\imgui;..\..\..\External\json\single_include;..\..\..\External\stb;..\..\Code;..\..\Code\Windows;..\..\Code\Windows\NT10;..\..\Include;..\..\Include\Windows;..\..\Include\Windows\NT10</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <RuntimeTypeInfo>false</RuntimeTypeInfo>
     </ClCompile>
@@ -280,7 +280,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <PrecompiledHeaderFile>
       </PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>..\..\..\External\Windows\NT10\DirectXTK12\Inc;..\..\..\External\cgltf;..\..\..\External\imgui;..\..\..\External\json\single_include;..\..\..\External\stb;..\..\Code;..\..\Code\Windows;..\..\Code\Windows\NT10;..\..\Include;..\..\Include\Windows;..\..\Include\Windows\NT10</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\..\External\Windows\NT10\DirectXTK12\Inc;..\..\..\External\JoltPhysics;..\..\..\External\cgltf;..\..\..\External\imgui;..\..\..\External\json\single_include;..\..\..\External\stb;..\..\Code;..\..\Code\Windows;..\..\Code\Windows\NT10;..\..\Include;..\..\Include\Windows;..\..\Include\Windows\NT10</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <RuntimeTypeInfo>false</RuntimeTypeInfo>
     </ClCompile>
@@ -295,6 +295,7 @@
   <ItemGroup>
     <ClInclude Include="..\..\Code\EnginePlatform.h" />
     <ClInclude Include="..\..\Code\InputPlatform.h" />
+    <ClInclude Include="..\..\Code\PhysicsWorld.h" />
     <ClInclude Include="..\..\Code\Windows\DDS.h" />
     <ClInclude Include="..\..\Code\Windows\EngineWindows.h" />
     <ClInclude Include="..\..\Code\Windows\NT10\D3DX12.h" />
@@ -370,6 +371,10 @@
     <ClInclude Include="..\..\Include\lObject.h" />
     <ClInclude Include="..\..\Include\lSceneManager.h" />
     <ClInclude Include="..\..\Include\lInput.h" />
+    <ClInclude Include="..\..\Include\lCollider.h" />
+    <ClInclude Include="..\..\Include\lJoltLib.h" />
+    <ClInclude Include="..\..\Include\lPhysics.h" />
+    <ClInclude Include="..\..\Include\lRigidbody.h" />
     <ClInclude Include="..\..\Include\lScene.h" />
     <ClInclude Include="..\..\Include\lSerializedData.h" />
     <ClInclude Include="..\..\Include\lShader.h" />
@@ -443,6 +448,9 @@
     <ClCompile Include="..\..\Code\Scene.cpp" />
     <ClCompile Include="..\..\Code\SceneManager.cpp" />
     <ClCompile Include="..\..\Code\Input.cpp" />
+    <ClCompile Include="..\..\Code\Collider.cpp" />
+    <ClCompile Include="..\..\Code\Physics.cpp" />
+    <ClCompile Include="..\..\Code\Rigidbody.cpp" />
     <ClCompile Include="..\..\Code\SerializedData.cpp" />
     <ClCompile Include="..\..\Code\Shader.cpp" />
     <ClCompile Include="..\..\Code\EventDispatcher.cpp" />
