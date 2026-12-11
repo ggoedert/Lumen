@@ -7,6 +7,10 @@
 #ifdef EDITOR
 
 #include "lDefs.h"
+#include "lMath.h"
+
+/// draw list of ImGui, the gizmos draw with it
+struct ImDrawList;
 
 /// Lumen namespace
 namespace Lumen
@@ -16,8 +20,7 @@ namespace Lumen
     CLASS_PTR_DEF(Entity);
     class CameraProjection;
 
-    /// EditorGizmo class, the handles a Scene panel draws on the selected entity to move, rotate or scale it with the mouse, drawn over the view of
-    /// the panel: arrows and plane squares that move, rings that rotate, axes with cubes that scale; each panel has its own
+    /// EditorGizmo class, handles over the Scene view to move, rotate or scale the selected entity: move arrows and plane squares, rotation rings, scale cubes
     class EditorGizmo
     {
         CLASS_NO_COPY_MOVE(EditorGizmo);
@@ -29,9 +32,7 @@ namespace Lumen
         /// creates a smart pointer version of the editor gizmo
         static EditorGizmoPtr MakePtr();
 
-        /// run the gizmo of an entity in the view of the current panel with the tool of the editor: the handle under the mouse is highlighted, a left press
-        /// on it starts a drag that changes the transform of the entity until the button is released, Escape puts it back; hovered tells the mouse is
-        /// over the view and may pick a handle
+        /// run editor gizmo in panel, highlight hovered handle, drag on left press to edit transform until release, Escape restores, hovered: mouse over view, may pick handles
         void Run(const CameraProjection &projection, const EntityPtr &entity, const EditorTools &tools, bool hovered);
 
         /// whether a handle is dragged
@@ -39,6 +40,25 @@ namespace Lumen
 
         /// stop the drag, the transform stays as it is, and forget the handle under the mouse
         void Stop();
+
+        /// length of the cone of an arrow of the move gizmo, a part of the length of the arrow
+        static constexpr float cArrowHeadLength = 0.2f;
+
+        /// radius of the cone of an arrow of the move gizmo, a part of the length of the arrow
+        static constexpr float cArrowHeadRadius = 0.07f;
+
+        /// draw move-gizmo-style arrow from a world-space start to its tip: a shaft and solid cone shaded by camera angle, cone length and radius are fractions of arrow length
+        static void DrawArrow(ImDrawList *drawList, const CameraProjection &projection, const Math::Vector3 &start, const Math::Vector3 &tip,
+            const Math::Vector4 &color, float alpha, float thickness, float headLength = cArrowHeadLength, float headRadius = cArrowHeadRadius);
+
+        /// color of an axis of the gizmos, x red, y green and z blue
+        [[nodiscard]] static const Math::Vector4 &AxisColor(int axis);
+
+        /// color of a handle under the mouse or dragged, yellow
+        [[nodiscard]] static const Math::Vector4 &ActiveColor();
+
+        /// thickness of the lines of the gizmos, in pixels, from the size of the font
+        [[nodiscard]] static float LineThickness();
 
     protected:
         /// constructs editor gizmo

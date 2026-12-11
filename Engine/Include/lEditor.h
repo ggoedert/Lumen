@@ -13,6 +13,7 @@ namespace Lumen
 {
     CLASS_PTR_DEF(Editor);
     CLASS_PTR_DEF(EditorSelection);
+    CLASS_PTR_DEF(EditorScene);
     CLASS_WEAK_PTR_DEF(Application);
 
     /// Editor class
@@ -45,6 +46,12 @@ namespace Lumen
 
         /// get the selection of the editor, the object that is selected and the callbacks of its changes
         [[nodiscard]] EditorSelectionPtr GetSelection() const;
+
+        /// number of Scene panels, the editor makes them all at start, a closed one is hidden
+        [[nodiscard]] size_t GetScenePanelCount() const;
+
+        /// get a Scene panel by its index, the first is named Scene and the others by their number, nothing past the last
+        [[nodiscard]] EditorScenePtr GetScenePanel(size_t index) const;
 
     private:
         /// constructs editor

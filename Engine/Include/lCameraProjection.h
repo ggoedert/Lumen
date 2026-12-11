@@ -21,17 +21,26 @@ namespace Lumen
         /// set from the world matrix of a camera, its vertical field of view in degrees, the distance of its near plane and its viewport, false when nothing can be projected
         bool Set(const Math::Matrix44 &world, float fieldOfView, float nearPlane, const Math::Vector2 &origin, const Math::Vector2 &size);
 
+        /// set an orthographic projection from the world matrix of a camera, half the height of its view in the world, the distance of its near plane and its viewport, false when nothing can be projected
+        bool SetOrthographic(const Math::Matrix44 &world, float size, float nearPlane, const Math::Vector2 &origin, const Math::Vector2 &viewport);
+
+        /// whether the projection is orthographic, its rays are parallel and a length covers the same pixels at every depth
+        [[nodiscard]] bool IsOrthographic() const { return mOrthographicSize > 0.f; }
+
         /// position in the space of the camera of a world position, z is its depth
         [[nodiscard]] Math::Vector3 WorldToCamera(const Math::Vector3 &position) const;
 
         /// position on the screen of a world position, false when the position is not in front of the near plane
         bool WorldToScreen(const Math::Vector3 &position, Math::Vector2 &screen) const;
 
-        /// ray of the camera through a position on the screen, from the position of the camera, its direction is not of unit length
+        /// ray of the camera through a position on the screen, from the position of the camera, or from its plane when orthographic, its distance along the ray is the depth
         [[nodiscard]] Math::Ray ScreenRay(const Math::Vector2 &screen) const;
 
-        /// pixels of the screen that a length of the world covers at a depth of one
+        /// pixels of the screen that a length of the world covers at a depth of one, at any depth when orthographic
         [[nodiscard]] float PixelsPerUnit() const;
+
+        /// length in the world of a pixel of the screen at a depth
+        [[nodiscard]] float UnitsPerPixel(float depth) const;
 
         /// length in the world that covers a number of pixels of the screen at the depth of a world position, false when the position is not in front of the near plane
         bool PixelsToWorld(const Math::Vector3 &position, float pixels, float &length) const;
@@ -39,7 +48,7 @@ namespace Lumen
         /// direction on the screen, of unit length, of a world direction at a world position, false when it has no length on the screen
         bool ScreenDirection(const Math::Vector3 &position, const Math::Vector3 &direction, Math::Vector2 &screenDirection) const;
 
-        /// direction from a world position to the camera, of unit length, backwards along the view at the position of the camera
+        /// direction from a world position to the camera, of unit length, backwards along the view at the position of the camera, and everywhere when orthographic
         [[nodiscard]] Math::Vector3 DirectionToCamera(const Math::Vector3 &position) const;
 
         /// axes of the camera in the world, the rows of its world matrix: right, up and forward, the direction of the view
@@ -60,6 +69,9 @@ namespace Lumen
         [[nodiscard]] const Math::Vector2 &GetSize() const { return mSize; }
 
     private:
+        /// pixels of the screen that a length of the world covers at a depth
+        [[nodiscard]] float PixelsAtDepth(float depth) const;
+
         /// axes of the camera in the world
         Math::Vector3 mRight;
         Math::Vector3 mUp;
@@ -73,6 +85,9 @@ namespace Lumen
 
         /// tangent of half the vertical field of view
         float mTanHalfFieldOfView = 0.f;
+
+        /// half the height of the view in the world when orthographic, 0 when the projection is a perspective
+        float mOrthographicSize = 0.f;
 
         /// distance of the near plane
         float mNearPlane = 0.f;

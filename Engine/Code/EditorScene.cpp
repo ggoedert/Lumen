@@ -10,6 +10,7 @@
 #include "lEditorSelection.h"
 #include "lEditorTools.h"
 #include "lEditorGizmo.h"
+#include "lEditorViewGizmo.h"
 #include "lEditorContent.h"
 #include "lEditorCreate.h"
 #include "lCameraProjection.h"
@@ -50,7 +51,7 @@ public:
     /// constructs editor scene, the first panel is named Scene, the others get their number
     explicit Impl(const EditorSelectionPtr &selection, const EditorToolsPtr &tools, int index) :
         mName((index == 0) ? std::string("Scene") : std::format("Scene {}", index + 1)), mSelection(selection), mTools(tools),
-        mGizmo(EditorGizmo::MakePtr()), mWindowOpen(true)
+        mGizmo(EditorGizmo::MakePtr()), mViewGizmo(EditorViewGizmo::MakePtr()), mWindowOpen(true)
     {
         mSelectionCallback = mSelection->AddCallback([this](const EntityWeakPtr &entity) { OnSelection(entity); });
     }
@@ -109,16 +110,26 @@ public:
             {
                 ImGui::Dummy(viewportPanelSize);
             }
-            const bool hovered = ImGui::IsItemHovered();
+            const bool viewHovered = ImGui::IsItemHovered();
             const ImVec2 viewOrigin = ImGui::GetItemRectMin();
+            const float aspect = viewportPanelSize.x / viewportPanelSize.y;
+
+            // the view gizmo takes the mouse first, the rest of the view does not see the mouse while it is over the gizmo
+            Math::Matrix44 cameraWorld;
+            mCamera.GetWorldMatrix(cameraWorld);
+            const EditorViewGizmo::Click click = mViewGizmo->Pick(ImGuiLib::ToVector2(viewOrigin), ImGuiLib::ToVector2(viewportPanelSize), cameraWorld, IsOrthographic(),
+                viewHovered && !mFlying && !mPanning && !mGizmo->IsDragging());
+            RunViewClick(click);
+            const bool hovered = viewHovered && !mViewGizmo->IsHovered();
             RunCamera(hovered);
             RunPan(hovered, viewOrigin, viewportPanelSize);
-            RunFrame(hovered);
+            RunWheel(hovered, viewOrigin, viewportPanelSize);
+            RunFrame(hovered, aspect);
             mCamera.Post(*engine, mViewId);
 
             // the grid, the shapes and the icons are drawn in the view with the scene, so the part an object is in front of is seen through the object,
             // the gizmo is drawn over the view with the panel; a click that grabs no handle of the gizmo selects what is under the mouse
-            RunSelectedCamera(*engine, viewportPanelSize.x / viewportPanelSize.y);
+            RunSelectedCamera(*engine, aspect);
             CameraProjection projection;
             if (mCamera.GetProjection(ImGuiLib::ToVector2(viewOrigin), ImGuiLib::ToVector2(viewportPanelSize), projection))
             {
@@ -134,6 +145,10 @@ public:
             {
                 mGizmo->Stop();
             }
+
+            // the view gizmo is drawn over everything, for the camera as it is after this frame moved it
+            mCamera.GetWorldMatrix(cameraWorld);
+            mViewGizmo->Draw(cameraWorld, IsOrthographic());
         }
         else
         {
@@ -161,13 +176,232 @@ public:
         return mFlying || mPanning || mGizmo->IsDragging();
     }
 
+    /// how the panel looks at the scene
+    [[nodiscard]] ViewMode GetViewMode() const
+    {
+        return mViewMode;
+    }
+
+    /// whether the panel looks at the scene orthographically, along an axis
+    [[nodiscard]] bool IsOrthographic() const
+    {
+        return mViewMode != ViewMode::Perspective;
+    }
+
+    /// set how the panel looks at the scene: the point at the center of the view, the pivot, stays there and keeps its size on the screen; from perspective the
+    /// pivot is at the depth of the selected entity when it is in front of the camera, else at the pan depth; an orthographic camera is far back from the pivot,
+    /// so what was behind the camera in perspective is seen too
+    void SetViewMode(ViewMode mode)
+    {
+        if (mode == mViewMode)
+        {
+            return;
+        }
+        const float tanHalfFieldOfView = std::tan(Math::ToRadians(mCamera.GetFieldOfView()) * 0.5f);
+        const Math::Vector3 forward = CameraForward();
+        Math::Vector3 pivot;
+        float size = 0.f;
+        if (IsOrthographic())
+        {
+            pivot = mCamera.GetPosition() + forward * sOrthoDistance;
+            size = mCamera.GetOrthographicSize();
+        }
+        else
+        {
+            const float depth = PivotDepth();
+            pivot = mCamera.GetPosition() + forward * depth;
+            size = depth * tanHalfFieldOfView;
+        }
+
+        // back in perspective the direction is kept, the pitch short of straight up and down again
+        float yaw = 0.f;
+        float pitch = 0.f;
+        if (mode == ViewMode::Perspective)
+        {
+            mCamera.GetDirection(yaw, pitch);
+            mCamera.SetDirection(yaw, pitch);
+            mCamera.SetOrthographic(false);
+            mCamera.SetPosition(pivot - CameraForward() * (size / tanHalfFieldOfView));
+        }
+        else
+        {
+            ViewDirection(mode, yaw, pitch);
+            mCamera.SetAxisDirection(yaw, pitch);
+            mCamera.SetOrthographic(true);
+            mCamera.SetOrthographicSize(std::clamp(size, sOrthoMinSize, sOrthoMaxSize));
+            mCamera.SetPosition(pivot - CameraForward() * sOrthoDistance);
+        }
+        mViewMode = mode;
+        mFlying = false;
+        mPanning = false;
+        mGizmo->Stop();
+    }
+
 private:
-    /// stop what the mouse does in the view: fly, pan and drag the gizmo
+    /// stop what the mouse does in the view: fly, pan and drag the gizmos
     void StopMouse()
     {
         mFlying = false;
         mPanning = false;
         mGizmo->Stop();
+        mViewGizmo->Stop();
+    }
+
+    /// direction of the camera along an axis of the world, in degrees, for an orthographic view mode
+    static void ViewDirection(ViewMode mode, float &yaw, float &pitch)
+    {
+        yaw = 0.f;
+        pitch = 0.f;
+        switch (mode)
+        {
+        case ViewMode::PositiveX:
+            yaw = -90.f;
+            break;
+        case ViewMode::NegativeX:
+            yaw = 90.f;
+            break;
+        case ViewMode::PositiveY:
+            pitch = 90.f;
+            break;
+        case ViewMode::NegativeY:
+            pitch = -90.f;
+            break;
+        case ViewMode::PositiveZ:
+            yaw = 180.f;
+            break;
+        default:
+            break;
+        }
+    }
+
+    /// axis of the world an orthographic view mode looks along, x, y or z, and y for perspective, whose ground is the plane y = 0
+    static int ViewAxis(ViewMode mode)
+    {
+        switch (mode)
+        {
+        case ViewMode::PositiveX:
+        case ViewMode::NegativeX:
+            return 0;
+        case ViewMode::PositiveZ:
+        case ViewMode::NegativeZ:
+            return 2;
+        default:
+            return 1;
+        }
+    }
+
+    /// a component of a vector
+    static float Component(const Math::Vector3 &vector, int index)
+    {
+        return (index == 0) ? vector.x : ((index == 1) ? vector.y : vector.z);
+    }
+
+    /// direction the camera looks, of unit length
+    Math::Vector3 CameraForward() const
+    {
+        Math::Matrix44 world;
+        mCamera.GetWorldMatrix(world);
+        Math::Vector3 forward = world.Row3(2);
+        forward.Normalize();
+        return forward;
+    }
+
+    /// depth of the point a perspective camera turns around and zooms toward: the selected entity when it is in front of the camera, else the pan depth
+    float PivotDepth() const
+    {
+        const EntityPtr entity = mSelectedEntity.lock();
+        if (const TransformPtr transform = entity ? entity->Transform().lock() : nullptr)
+        {
+            const float depth = (transform->GetWorldPosition() - mCamera.GetPosition()).Dot(CameraForward());
+            if (depth > mCamera.GetNearPlane())
+            {
+                return depth;
+            }
+        }
+        return sPanDepth;
+    }
+
+    /// do what a click on the view gizmo asks: an arrow or the label of a negative axis looks from its tip, the button switches to orthographic along the axis nearest to the direction of the
+    /// view, from the side the camera is on, or back to perspective
+    void RunViewClick(EditorViewGizmo::Click click)
+    {
+        switch (click)
+        {
+        case EditorViewGizmo::Click::AxisX:
+            SetViewMode(ViewMode::PositiveX);
+            break;
+        case EditorViewGizmo::Click::AxisY:
+            SetViewMode(ViewMode::PositiveY);
+            break;
+        case EditorViewGizmo::Click::AxisZ:
+            SetViewMode(ViewMode::PositiveZ);
+            break;
+        case EditorViewGizmo::Click::AxisNegativeX:
+            SetViewMode(ViewMode::NegativeX);
+            break;
+        case EditorViewGizmo::Click::AxisNegativeY:
+            SetViewMode(ViewMode::NegativeY);
+            break;
+        case EditorViewGizmo::Click::AxisNegativeZ:
+            SetViewMode(ViewMode::NegativeZ);
+            break;
+        case EditorViewGizmo::Click::Toggle:
+            if (IsOrthographic())
+            {
+                SetViewMode(ViewMode::Perspective);
+            }
+            else
+            {
+                const Math::Vector3 forward = CameraForward();
+                int axis = 0;
+                for (int i = 1; i < 3; i++)
+                {
+                    if (std::abs(Component(forward, i)) > std::abs(Component(forward, axis)))
+                    {
+                        axis = i;
+                    }
+                }
+                // looking toward +X is looking from -X
+                const bool positive = Component(forward, axis) < 0.f;
+                static constexpr ViewMode cModes[3][2] = { { ViewMode::NegativeX, ViewMode::PositiveX }, { ViewMode::NegativeY, ViewMode::PositiveY },
+                    { ViewMode::NegativeZ, ViewMode::PositiveZ } };
+                SetViewMode(cModes[axis][positive ? 1 : 0]);
+            }
+            break;
+        default:
+            break;
+        }
+    }
+
+    /// the mouse wheel over the view, in notches: in orthographic it zooms, the point under the mouse stays there, in perspective it moves the camera along
+    /// its view, a tenth of the depth of the pivot for each notch, Shift faster
+    void RunWheel(bool hovered, const ImVec2 &viewOrigin, const ImVec2 &viewSize)
+    {
+        const ImGuiIO &io = ImGui::GetIO();
+        if (!hovered || mPanning || mGizmo->IsDragging() || (io.MouseWheel == 0.f))
+        {
+            return;
+        }
+        if (!IsOrthographic())
+        {
+            mCamera.Move(Math::Vector3(0.f, 0.f, io.MouseWheel * PivotDepth() * sWheelStep * (io.KeyShift ? sFastFactor : 1.f)));
+            return;
+        }
+        const float size = mCamera.GetOrthographicSize();
+        const float newSize = std::clamp(size * std::pow(sWheelZoom, io.MouseWheel), sOrthoMinSize, sOrthoMaxSize);
+        ZoomOrthographic(newSize, ImGuiLib::ToVector2(io.MousePos), viewOrigin, viewSize);
+    }
+
+    /// change the size of the orthographic view, a point of the screen stays on the same point of the world
+    void ZoomOrthographic(float newSize, const Math::Vector2 &screen, const ImVec2 &viewOrigin, const ImVec2 &viewSize)
+    {
+        // a pixel is twice the size over the height of the view, the camera moves in its plane by what the point under the mouse would move
+        const float oldSize = mCamera.GetOrthographicSize();
+        const float dx = screen.x - viewOrigin.x - viewSize.x * 0.5f;
+        const float dy = viewOrigin.y + viewSize.y * 0.5f - screen.y;
+        const float change = 2.f * (oldSize - newSize) / viewSize.y;
+        mCamera.SetOrthographicSize(newSize);
+        mCamera.Move(Math::Vector3(dx * change, dy * change, 0.f));
     }
 
     /// pan the camera of the panel: while the middle mouse button, or the left one with the Hand tool, pressed on the view, is held, the camera
@@ -189,7 +423,7 @@ private:
                 }
                 mPanButton = middle ? ImGuiMouseButton_Middle : ImGuiMouseButton_Left;
                 mPanning = true;
-                mPanScale = sPanDepth / projection.PixelsPerUnit();
+                mPanScale = projection.UnitsPerPixel(sPanDepth);
                 const EntityPtr entity = mSelectedEntity.lock();
                 if (const TransformPtr transform = entity ? entity->Transform().lock() : nullptr)
                 {
@@ -198,7 +432,7 @@ private:
                     const float depth = projection.WorldToCamera(world.Row3(3)).z;
                     if (depth > projection.GetNearPlane())
                     {
-                        mPanScale = depth / projection.PixelsPerUnit();
+                        mPanScale = projection.UnitsPerPixel(depth);
                     }
                 }
                 ImGui::SetWindowFocus();
@@ -220,7 +454,8 @@ private:
     }
 
     /// move the camera of the panel: while the right mouse button, pressed on the view, is held, the mouse turns the camera,
-    /// W, A, S and D move it forward, left, back and right, E and Q up and down, and Shift makes it faster
+    /// W, A, S and D move it forward, left, back and right, E and Q up and down, and Shift makes it faster; in orthographic the direction is
+    /// locked, the mouse does not turn it, A, D, W and S move it by the size of the view, left, right, up and down on the screen, and E and Q zoom in and out
     void RunCamera(bool hovered)
     {
         // while the camera flies the view is the active item of ImGui, so no other panel or item is hovered: the release of the button
@@ -245,13 +480,24 @@ private:
         ImGui::KeepAliveID(flyId);
 
         const ImGuiIO &io = ImGui::GetIO();
-        mCamera.Turn(io.MouseDelta.x * sTurnSpeed, io.MouseDelta.y * sTurnSpeed);
-
-        const float distance = sMoveSpeed * io.DeltaTime * (io.KeyShift ? sFastFactor : 1.f);
+        const float fast = io.KeyShift ? sFastFactor : 1.f;
         const auto axis = [](ImGuiKey positive, ImGuiKey negative)
         {
             return (ImGui::IsKeyDown(positive) ? 1.f : 0.f) - (ImGui::IsKeyDown(negative) ? 1.f : 0.f);
         };
+        if (IsOrthographic())
+        {
+            // the size of the view a second, the zoom of E and Q about the center of the view
+            const float size = mCamera.GetOrthographicSize();
+            const float distance = size * io.DeltaTime * fast;
+            mCamera.Move(Math::Vector3(axis(ImGuiKey_D, ImGuiKey_A) * distance, axis(ImGuiKey_W, ImGuiKey_S) * distance, 0.f));
+            const float zoom = std::exp(-axis(ImGuiKey_E, ImGuiKey_Q) * sZoomSpeed * io.DeltaTime * fast);
+            mCamera.SetOrthographicSize(std::clamp(size * zoom, sOrthoMinSize, sOrthoMaxSize));
+            return;
+        }
+        mCamera.Turn(io.MouseDelta.x * sTurnSpeed, io.MouseDelta.y * sTurnSpeed);
+
+        const float distance = sMoveSpeed * io.DeltaTime * fast;
         mCamera.Move(Math::Vector3(axis(ImGuiKey_D, ImGuiKey_A) * distance, axis(ImGuiKey_E, ImGuiKey_Q) * distance, axis(ImGuiKey_W, ImGuiKey_S) * distance));
     }
 
@@ -405,13 +651,15 @@ private:
         if (payload && scene)
         {
             const Math::Ray ray = projection.ScreenRay(ImGuiLib::ToVector2(ImGui::GetIO().MousePos));
-            Math::Vector3 position = ray.GetPoint(sDropDistance);
+            // an orthographic ray starts far behind the pivot, its distances are not those of the eye: the point in front is on the plane of the pivot,
+            // and the ground is taken at any distance
+            Math::Vector3 position = ray.GetPoint(IsOrthographic() ? sOrthoDistance : sDropDistance);
             float distance = 0.f;
             if (std::optional<Hit> hit = PickMesh(ray))
             {
                 position = ray.GetPoint(hit->mDistance);
             }
-            else if (ray.IntersectPlane(Math::Vector3(), Math::Vector3(0.f, 1.f, 0.f), distance) && (distance < sDropMaxDistance))
+            else if (ray.IntersectPlane(Math::Vector3(), Math::Vector3(0.f, 1.f, 0.f), distance) && (IsOrthographic() || (distance < sDropMaxDistance)))
             {
                 position = ray.GetPoint(distance);
             }
@@ -453,7 +701,7 @@ private:
     }
 
     /// F moves the camera of the panel, without turning it, so the selected entity, with its children, fills the view; the panel is hovered or focused, and the game has no input
-    void RunFrame(bool hovered)
+    void RunFrame(bool hovered, float aspect)
     {
         const ImGuiIO &io = ImGui::GetIO();
         if (Input::HasInput() || !(hovered || ImGui::IsWindowFocused()) || mFlying || mPanning || mGizmo->IsDragging() || io.WantTextInput || (io.KeyMods != ImGuiMod_None) ||
@@ -482,12 +730,20 @@ private:
         {
             return;
         }
+        if (IsOrthographic())
+        {
+            // the view is as high as the ball, or as wide when the panel is narrower than it is high
+            mCamera.SetOrthographicSize(std::clamp(radius * sFrameOrthoMargin * (std::max)(1.f, 1.f / aspect), sOrthoMinSize, sOrthoMaxSize));
+            mCamera.SetPosition(center - forward * sOrthoDistance);
+            return;
+        }
         const float halfFieldOfView = Math::ToRadians(mCamera.GetFieldOfView()) * 0.5f;
         mCamera.SetPosition(center - forward * (radius / std::sin(halfFieldOfView)));
     }
 
-    /// draw the grid on the ground, the plane y = 0, in the view with the scene, hidden by what is in front of it: cells of the move step, ten times larger as
-    /// the camera rises so they stay a few pixels wide, each tenth line brighter, around the point under the camera
+    /// draw the grid in the view with the scene, hidden by what is in front of it: on the ground, the plane y = 0, in perspective, and on the plane through the origin
+    /// that faces the view in orthographic; cells of the move step, ten times larger as the camera rises, or the orthographic view grows, so they stay a few pixels
+    /// wide, each tenth line brighter, around the point under the camera
     void RunGrid(Engine &engine, const CameraProjection &projection)
     {
         if (!mTools->IsGridVisible())
@@ -495,15 +751,29 @@ private:
             return;
         }
         const Math::Vector3 &eye = projection.GetPosition();
+        const int normal = ViewAxis(mViewMode);
+        const float reach = IsOrthographic() ? mCamera.GetOrthographicSize() : std::abs(eye.y);
+        const float reachCells = IsOrthographic() ? sGridOrthoCells : sGridHeightCells;
         float step = (std::max)(mTools->GetMoveStep(), EditorTools::cMinStep);
-        while (std::abs(eye.y) > step * sGridHeightCells)
+        while (reach > step * reachCells)
         {
             step *= 10.f;
         }
 
+        // the two axes of the plane, a point of the plane from its coordinates along them
+        const int axisA = (normal + 1) % 3;
+        const int axisB = (normal + 2) % 3;
+        const auto point = [&](float a, float b)
+        {
+            float coordinates[3] = { 0.f, 0.f, 0.f };
+            coordinates[axisA] = a;
+            coordinates[axisB] = b;
+            return Math::Vector3(coordinates[0], coordinates[1], coordinates[2]);
+        };
+
         // the lines are counted from the origin so they stay in place as the camera moves, the center snaps to a whole line
-        const float centerX = std::round(eye.x / step);
-        const float centerZ = std::round(eye.z / step);
+        const float centerA = std::round(Component(eye, axisA) / step);
+        const float centerB = std::round(Component(eye, axisB) / step);
         const float extent = static_cast<float>(sGridLines) * step;
         std::vector<Math::Vector3> minor;
         std::vector<Math::Vector3> major;
@@ -511,16 +781,16 @@ private:
         major.reserve((2 * sGridLines + 1) * 4 / 10 + 8);
         for (int line = -sGridLines; line <= sGridLines; line++)
         {
-            const float indexX = centerX + static_cast<float>(line);
-            const float indexZ = centerZ + static_cast<float>(line);
-            const float x = indexX * step;
-            const float z = indexZ * step;
-            std::vector<Math::Vector3> &linesX = (std::fmod(std::abs(indexX), 10.f) == 0.f) ? major : minor;
-            linesX.push_back(Math::Vector3(x, 0.f, centerZ * step - extent));
-            linesX.push_back(Math::Vector3(x, 0.f, centerZ * step + extent));
-            std::vector<Math::Vector3> &linesZ = (std::fmod(std::abs(indexZ), 10.f) == 0.f) ? major : minor;
-            linesZ.push_back(Math::Vector3(centerX * step - extent, 0.f, z));
-            linesZ.push_back(Math::Vector3(centerX * step + extent, 0.f, z));
+            const float indexA = centerA + static_cast<float>(line);
+            const float indexB = centerB + static_cast<float>(line);
+            const float a = indexA * step;
+            const float b = indexB * step;
+            std::vector<Math::Vector3> &linesA = (std::fmod(std::abs(indexA), 10.f) == 0.f) ? major : minor;
+            linesA.push_back(point(a, centerB * step - extent));
+            linesA.push_back(point(a, centerB * step + extent));
+            std::vector<Math::Vector3> &linesB = (std::fmod(std::abs(indexB), 10.f) == 0.f) ? major : minor;
+            linesB.push_back(point(centerA * step - extent, b));
+            linesB.push_back(point(centerA * step + extent, b));
         }
         engine.PostRenderCommand(DrawLines::MakeUniquePtr(mViewId, std::move(minor), DrawMode::Normal, sGridColor, sGridColor));
         engine.PostRenderCommand(DrawLines::MakeUniquePtr(mViewId, std::move(major), DrawMode::Normal, sGridMajorColor, sGridMajorColor));
@@ -1011,6 +1281,28 @@ private:
     /// the cells of the grid grow ten times while the camera is higher than this count of cells above the ground
     inline static constexpr float sGridHeightCells = 20.f;
 
+    /// in orthographic the cells grow ten times while half the height of the view is more than this many cells
+    inline static constexpr float sGridOrthoCells = 10.f;
+
+    /// distance of an orthographic camera behind the point at the center of its view, what is that far behind it is still seen
+    inline static constexpr float sOrthoDistance = 500.f;
+
+    /// smallest and largest size of an orthographic view, half its height in the world
+    inline static constexpr float sOrthoMinSize = 0.01f;
+    inline static constexpr float sOrthoMaxSize = 10000.f;
+
+    /// how fast W and S zoom an orthographic view, the size changes by e to this power in a second
+    inline static constexpr float sZoomSpeed = 1.5f;
+
+    /// factor of the size of an orthographic view for each notch of the mouse wheel forward
+    inline static constexpr float sWheelZoom = 0.85f;
+
+    /// part of the depth of the pivot a perspective camera moves for each notch of the mouse wheel
+    inline static constexpr float sWheelStep = 0.1f;
+
+    /// space around a framed entity in orthographic, the view is this much larger than the ball of its bounds
+    inline static constexpr float sFrameOrthoMargin = 1.1f;
+
     /// color of the lines of the grid, its alpha blends it with the scene
     inline static const Math::Vector4 sGridColor = Math::Vector4(0.7f, 0.7f, 0.7f, 0.15f);
 
@@ -1028,6 +1320,12 @@ private:
 
     /// gizmo of the selected entity in this panel
     EditorGizmoPtr mGizmo;
+
+    /// view gizmo, the axes of the world in the corner of the view, and the button between perspective and orthographic
+    EditorViewGizmoPtr mViewGizmo;
+
+    /// how the panel looks at the scene
+    ViewMode mViewMode = ViewMode::Perspective;
 
     /// id of the selection callback
     Id::Type mSelectionCallback = Id::Invalid;
@@ -1102,5 +1400,23 @@ void EditorScene::Show(bool visible)
 bool EditorScene::IsMouseActive() const
 {
     return mImpl->IsMouseActive();
+}
+
+/// how the panel looks at the scene
+EditorScene::ViewMode EditorScene::GetViewMode() const
+{
+    return mImpl->GetViewMode();
+}
+
+/// set how the panel looks at the scene, as the view gizmo does
+void EditorScene::SetViewMode(ViewMode mode)
+{
+    mImpl->SetViewMode(mode);
+}
+
+/// whether the panel looks at the scene orthographically, along an axis
+bool EditorScene::IsOrthographic() const
+{
+    return mImpl->IsOrthographic();
 }
 #endif

@@ -23,9 +23,9 @@ namespace Lumen
     public:
         /// construct unique pointer
         static SetCameraUniquePtr MakeUniquePtr(Id::Type viewId, const Math::Matrix44 &world, float fieldOfView, float nearPlane, float farPlane,
-            const Math::Vector4 &backgroundColor)
+            const Math::Vector4 &backgroundColor, float orthographicSize = 0.f)
         {
-            return SetCameraUniquePtr(new SetCamera(viewId, world, fieldOfView, nearPlane, farPlane, backgroundColor));
+            return SetCameraUniquePtr(new SetCamera(viewId, world, fieldOfView, nearPlane, farPlane, backgroundColor, orthographicSize));
         };
 
         /// destroys set camera
@@ -49,10 +49,14 @@ namespace Lumen
         /// color the frame is cleared with
         Math::Vector4 mBackgroundColor;
 
+        /// half the height of the view in the world for an orthographic projection, 0 for a perspective one from the field of view
+        float mOrthographicSize;
+
     private:
         /// constructor
-        explicit SetCamera(Id::Type viewId, const Math::Matrix44 &world, float fieldOfView, float nearPlane, float farPlane, const Math::Vector4 &backgroundColor) :
+        explicit SetCamera(Id::Type viewId, const Math::Matrix44 &world, float fieldOfView, float nearPlane, float farPlane, const Math::Vector4 &backgroundColor,
+            float orthographicSize) :
             RenderCommand(Type()), mViewId(viewId), mWorld(world), mFieldOfView(fieldOfView), mNearPlane(nearPlane), mFarPlane(farPlane),
-            mBackgroundColor(backgroundColor) {}
+            mBackgroundColor(backgroundColor), mOrthographicSize(orthographicSize) {}
     };
 }

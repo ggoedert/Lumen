@@ -53,6 +53,18 @@ namespace Lumen
         /// set the distances of the near and far planes
         void SetPlanes(float nearPlane, float farPlane);
 
+        /// whether the projection is orthographic, without perspective, instead of from the field of view
+        [[nodiscard]] bool IsOrthographic() const;
+
+        /// set whether the projection is orthographic
+        void SetOrthographic(bool orthographic);
+
+        /// get the size of an orthographic projection, half the height of the view in the world
+        [[nodiscard]] float GetOrthographicSize() const;
+
+        /// set the size of an orthographic projection, half the height of the view in the world
+        void SetOrthographicSize(float size);
+
     protected:
         /// constructs a camera base
         explicit CameraBase() = default;
@@ -84,6 +96,9 @@ namespace Lumen
         /// default distance of the far plane
         static constexpr float cDefaultFarPlane = 1000.f;
 
+        /// default size of an orthographic projection, half the height of the view in the world
+        static constexpr float cDefaultOrthographicSize = 5.f;
+
         /// background color
         Math::Vector4 mBackgroundColor;
 
@@ -95,5 +110,11 @@ namespace Lumen
 
         /// distance of the far plane
         float mFarPlane = cDefaultFarPlane;
+
+        /// whether the projection is orthographic
+        bool mOrthographic = false;
+
+        /// size of an orthographic projection, half the height of the view in the world
+        float mOrthographicSize = cDefaultOrthographicSize;
     };
 }

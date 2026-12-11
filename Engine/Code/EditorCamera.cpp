@@ -59,6 +59,13 @@ void EditorCamera::SetDirection(float yaw, float pitch)
     mPitch = std::clamp(pitch, -cMaxPitch, cMaxPitch);
 }
 
+/// set the direction exactly, straight up and straight down included, for the views along an axis
+void EditorCamera::SetAxisDirection(float yaw, float pitch)
+{
+    mYaw = std::fmod(yaw, 360.f);
+    mPitch = std::clamp(pitch, -90.f, 90.f);
+}
+
 /// turn the camera, in degrees, to the right and down
 void EditorCamera::Turn(float yaw, float pitch)
 {

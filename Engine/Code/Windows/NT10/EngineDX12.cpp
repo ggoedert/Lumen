@@ -815,7 +815,16 @@ namespace Lumen::Windows::NT10
         if (camera)
         {
             view = Matrix(*camera->mWorld).Invert();
-            proj = XMMatrixPerspectiveFovLH(XMConvertToRadians(camera->mFieldOfView), aspect, camera->mNearPlane, camera->mFarPlane);
+            if (camera->mOrthographicSize > 0.f)
+            {
+                // orthographic, the size is half the height of the view in the world
+                const float viewHeight = camera->mOrthographicSize * 2.f;
+                proj = XMMatrixOrthographicLH(viewHeight * aspect, viewHeight, camera->mNearPlane, camera->mFarPlane);
+            }
+            else
+            {
+                proj = XMMatrixPerspectiveFovLH(XMConvertToRadians(camera->mFieldOfView), aspect, camera->mNearPlane, camera->mFarPlane);
+            }
         }
 
         // apply the camera matrices to the effect of every shader, the views of a frame share the effects

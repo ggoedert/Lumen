@@ -901,4 +901,16 @@ EditorSelectionPtr Editor::GetSelection() const
 {
     return mImpl->mSelection;
 }
+
+/// number of Scene panels
+size_t Editor::GetScenePanelCount() const
+{
+    return mImpl->mEditorScenes.size();
+}
+
+/// get a Scene panel by its index, nothing past the last
+EditorScenePtr Editor::GetScenePanel(size_t index) const
+{
+    return (index < mImpl->mEditorScenes.size()) ? mImpl->mEditorScenes[index] : nullptr;
+}
 #endif

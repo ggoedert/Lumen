@@ -38,6 +38,9 @@ namespace Lumen
         /// set the direction, the pitch stays short of straight up and straight down
         void SetDirection(float yaw, float pitch);
 
+        /// set the direction exactly, straight up and straight down included, for the views along an axis
+        void SetAxisDirection(float yaw, float pitch);
+
         /// turn the camera, in degrees, to the right and down
         void Turn(float yaw, float pitch);
 

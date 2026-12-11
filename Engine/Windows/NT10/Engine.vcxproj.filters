@@ -290,6 +290,9 @@
     <ClInclude Include="..\..\Include\lEditorGizmo.h">
       <Filter>Header Files\Editor</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Include\lEditorViewGizmo.h">
+      <Filter>Header Files\Editor</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Include\lEditorGridSnap.h">
       <Filter>Header Files\Editor</Filter>
     </ClInclude>
@@ -545,6 +548,9 @@
       <Filter>Source Files\Editor</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Code\EditorGizmo.cpp">
+      <Filter>Source Files\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Code\EditorViewGizmo.cpp">
       <Filter>Source Files\Editor</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Code\EditorGridSnap.cpp">

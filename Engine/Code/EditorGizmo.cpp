@@ -26,6 +26,9 @@ class EditorGizmo::Impl
     CLASS_NO_COPY_MOVE(Impl);
     CLASS_PTR_UNIQUEMAKER(Impl);
 
+    /// the gizmo draws with the shapes and colors of its implementation
+    friend class EditorGizmo;
+
 public:
     /// constructs editor gizmo
     explicit Impl() = default;
@@ -858,7 +861,7 @@ private:
     {
         ImDrawList *drawList = ImGui::GetWindowDrawList();
         drawList->PushClipRect(projection.GetOrigin(), projection.GetOrigin() + projection.GetSize(), true);
-        const float thickness = std::max(2.f, ImGui::GetFontSize() * sLineThickness);
+        const float thickness = EditorGizmo::LineThickness();
         switch (tool)
         {
         case EditorTools::Tool::Move:
@@ -895,16 +898,28 @@ private:
         AxesFarFirst(projection, frame, order);
         for (int axis : order)
         {
-            Math::Vector2 base;
-            const Math::Vector3 baseWorld = frame.mPosition + frame.mAxes[axis] * (frame.mLength * sArrowShaft);
-            if ((frame.mAlpha[axis] <= 0.f) || !projection.WorldToScreen(baseWorld, base))
+            if (frame.mAlpha[axis] > 0.f)
             {
-                continue;
+                const Math::Vector4 color = HandleColor({ Part::Axis, axis }, sAxisColors[axis]);
+                DrawArrow(drawList, projection, frame.mPosition, frame.mPosition + frame.mAxes[axis] * frame.mLength, color, frame.mAlpha[axis], thickness,
+                    1.f - sArrowShaft, sConeRadius);
             }
-            const Math::Vector4 color = HandleColor({ Part::Axis, axis }, sAxisColors[axis]);
-            drawList->AddLine(frame.mCenter, base, Color(color, frame.mAlpha[axis]), thickness);
-            DrawCone(drawList, projection, baseWorld, frame.mPosition + frame.mAxes[axis] * frame.mLength, frame.mLength * sConeRadius, color, frame.mAlpha[axis]);
         }
+    }
+
+    /// draw an arrow from a start to its tip, a shaft then a cone, the length of the cone and its radius are parts of the length of the arrow
+    static void DrawArrow(ImDrawList *drawList, const CameraProjection &projection, const Math::Vector3 &start, const Math::Vector3 &tip, const Math::Vector4 &color,
+        float alpha, float thickness, float headLength, float headRadius)
+    {
+        Math::Vector2 startScreen;
+        Math::Vector2 base;
+        const Math::Vector3 baseWorld = tip + (start - tip) * headLength;
+        if (!projection.WorldToScreen(start, startScreen) || !projection.WorldToScreen(baseWorld, base))
+        {
+            return;
+        }
+        drawList->AddLine(startScreen, base, Color(color, alpha), thickness);
+        DrawCone(drawList, projection, baseWorld, tip, (tip - start).Length() * headRadius, color, alpha);
     }
 
     /// draw the rotate gizmo: the outline of the inside, the front half of each ring, the view ring, and the angle turned while a ring is dragged
@@ -1025,10 +1040,10 @@ private:
     inline static constexpr float sPlaneFillAlpha = 0.35f;
 
     /// where the shaft of an arrow ends and its cone starts, in lengths of the axes
-    inline static constexpr float sArrowShaft = 0.8f;
+    inline static constexpr float sArrowShaft = 1.f - EditorGizmo::cArrowHeadLength;
 
     /// radius of the cone of an arrow, in lengths of the axes
-    inline static constexpr float sConeRadius = 0.07f;
+    inline static constexpr float sConeRadius = EditorGizmo::cArrowHeadRadius;
 
     /// number of sides of a cone
     inline static constexpr size_t sConeSegments = 16;
@@ -1191,5 +1206,30 @@ bool EditorGizmo::IsDragging() const
 void EditorGizmo::Stop()
 {
     mImpl->Stop();
+}
+
+/// draw an arrow like the arrows of the move gizmo, from a start to its tip in the world
+void EditorGizmo::DrawArrow(ImDrawList *drawList, const CameraProjection &projection, const Math::Vector3 &start, const Math::Vector3 &tip,
+    const Math::Vector4 &color, float alpha, float thickness, float headLength, float headRadius)
+{
+    Impl::DrawArrow(drawList, projection, start, tip, color, alpha, thickness, headLength, headRadius);
+}
+
+/// color of an axis of the gizmos
+const Math::Vector4 &EditorGizmo::AxisColor(int axis)
+{
+    return Impl::sAxisColors[std::clamp(axis, 0, 2)];
+}
+
+/// color of a handle under the mouse or dragged
+const Math::Vector4 &EditorGizmo::ActiveColor()
+{
+    return Impl::sActiveColor;
+}
+
+/// thickness of the lines of the gizmos, in pixels
+float EditorGizmo::LineThickness()
+{
+    return std::max(2.f, ImGui::GetFontSize() * Impl::sLineThickness);
 }
 #endif

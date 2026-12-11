@@ -44,7 +44,8 @@ void CameraBase::Post(Engine &engine, Id::Type viewId) const
 {
     Math::Matrix44 world;
     GetWorldMatrix(world);
-    engine.PostRenderCommand(SetCamera::MakeUniquePtr(viewId, world, mFieldOfView, mNearPlane, mFarPlane, mBackgroundColor));
+    engine.PostRenderCommand(SetCamera::MakeUniquePtr(viewId, world, mFieldOfView, mNearPlane, mFarPlane, mBackgroundColor,
+        mOrthographic ? mOrthographicSize : 0.f));
 }
 
 /// get the projection of the camera on a viewport of the screen, its top left corner and its size in pixels, false when nothing can be projected
@@ -52,6 +53,10 @@ bool CameraBase::GetProjection(const Math::Vector2 &origin, const Math::Vector2 
 {
     Math::Matrix44 world;
     GetWorldMatrix(world);
+    if (mOrthographic)
+    {
+        return projection.SetOrthographic(world, mOrthographicSize, mNearPlane, origin, size);
+    }
     return projection.Set(world, mFieldOfView, mNearPlane, origin, size);
 }
 
@@ -96,6 +101,30 @@ void CameraBase::SetPlanes(float nearPlane, float farPlane)
 {
     mNearPlane = nearPlane;
     mFarPlane = farPlane;
+}
+
+/// whether the projection is orthographic
+bool CameraBase::IsOrthographic() const
+{
+    return mOrthographic;
+}
+
+/// set whether the projection is orthographic
+void CameraBase::SetOrthographic(bool orthographic)
+{
+    mOrthographic = orthographic;
+}
+
+/// get the size of an orthographic projection
+float CameraBase::GetOrthographicSize() const
+{
+    return mOrthographicSize;
+}
+
+/// set the size of an orthographic projection
+void CameraBase::SetOrthographicSize(float size)
+{
+    mOrthographicSize = size;
 }
 
 /// serialize the background color and the projection

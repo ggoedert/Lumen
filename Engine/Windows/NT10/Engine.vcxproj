@@ -334,6 +334,7 @@
     <ClInclude Include="..\..\Include\lEditorPreferences.h" />
     <ClInclude Include="..\..\Include\lEditorTools.h" />
     <ClInclude Include="..\..\Include\lEditorGizmo.h" />
+    <ClInclude Include="..\..\Include\lEditorViewGizmo.h" />
     <ClInclude Include="..\..\Include\lEditorGridSnap.h" />
     <ClInclude Include="..\..\Include\lEditorScene.h" />
     <ClInclude Include="..\..\Include\lEditorGame.h" />
@@ -416,6 +417,7 @@
     <ClCompile Include="..\..\Code\EditorPreferences.cpp" />
     <ClCompile Include="..\..\Code\EditorTools.cpp" />
     <ClCompile Include="..\..\Code\EditorGizmo.cpp" />
+    <ClCompile Include="..\..\Code\EditorViewGizmo.cpp" />
     <ClCompile Include="..\..\Code\EditorGridSnap.cpp" />
     <ClCompile Include="..\..\Code\EditorScene.cpp" />
     <ClCompile Include="..\..\Code\EditorGame.cpp" />

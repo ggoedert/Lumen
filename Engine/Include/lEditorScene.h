@@ -23,6 +23,19 @@ namespace Lumen
         CLASS_NO_COPY_MOVE(EditorScene);
 
     public:
+        /// how the panel looks at the scene: free in perspective, or orthographic along an axis of the world from its positive or its negative side, the
+        /// direction locked; PositiveX and NegativeX show the YZ plane, PositiveY and NegativeY the XZ plane (top and bottom), PositiveZ and NegativeZ the XY plane
+        enum class ViewMode
+        {
+            Perspective, ///< perspective, the camera turns freely
+            PositiveX,   ///< orthographic from +X, looking along -X, Z to the right and Y up
+            NegativeX,   ///< orthographic from -X, looking along +X, Z to the left and Y up
+            PositiveY,   ///< orthographic from +Y, the top view, looking down, X to the right and Z up
+            NegativeY,   ///< orthographic from -Y, the bottom view, looking up, X to the right and Z down
+            PositiveZ,   ///< orthographic from +Z, looking along -Z, X to the left and Y up
+            NegativeZ    ///< orthographic from -Z, looking along +Z, X to the right and Y up
+        };
+
         /// destructor
         ~EditorScene();
 
@@ -43,6 +56,15 @@ namespace Lumen
 
         /// whether the mouse flies or pans the camera of the panel, or drags its gizmo, the keys of the tools are not taken then
         [[nodiscard]] bool IsMouseActive() const;
+
+        /// how the panel looks at the scene
+        [[nodiscard]] ViewMode GetViewMode() const;
+
+        /// set how the panel looks at the scene, as the view gizmo does: the point at the center of the view stays there and keeps its size on the screen
+        void SetViewMode(ViewMode mode);
+
+        /// whether the panel looks at the scene orthographically, along an axis
+        [[nodiscard]] bool IsOrthographic() const;
 
     protected:
         /// constructs editor scene
