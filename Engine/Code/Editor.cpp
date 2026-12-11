@@ -25,6 +25,7 @@
 #include "lSceneManager.h"
 
 /// \cond
+#include <algorithm>
 #include <fstream>
 /// \endcond
 
@@ -73,6 +74,14 @@ public:
         int theme = 0;
     };
 
+    /// arrangements of the panels the Window menu sets
+    enum class Layout
+    {
+        Default,  ///< the Hierarchy, the Scene and the Game in tabs, the Inspector, side by side over the Content and the Log
+        TwoWide,  ///< four columns: the Hierarchy, the Scene over the Game, the Content and the Log in tabs, the Inspector
+        FourSplit ///< the default with the Scene, Scene 2, Scene 3 and the Game in a 2 by 2 grid in the middle, the scene panels orthographic from above, the front and the side
+    };
+
     /// constructs editor
     explicit Impl(const ApplicationWeakPtr &application);
 
@@ -97,8 +106,8 @@ public:
     /// run editor
     void Run();
 
-    /// reset layout
-    void ResetLayout();
+    /// arrange the panels in a layout and show the ones it uses
+    void ApplyLayout(Layout layout);
 private:
 
     /// run top bar
@@ -389,7 +398,7 @@ void Editor::Impl::Run()
     if (mNeedLayoutSetup)
     {
         mNeedLayoutSetup = false;
-        ResetLayout();
+        ApplyLayout(Layout::Default);
     }
 
     RunToolShortcuts();
@@ -410,13 +419,9 @@ void Editor::Impl::Run()
     RunGameInput();
 }
 
-/// reset layout
-void Editor::Impl::ResetLayout()
+/// arrange the panels in a layout and show the ones it uses
+void Editor::Impl::ApplyLayout(Layout layout)
 {
-    ImGuiID dockDownId;
-    ImGuiID dockLeftId;
-    ImGuiID dockRightId;
-
     // clear existing layout
     ImGui::DockBuilderRemoveNode(mDockMainId);
 
@@ -424,21 +429,73 @@ void Editor::Impl::ResetLayout()
     ImGui::DockBuilderAddNode(mDockMainId, ImGuiDockNodeFlags_DockSpace | ImGuiDockNodeFlags_PassthruCentralNode);
     ImGui::DockBuilderSetNodeSize(mDockMainId, mViewport->Size);
 
-    // split the dockspace into 4 nodes: lower, then left, right and the rest, mDockMainId itself gets updated to represent the remaining (Central) area
-    ImGui::DockBuilderSplitNode(mDockMainId, ImGuiDir_Down, 0.2f, &dockDownId, &mDockMainId);
-    ImGui::DockBuilderSplitNode(mDockMainId, ImGuiDir_Left, 0.2f, &dockLeftId, &mDockMainId);
-    ImGui::DockBuilderSplitNode(mDockMainId, ImGuiDir_Right, 0.25f, &dockRightId, &mDockMainId);
-
-    // dock the windows
-    ImGui::DockBuilderDockWindow(EditorHierarchy::Name(), dockLeftId);
-    ImGui::DockBuilderDockWindow(EditorInspector::Name(), dockRightId);
-    for (const EditorScenePtr &editorScene : mEditorScenes)
+    // each split takes a part of what is left, mDockMainId itself gets updated to represent the remaining (Central) area; the node of each scene panel, the
+    // panels a layout doesn't show are docked with the first, so they open there from the Window menu
+    ImGuiID sceneIds[ScenePanelCount] = {};
+    size_t shownScenes = 1;
+    switch (layout)
     {
-        ImGui::DockBuilderDockWindow(editorScene->Name(), mDockMainId);
+    case Layout::TwoWide:
+    {
+        // four columns of a sixth, three sixths, a sixth and a sixth of the width
+        ImGuiID leftId;
+        ImGuiID rightId;
+        ImGuiID bottomId;
+        ImGuiID dockId;
+        ImGui::DockBuilderSplitNode(mDockMainId, ImGuiDir_Left, 1.f / 6.f, &leftId, &mDockMainId);
+        ImGui::DockBuilderSplitNode(mDockMainId, ImGuiDir_Right, 1.f / 5.f, &rightId, &mDockMainId);
+        ImGui::DockBuilderSplitNode(mDockMainId, ImGuiDir_Right, 1.f / 4.f, &dockId, &mDockMainId);
+        ImGui::DockBuilderSplitNode(mDockMainId, ImGuiDir_Down, 0.5f, &bottomId, &mDockMainId);
+        ImGui::DockBuilderDockWindow(EditorHierarchy::Name(), leftId);
+        ImGui::DockBuilderDockWindow(EditorInspector::Name(), rightId);
+        ImGui::DockBuilderDockWindow(EditorGame::Name(), bottomId);
+        ImGui::DockBuilderDockWindow(EditorContent::Name(), dockId);
+        ImGui::DockBuilderDockWindow(EditorLog::Name(), dockId);
+        std::fill(std::begin(sceneIds), std::end(sceneIds), mDockMainId);
+        break;
     }
-    ImGui::DockBuilderDockWindow(EditorGame::Name(), mDockMainId);
-    ImGui::DockBuilderDockWindow(EditorContent::Name(), dockDownId);
-    ImGui::DockBuilderDockWindow(EditorLog::Name(), dockDownId);
+    case Layout::Default:
+    case Layout::FourSplit:
+    {
+        // the Content and the Log across the bottom, over them a sixth of the width on each side and four sixths in the middle
+        ImGuiID downId;
+        ImGuiID leftId;
+        ImGuiID rightId;
+        ImGui::DockBuilderSplitNode(mDockMainId, ImGuiDir_Down, 0.2f, &downId, &mDockMainId);
+        ImGui::DockBuilderSplitNode(mDockMainId, ImGuiDir_Left, 1.f / 6.f, &leftId, &mDockMainId);
+        ImGui::DockBuilderSplitNode(mDockMainId, ImGuiDir_Right, 1.f / 5.f, &rightId, &mDockMainId);
+        ImGui::DockBuilderDockWindow(EditorHierarchy::Name(), leftId);
+        ImGui::DockBuilderDockWindow(EditorInspector::Name(), rightId);
+        ImGui::DockBuilderDockWindow(EditorContent::Name(), downId);
+        ImGui::DockBuilderDockWindow(EditorLog::Name(), downId);
+        if (layout == Layout::Default)
+        {
+            // the scene panels and the Game in tabs in the middle
+            ImGui::DockBuilderDockWindow(EditorGame::Name(), mDockMainId);
+            std::fill(std::begin(sceneIds), std::end(sceneIds), mDockMainId);
+        }
+        else
+        {
+            // the middle in a 2 by 2 grid: the Scene and Scene 2 at the top, Scene 3 and the Game at the bottom
+            ImGuiID topRightId;
+            ImGuiID bottomLeftId;
+            ImGuiID bottomRightId;
+            ImGui::DockBuilderSplitNode(mDockMainId, ImGuiDir_Down, 0.5f, &bottomLeftId, &mDockMainId);
+            ImGui::DockBuilderSplitNode(mDockMainId, ImGuiDir_Right, 0.5f, &topRightId, &mDockMainId);
+            ImGui::DockBuilderSplitNode(bottomLeftId, ImGuiDir_Right, 0.5f, &bottomRightId, &bottomLeftId);
+            ImGui::DockBuilderDockWindow(EditorGame::Name(), bottomRightId);
+            std::fill(std::begin(sceneIds), std::end(sceneIds), mDockMainId);
+            sceneIds[1] = topRightId;
+            sceneIds[2] = bottomLeftId;
+            shownScenes = 3;
+        }
+        break;
+    }
+    }
+    for (size_t i = 0; i < ScenePanelCount; i++)
+    {
+        ImGui::DockBuilderDockWindow(mEditorScenes[i]->Name(), sceneIds[i]);
+    }
 
     ImGui::DockBuilderFinish(mDockMainId);
 
@@ -448,7 +505,19 @@ void Editor::Impl::ResetLayout()
     mEditorInspector->Show(true);
     for (size_t i = 0; i < ScenePanelCount; i++)
     {
-        mEditorScenes[i]->Show(i == 0);
+        mEditorScenes[i]->Show(i < shownScenes);
+    }
+    if (layout == Layout::FourSplit)
+    {
+        // the three scene panels look along the axes, orthographic: from above, from the front and from the side
+        mEditorScenes[0]->SetViewMode(EditorScene::ViewMode::PositiveY);
+        mEditorScenes[1]->SetViewMode(EditorScene::ViewMode::NegativeZ);
+        mEditorScenes[2]->SetViewMode(EditorScene::ViewMode::PositiveX);
+    }
+    else if (mEditorScenes[0]->IsOrthographic())
+    {
+        // the other layouts look at the scene in perspective
+        mEditorScenes[0]->SetViewMode(EditorScene::ViewMode::Perspective);
     }
     mEditorGame->Show(true);
     mEditorContent->Show(true);
@@ -666,9 +735,21 @@ void Editor::Impl::RunTopBar()
         }
         if (ImGui::BeginMenu("Window"))
         {
-            if (ImGui::MenuItem("Reset Layout"))
+            if (ImGui::BeginMenu("Layouts"))
             {
-                ResetLayout();
+                if (ImGui::MenuItem("Default"))
+                {
+                    ApplyLayout(Layout::Default);
+                }
+                if (ImGui::MenuItem("2 Wide"))
+                {
+                    ApplyLayout(Layout::TwoWide);
+                }
+                if (ImGui::MenuItem("4 Split"))
+                {
+                    ApplyLayout(Layout::FourSplit);
+                }
+                ImGui::EndMenu();
             }
             ImGui::Separator();
             if (ImGui::MenuItem(EditorHierarchy::Name()))
