@@ -7,6 +7,7 @@
 #ifdef EDITOR
 
 #include "lDefs.h"
+#include "lSerializedData.h"
 
 /// Lumen namespace
 namespace Lumen
@@ -65,6 +66,13 @@ namespace Lumen
 
         /// whether the panel looks at the scene orthographically, along an axis
         [[nodiscard]] bool IsOrthographic() const;
+
+        /// read the view of the panel from the editor settings, its mode, the position and direction of its camera and its orthographic size; a missing or
+        /// invalid view keeps the one the panel has
+        void Load(const Serialized::Type &view);
+
+        /// write the view of the panel to the editor settings, its mode by name, the position and direction of its camera and its orthographic size
+        void Save(Serialized::Type &view) const;
 
     protected:
         /// constructs editor scene

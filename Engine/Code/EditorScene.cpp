@@ -237,7 +237,90 @@ public:
         mGizmo->Stop();
     }
 
+    /// read the view of the panel from the editor settings, set as it was saved: an orthographic mode takes its direction from the mode, perspective the saved
+    /// yaw and pitch; a missing or invalid view keeps the one the panel has
+    void Load(const Serialized::Type &view)
+    {
+        if (!view.is_object() || !view.contains(sViewModeKey) || !view[sViewModeKey].is_string() || !view.contains(sPositionKey))
+        {
+            return;
+        }
+        const std::string modeName = view[sViewModeKey].get<std::string>();
+        const auto found = std::find(std::begin(sViewModeNames), std::end(sViewModeNames), modeName);
+        const Serialized::Type &position = view[sPositionKey];
+        if ((found == std::end(sViewModeNames)) || !position.is_array() || (position.size() != 3))
+        {
+            return;
+        }
+        float coordinates[3] = {};
+        for (size_t axis = 0; axis < 3; axis++)
+        {
+            if (!position[axis].is_number() || !std::isfinite(position[axis].get<float>()))
+            {
+                return;
+            }
+            coordinates[axis] = position[axis].get<float>();
+        }
+        const auto readFloat = [&view](const char *key, float value)
+        {
+            return (view.contains(key) && view[key].is_number() && std::isfinite(view[key].get<float>())) ? view[key].get<float>() : value;
+        };
+
+        const ViewMode mode = static_cast<ViewMode>(found - std::begin(sViewModeNames));
+        float yaw = 0.f;
+        float pitch = 0.f;
+        mCamera.GetDirection(yaw, pitch);
+        if (mode == ViewMode::Perspective)
+        {
+            mCamera.SetDirection(readFloat(sYawKey, yaw), readFloat(sPitchKey, pitch));
+            mCamera.SetOrthographic(false);
+        }
+        else
+        {
+            ViewDirection(mode, yaw, pitch);
+            mCamera.SetAxisDirection(yaw, pitch);
+            mCamera.SetOrthographic(true);
+        }
+        mCamera.SetOrthographicSize(std::clamp(readFloat(sOrthographicSizeKey, mCamera.GetOrthographicSize()), sOrthoMinSize, sOrthoMaxSize));
+        mCamera.SetPosition(Math::Vector3(coordinates[0], coordinates[1], coordinates[2]));
+        mViewMode = mode;
+        StopMouse();
+    }
+
+    /// write the view of the panel to the editor settings, its mode by name, the position and direction of its camera and its orthographic size
+    void Save(Serialized::Type &view) const
+    {
+        const Math::Vector3 &position = mCamera.GetPosition();
+        float yaw = 0.f;
+        float pitch = 0.f;
+        mCamera.GetDirection(yaw, pitch);
+        view = Serialized::Type::object();
+        view[sViewModeKey] = sViewModeNames[static_cast<size_t>(mViewMode)];
+        view[sPositionKey] = Serialized::Type::array({ position.x, position.y, position.z });
+        view[sYawKey] = yaw;
+        view[sPitchKey] = pitch;
+        view[sOrthographicSizeKey] = mCamera.GetOrthographicSize();
+    }
+
 private:
+    /// names of the view modes in the settings, in the order of ViewMode
+    inline static constexpr const char *sViewModeNames[] = { "Perspective", "PositiveX", "NegativeX", "PositiveY", "NegativeY", "PositiveZ", "NegativeZ" };
+
+    /// key of the view mode of a view in the settings
+    inline static const char *sViewModeKey = "ViewMode";
+
+    /// key of the position of the camera of a view in the settings
+    inline static const char *sPositionKey = "Position";
+
+    /// key of the yaw of the camera of a view in the settings, in degrees
+    inline static const char *sYawKey = "Yaw";
+
+    /// key of the pitch of the camera of a view in the settings, in degrees
+    inline static const char *sPitchKey = "Pitch";
+
+    /// key of the orthographic size of a view in the settings, half the height of the view in the world
+    inline static const char *sOrthographicSizeKey = "OrthographicSize";
+
     /// stop what the mouse does in the view: fly, pan and drag the gizmos
     void StopMouse()
     {
@@ -1418,5 +1501,17 @@ void EditorScene::SetViewMode(ViewMode mode)
 bool EditorScene::IsOrthographic() const
 {
     return mImpl->IsOrthographic();
+}
+
+/// read the view of the panel from the editor settings, a missing or invalid view keeps the one the panel has
+void EditorScene::Load(const Serialized::Type &view)
+{
+    mImpl->Load(view);
+}
+
+/// write the view of the panel to the editor settings
+void EditorScene::Save(Serialized::Type &view) const
+{
+    mImpl->Save(view);
 }
 #endif

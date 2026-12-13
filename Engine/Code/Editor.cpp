@@ -161,6 +161,9 @@ private:
     /// id of the dockspace over the main viewport, kept alive without being drawn while the game is maximized
     ImGuiID mDockSpaceId = 0;
 
+    /// key of the views of the Scene panels in the editor settings, an array in the order of the panels
+    inline static const char *sSceneViewsKey = "SceneViews";
+
     /// cached settings
     Settings mSettings;
 
@@ -286,6 +289,16 @@ void Editor::Impl::Initialize()
                     mSettings.theme = inEditorSettings.value("Theme", mSettings.theme);
                     mSettings.maximizeOnPlay = inEditorSettings.value("MaximizeOnPlay", mSettings.maximizeOnPlay);
                     mEditorTools->Load(inEditorSettings);
+
+                    // the view of each Scene panel, in the order of the panels, one missing keeps its default
+                    if (inEditorSettings.contains(sSceneViewsKey) && inEditorSettings[sSceneViewsKey].is_array())
+                    {
+                        const Serialized::Type &views = inEditorSettings[sSceneViewsKey];
+                        for (size_t i = 0; (i < ScenePanelCount) && (i < views.size()); i++)
+                        {
+                            mEditorScenes[i]->Load(views[i]);
+                        }
+                    }
                 }
 
                 // versioning conversion, a layout saved by another version has no place for the windows added since, it is set up again
@@ -339,6 +352,14 @@ void Editor::Impl::Shutdown()
             outEditorSettings["Theme"] = mEditorPreferences->GetTheme();
             outEditorSettings["MaximizeOnPlay"] = mEditorGame->IsMaximizeOnPlay();
             mEditorTools->Save(outEditorSettings);
+            Serialized::Type views = Serialized::Type::array();
+            for (const EditorScenePtr &editorScene : mEditorScenes)
+            {
+                Serialized::Type view;
+                editorScene->Save(view);
+                views.push_back(std::move(view));
+            }
+            outEditorSettings[sSceneViewsKey] = std::move(views);
             out["Editor"] = outEditorSettings;
         }
     }
