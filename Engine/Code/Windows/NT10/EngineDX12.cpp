@@ -143,8 +143,8 @@ namespace Lumen::Windows::NT10
         /// get the size a render view is shown with, zero while it was never shown
         Math::Int2 GetRenderViewSize(Id::Type viewId) const override;
 
-        /// get the handle the UI shows a render view with, its color or its depth, zero while the view has nothing to show
-        qword GetRenderViewHandle(Id::Type viewId, bool depth) override;
+        /// get the handle the UI shows a render view with, its color, zero while the view has nothing to show
+        qword GetRenderViewHandle(Id::Type viewId) override;
 #endif
 
     private:
@@ -222,9 +222,7 @@ namespace Lumen::Windows::NT10
             Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> mRTVHeap;
             Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> mDSVHeap;
             DynamicDescriptorHeap::IndexType mSRVIndex = DynamicDescriptorHeap::InvalidIndex;
-            DynamicDescriptorHeap::IndexType mDSVIndex = DynamicDescriptorHeap::InvalidIndex;
             D3D12_RESOURCE_STATES mState = D3D12_RESOURCE_STATE_COMMON;
-            D3D12_RESOURCE_STATES mDepthState = D3D12_RESOURCE_STATE_COMMON;
 
             /// color the target was created with, its optimized clear value
             SimpleMath::Color mClearColor;
@@ -249,7 +247,7 @@ namespace Lumen::Windows::NT10
             /// mesh, its data is read when the buffers are built
             MeshWeakPtr mMesh;
 
-            /// vertices, a Mesh::Vertex is a VertexPositionNormalTexture, empty until it is built
+            /// vertices, VertexPositionNormalTexture made from the channels of the mesh, empty until it is built
             Microsoft::WRL::ComPtr<ID3D12Resource> mVertexBuffer;
 
             /// indices, 32 bits each
@@ -747,18 +745,13 @@ namespace Lumen::Windows::NT10
                 TransitionResource(commandList, renderView->mRenderTarget.Get(), renderView->mState, D3D12_RESOURCE_STATE_RENDER_TARGET);
                 renderView->mState = D3D12_RESOURCE_STATE_RENDER_TARGET;
 
-                // transition Depth Target to DEPTH_WRITE
-                TransitionResource(commandList, renderView->mDepthStencil.Get(), renderView->mDepthState, D3D12_RESOURCE_STATE_DEPTH_WRITE);
-                renderView->mDepthState = D3D12_RESOURCE_STATE_DEPTH_WRITE;
-
+                // the depth target stays in DEPTH_WRITE, nothing else reads it
                 DrawScene(commandList, viewId, camera, renderView->mRTVHeap->GetCPUDescriptorHandleForHeapStart(),
                     renderView->mDSVHeap->GetCPUDescriptorHandleForHeapStart(), renderView->mWidth, renderView->mHeight);
 
-                // transition both to SRV so ImGui can read them
+                // transition the color to SRV so ImGui can read it
                 TransitionResource(commandList, renderView->mRenderTarget.Get(), renderView->mState, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
                 renderView->mState = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
-                TransitionResource(commandList, renderView->mDepthStencil.Get(), renderView->mDepthState, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-                renderView->mDepthState = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
             }
 #else
             // render the view of the game directly to the screen's backbuffer, DeviceResources::Prepare made it a render target
@@ -1215,15 +1208,15 @@ namespace Lumen::Windows::NT10
         return (found != mViews.end()) ? Math::Int2 { found->second.mWidth, found->second.mHeight } : Math::Int2 { 0, 0 };
     }
 
-    /// get the handle the UI shows a render view with, its color or its depth, zero while the view has nothing to show
-    qword EngineDX12::GetRenderViewHandle(Id::Type viewId, bool depth)
+    /// get the handle the UI shows a render view with, its color, zero while the view has nothing to show
+    qword EngineDX12::GetRenderViewHandle(Id::Type viewId)
     {
         auto found = mViews.find(viewId);
         if ((found == mViews.end()) || !found->second.mRenderTarget)
         {
             return 0;
         }
-        return static_cast<qword>(mResourceDescriptors->GetGpuHandle(depth ? found->second.mDSVIndex : found->second.mSRVIndex).ptr);
+        return static_cast<qword>(mResourceDescriptors->GetGpuHandle(found->second.mSRVIndex).ptr);
     }
 #endif
 
@@ -1311,7 +1304,6 @@ namespace Lumen::Windows::NT10
 
         // the vertices and the indices of each mesh, a handle released since it was queued is not found and is skipped, a mesh whose geometry
         // can not be built keeps no buffers and is not drawn
-        static_assert(sizeof(Mesh::Vertex) == sizeof(VertexPositionNormalTexture), "a mesh vertex is uploaded as a VertexPositionNormalTexture");
         for (Id::Type meshId : mNewMeshes)
         {
             MeshData *meshData = mMeshes.Find(meshId);
@@ -1321,12 +1313,26 @@ namespace Lumen::Windows::NT10
                 continue;
             }
             const Mesh::Data &data = mesh->GetMeshData();
-            if (data.mVertices.empty() || data.mIndices.empty() || ((data.mIndices.size() % 3) != 0))
+            if ((data.VertexCount() == 0) || data.mIndices.empty() || ((data.mIndices.size() % 3) != 0))
             {
                 DebugLog::Error("Mesh {} has no geometry to build", mesh->Path().generic_string());
                 continue;
             }
-            if (FAILED(CreateStaticBuffer(device, resourceUpload, data.mVertices, D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER,
+
+            // the vertices BasicEffect reads, from the channels of the mesh, a missing normal points up and missing texture coordinates are 0
+            std::vector<VertexPositionNormalTexture> vertices(data.VertexCount());
+            const bool hasNormals = data.Has(Mesh::Channel::Normal);
+            const bool hasUVs = data.Has(Mesh::Channel::UV0);
+            for (size_t vertex = 0; vertex < vertices.size(); vertex++)
+            {
+                const Math::Vector3 &position = data.mPositions[vertex];
+                const Math::Vector3 normal = hasNormals ? data.mNormals[vertex] : Math::Vector3(0.f, 1.f, 0.f);
+                const Math::Vector2 uv = hasUVs ? data.mUV0[vertex] : Math::Vector2();
+                vertices[vertex].position = DirectX::XMFLOAT3(position.x, position.y, position.z);
+                vertices[vertex].normal = DirectX::XMFLOAT3(normal.x, normal.y, normal.z);
+                vertices[vertex].textureCoordinate = DirectX::XMFLOAT2(uv.x, uv.y);
+            }
+            if (FAILED(CreateStaticBuffer(device, resourceUpload, vertices, D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER,
                     meshData->mVertexBuffer.ReleaseAndGetAddressOf())) ||
                 FAILED(CreateStaticBuffer(device, resourceUpload, data.mIndices, D3D12_RESOURCE_STATE_INDEX_BUFFER,
                     meshData->mIndexBuffer.ReleaseAndGetAddressOf())))
@@ -1337,8 +1343,8 @@ namespace Lumen::Windows::NT10
                 meshData->mIndexBuffer.Reset();
                 continue;
             }
-            meshData->mVertexView = { meshData->mVertexBuffer->GetGPUVirtualAddress(), static_cast<UINT>(data.mVertices.size() * sizeof(Mesh::Vertex)),
-                static_cast<UINT>(sizeof(Mesh::Vertex)) };
+            meshData->mVertexView = { meshData->mVertexBuffer->GetGPUVirtualAddress(), static_cast<UINT>(vertices.size() * sizeof(VertexPositionNormalTexture)),
+                static_cast<UINT>(sizeof(VertexPositionNormalTexture)) };
             meshData->mIndexView = { meshData->mIndexBuffer->GetGPUVirtualAddress(), static_cast<UINT>(data.mIndices.size() * sizeof(uint32_t)),
                 DXGI_FORMAT_R32_UINT };
             meshData->mSubMeshes.clear();
@@ -1471,16 +1477,12 @@ namespace Lumen::Windows::NT10
         renderView.mRenderTarget.Reset();
         renderView.mDepthStencil.Reset();
 
-        // ensure the SRV descriptors of the color and of the depth are allocated, a view that gets none is not drawn
+        // ensure the SRV descriptor of the color is allocated, a view that gets none is not drawn
         if (renderView.mSRVIndex == DynamicDescriptorHeap::InvalidIndex)
         {
             renderView.mSRVIndex = mResourceDescriptors->Allocate(true);
         }
-        if (renderView.mDSVIndex == DynamicDescriptorHeap::InvalidIndex)
-        {
-            renderView.mDSVIndex = mResourceDescriptors->Allocate(true);
-        }
-        if ((renderView.mSRVIndex == DynamicDescriptorHeap::InvalidIndex) || (renderView.mDSVIndex == DynamicDescriptorHeap::InvalidIndex))
+        if (renderView.mSRVIndex == DynamicDescriptorHeap::InvalidIndex)
         {
             DebugLog::Error("No descriptor left for a render view");
             return false;
@@ -1526,7 +1528,7 @@ namespace Lumen::Windows::NT10
         dsDesc.Height = renderView.mHeight;
         dsDesc.DepthOrArraySize = 1;
         dsDesc.MipLevels = 1;
-        dsDesc.Format = DXGI_FORMAT_R32_TYPELESS;
+        dsDesc.Format = DXGI_FORMAT_D32_FLOAT;
         dsDesc.SampleDesc.Count = 1;
         dsDesc.SampleDesc.Quality = 0;
         dsDesc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
@@ -1569,7 +1571,6 @@ namespace Lumen::Windows::NT10
             IID_PPV_ARGS(renderView.mDepthStencil.ReleaseAndGetAddressOf())
         ));
         renderView.mDepthStencil->SetName(L"SceneDepthStencil");
-        renderView.mDepthState = D3D12_RESOURCE_STATE_DEPTH_WRITE;
 
         // create RTV in the heap of the view
         device->CreateRenderTargetView(renderView.mRenderTarget.Get(), nullptr, renderView.mRTVHeap->GetCPUDescriptorHandleForHeapStart());
@@ -1588,17 +1589,9 @@ namespace Lumen::Windows::NT10
 
         // create DSV in the heap of the view
         D3D12_DEPTH_STENCIL_VIEW_DESC dsvDesc = {};
-        dsvDesc.Format = DXGI_FORMAT_D32_FLOAT; // Cast to Depth
+        dsvDesc.Format = DXGI_FORMAT_D32_FLOAT;
         dsvDesc.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
         device->CreateDepthStencilView(renderView.mDepthStencil.Get(), &dsvDesc, renderView.mDSVHeap->GetCPUDescriptorHandleForHeapStart());
-
-        // create DSV in the main descriptor heap (for ImGui/Shaders)
-        D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
-        srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-        srvDesc.Format = DXGI_FORMAT_R32_FLOAT; // Cast to Float for the shader
-        srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-        srvDesc.Texture2D.MipLevels = 1;
-        device->CreateShaderResourceView(renderView.mDepthStencil.Get(), &srvDesc, mResourceDescriptors->GetCpuHandle(renderView.mDSVIndex));
         return true;
     }
 
@@ -1608,10 +1601,8 @@ namespace Lumen::Windows::NT10
         if (mResourceDescriptors)
         {
             mResourceDescriptors->Free(renderView.mSRVIndex);
-            mResourceDescriptors->Free(renderView.mDSVIndex);
         }
         renderView.mSRVIndex = DynamicDescriptorHeap::InvalidIndex;
-        renderView.mDSVIndex = DynamicDescriptorHeap::InvalidIndex;
         renderView.mRenderTarget.Reset();
         renderView.mDepthStencil.Reset();
         renderView.mRTVHeap.Reset();

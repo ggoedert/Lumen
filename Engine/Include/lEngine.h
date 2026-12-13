@@ -139,8 +139,8 @@ namespace Lumen
         /// get the size a render view is shown with, zero while it was never shown
         [[nodiscard]] Math::Int2 GetRenderViewSize(Id::Type viewId) const;
 
-        /// get the handle the UI shows a render view with, its color or its depth, zero while the view has nothing to show
-        [[nodiscard]] qword GetRenderViewHandle(Id::Type viewId, bool depth);
+        /// get the handle the UI shows a render view with, its color, zero while the view has nothing to show
+        [[nodiscard]] qword GetRenderViewHandle(Id::Type viewId);
 #endif
 
     private:

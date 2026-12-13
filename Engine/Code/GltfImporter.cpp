@@ -172,17 +172,42 @@ namespace Lumen::Hidden
             }
         }
 
-        /// the mesh built
-        Mesh::Data mData;
+        /// end the mesh: a channel that no primitive had is dropped, the primitives without one that another primitive had got its default
+        Mesh::Data Finish()
+        {
+            if (!mHasTangents)
+            {
+                mData.mTangents.clear();
+            }
+            if (!mHasColors)
+            {
+                mData.mColors.clear();
+            }
+            if (!mHasUV0)
+            {
+                mData.mUV0.clear();
+            }
+            if (!mHasUV1)
+            {
+                mData.mUV1.clear();
+            }
+            return std::move(mData);
+        }
+
+        /// whether the mesh has triangles
+        [[nodiscard]] bool HasTriangles() const
+        {
+            return !mData.mIndices.empty();
+        }
 
     private:
-        /// accessor of an attribute of a primitive, the first set of its kind, nullptr when it has none or it does not have the count
-        static const cgltf_accessor *FindAttribute(const cgltf_primitive &primitive, cgltf_attribute_type type, cgltf_size count)
+        /// accessor of an attribute of a primitive, of a set (TEXCOORD_1 is set 1), nullptr when it has none or it does not have the count
+        static const cgltf_accessor *FindAttribute(const cgltf_primitive &primitive, cgltf_attribute_type type, cgltf_size count, cgltf_int set = 0)
         {
             for (cgltf_size attribute = 0; attribute < primitive.attributes_count; attribute++)
             {
                 const cgltf_attribute &candidate = primitive.attributes[attribute];
-                if ((candidate.type == type) && (candidate.index == 0) && candidate.data && ((count == 0) || (candidate.data->count == count)))
+                if ((candidate.type == type) && (candidate.index == set) && candidate.data && ((count == 0) || (candidate.data->count == count)))
                 {
                     return candidate.data;
                 }
@@ -214,13 +239,23 @@ namespace Lumen::Hidden
             }
             const cgltf_size count = positionAccessor->count;
             const cgltf_accessor *normalAccessor = FindAttribute(primitive, cgltf_attribute_type_normal, count);
-            const cgltf_accessor *uvAccessor = FindAttribute(primitive, cgltf_attribute_type_texcoord, count);
+            const cgltf_accessor *tangentAccessor = FindAttribute(primitive, cgltf_attribute_type_tangent, count);
+            const cgltf_accessor *colorAccessor = FindAttribute(primitive, cgltf_attribute_type_color, count);
+            const cgltf_accessor *uv0Accessor = FindAttribute(primitive, cgltf_attribute_type_texcoord, count, 0);
+            const cgltf_accessor *uv1Accessor = FindAttribute(primitive, cgltf_attribute_type_texcoord, count, 1);
 
+            // a color is RGB or RGBA, in floats or normalized integers that the unpacking turns into floats
+            const cgltf_size colorComponents = colorAccessor ? cgltf_num_components(colorAccessor->type) : 0;
             std::vector<float> positions;
             std::vector<float> normals;
-            std::vector<float> uvs;
+            std::vector<float> tangents;
+            std::vector<float> colors;
+            std::vector<float> uv0s;
+            std::vector<float> uv1s;
             if (!ReadFloats(*positionAccessor, 3, positions) || (normalAccessor && !ReadFloats(*normalAccessor, 3, normals)) ||
-                (uvAccessor && !ReadFloats(*uvAccessor, 2, uvs)))
+                (tangentAccessor && !ReadFloats(*tangentAccessor, 4, tangents)) ||
+                (colorAccessor && (((colorComponents != 3) && (colorComponents != 4)) || !ReadFloats(*colorAccessor, colorComponents, colors))) ||
+                (uv0Accessor && !ReadFloats(*uv0Accessor, 2, uv0s)) || (uv1Accessor && !ReadFloats(*uv1Accessor, 2, uv1s)))
             {
                 mSkippedBroken++;
                 return;
@@ -265,26 +300,48 @@ namespace Lumen::Hidden
             const float determinant = a00 * c00 + a01 * c01 + a02 * c02;
             const float side = (determinant < 0.f) ? -1.f : 1.f;
 
-            // the vertices in the space of the file, transformed and scaled
-            const size_t base = mData.mVertices.size();
+            // the vertices in the space of the file, transformed and scaled; every channel gets a value for every vertex, its default when the primitive
+            // does not have it (no tangent, white, the texture coordinates 0), and Finish drops a channel that no primitive had
+            const size_t base = mData.VertexCount();
             for (cgltf_size vertex = 0; vertex < count; vertex++)
             {
                 const float *p = &positions[vertex * 3];
-                Mesh::Vertex out;
-                out.mPosition = Math::Vector3((m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12]) * mScale,
-                    (m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13]) * mScale, (m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]) * mScale);
+                mData.mPositions.push_back(Math::Vector3((m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12]) * mScale,
+                    (m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13]) * mScale, (m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]) * mScale));
+                Math::Vector3 normal;
                 if (!normals.empty())
                 {
                     const float *n = &normals[vertex * 3];
-                    out.mNormal = Math::Vector3((c00 * n[0] + c01 * n[1] + c02 * n[2]) * side, (c10 * n[0] + c11 * n[1] + c12 * n[2]) * side,
+                    normal = Math::Vector3((c00 * n[0] + c01 * n[1] + c02 * n[2]) * side, (c10 * n[0] + c11 * n[1] + c12 * n[2]) * side,
                         (c20 * n[0] + c21 * n[1] + c22 * n[2]) * side);
                 }
-                if (!uvs.empty())
+                mData.mNormals.push_back(normal);
+
+                // a tangent turns with the matrix like a direction, and a mirroring transform reverses its handedness
+                Math::Vector4 tangent;
+                if (!tangents.empty())
                 {
-                    out.mUV = Math::Vector2(uvs[vertex * 2], uvs[vertex * 2 + 1]);
+                    const float *t = &tangents[vertex * 4];
+                    tangent = Math::Vector4(m[0] * t[0] + m[4] * t[1] + m[8] * t[2], m[1] * t[0] + m[5] * t[1] + m[9] * t[2],
+                        m[2] * t[0] + m[6] * t[1] + m[10] * t[2], ((t[3] < 0.f) ? -1.f : 1.f) * side);
                 }
-                mData.mVertices.push_back(out);
+                mData.mTangents.push_back(tangent);
+                if (!colors.empty())
+                {
+                    const float *c = &colors[vertex * colorComponents];
+                    mData.mColors.push_back(Math::Vector4(c[0], c[1], c[2], (colorComponents == 4) ? c[3] : 1.f));
+                }
+                else
+                {
+                    mData.mColors.push_back(Math::Vector4(1.f));
+                }
+                mData.mUV0.push_back(!uv0s.empty() ? Math::Vector2(uv0s[vertex * 2], uv0s[vertex * 2 + 1]) : Math::Vector2());
+                mData.mUV1.push_back(!uv1s.empty() ? Math::Vector2(uv1s[vertex * 2], uv1s[vertex * 2 + 1]) : Math::Vector2());
             }
+            mHasTangents = mHasTangents || !tangents.empty();
+            mHasColors = mHasColors || !colors.empty();
+            mHasUV0 = mHasUV0 || !uv0s.empty();
+            mHasUV1 = mHasUV1 || !uv1s.empty();
 
             // a primitive without normals gets smooth ones, the sum of the normals of its triangles weighted by their area (the length of
             // their cross product), its front faces are counterclockwise
@@ -292,26 +349,32 @@ namespace Lumen::Hidden
             {
                 for (size_t triangle = 0; triangle < indices.size(); triangle += 3)
                 {
-                    Mesh::Vertex &v0 = mData.mVertices[base + indices[triangle]];
-                    Mesh::Vertex &v1 = mData.mVertices[base + indices[triangle + 1]];
-                    Mesh::Vertex &v2 = mData.mVertices[base + indices[triangle + 2]];
-                    const float e1x = v1.mPosition.x - v0.mPosition.x, e1y = v1.mPosition.y - v0.mPosition.y, e1z = v1.mPosition.z - v0.mPosition.z;
-                    const float e2x = v2.mPosition.x - v0.mPosition.x, e2y = v2.mPosition.y - v0.mPosition.y, e2z = v2.mPosition.z - v0.mPosition.z;
+                    const Math::Vector3 &p0 = mData.mPositions[base + indices[triangle]];
+                    const Math::Vector3 &p1 = mData.mPositions[base + indices[triangle + 1]];
+                    const Math::Vector3 &p2 = mData.mPositions[base + indices[triangle + 2]];
+                    const float e1x = p1.x - p0.x, e1y = p1.y - p0.y, e1z = p1.z - p0.z;
+                    const float e2x = p2.x - p0.x, e2y = p2.y - p0.y, e2z = p2.z - p0.z;
                     const Math::Vector3 face((e1y * e2z - e1z * e2y) * side, (e1z * e2x - e1x * e2z) * side, (e1x * e2y - e1y * e2x) * side);
-                    for (Mesh::Vertex *v : { &v0, &v1, &v2 })
+                    for (size_t corner = 0; corner < 3; corner++)
                     {
-                        v->mNormal = Math::Vector3(v->mNormal.x + face.x, v->mNormal.y + face.y, v->mNormal.z + face.z);
+                        Math::Vector3 &normal = mData.mNormals[base + indices[triangle + corner]];
+                        normal = Math::Vector3(normal.x + face.x, normal.y + face.y, normal.z + face.z);
                     }
                 }
             }
 
-            // into the left handed space of the engine: the z axis is mirrored, with unit normals
-            for (size_t vertex = base; vertex < mData.mVertices.size(); vertex++)
+            // into the left handed space of the engine: the z axis is mirrored, with unit normals and tangents, the mirror reverses the handedness of
+            // the tangents
+            for (size_t vertex = base; vertex < mData.VertexCount(); vertex++)
             {
-                Mesh::Vertex &v = mData.mVertices[vertex];
-                v.mPosition.z = -v.mPosition.z;
-                const float length = std::sqrt(v.mNormal.x * v.mNormal.x + v.mNormal.y * v.mNormal.y + v.mNormal.z * v.mNormal.z);
-                v.mNormal = (length > 0.f) ? Math::Vector3(v.mNormal.x / length, v.mNormal.y / length, -v.mNormal.z / length) : Math::Vector3(0.f, 1.f, 0.f);
+                mData.mPositions[vertex].z = -mData.mPositions[vertex].z;
+                Math::Vector3 &normal = mData.mNormals[vertex];
+                const float length = std::sqrt(normal.x * normal.x + normal.y * normal.y + normal.z * normal.z);
+                normal = (length > 0.f) ? Math::Vector3(normal.x / length, normal.y / length, -normal.z / length) : Math::Vector3(0.f, 1.f, 0.f);
+                Math::Vector4 &tangent = mData.mTangents[vertex];
+                const float tangentLength = std::sqrt(tangent.x * tangent.x + tangent.y * tangent.y + tangent.z * tangent.z);
+                tangent = (tangentLength > 0.f) ? Math::Vector4(tangent.x / tangentLength, tangent.y / tangentLength, -tangent.z / tangentLength, -tangent.w) :
+                    Math::Vector4(1.f, 0.f, 0.f, 1.f);
             }
 
             // the mirror turns the counterclockwise front faces of glTF into the clockwise ones of the engine, so two indices swap, except for
@@ -334,6 +397,21 @@ namespace Lumen::Hidden
 
         /// primitives skipped because they have no positions or unreadable data
         size_t mSkippedBroken = 0;
+
+        /// the mesh built
+        Mesh::Data mData;
+
+        /// whether a primitive had tangents
+        bool mHasTangents = false;
+
+        /// whether a primitive had colors
+        bool mHasColors = false;
+
+        /// whether a primitive had first texture coordinates
+        bool mHasUV0 = false;
+
+        /// whether a primitive had second texture coordinates
+        bool mHasUV1 = false;
     };
 
     /// a glTF file read by cgltf, freed with it
@@ -553,11 +631,11 @@ Expected<Mesh::Data> GltfImporter::Import(const std::filesystem::path &path, con
     Hidden::GltfMeshBuilder builder(scale);
     builder.AddMesh(data, data.meshes[index], identity, keys.mMaterials);
     builder.LogSkipped(path.generic_string());
-    if (builder.mData.mIndices.empty())
+    if (!builder.HasTriangles())
     {
         return Expected<Mesh::Data>::Unexpected(std::format("{} has no triangles", path.generic_string()));
     }
-    return std::move(builder.mData);
+    return builder.Finish();
 }
 
 /// import the "Texture/<image>" sub-asset of a glTF file, the image decoded like the one of a file

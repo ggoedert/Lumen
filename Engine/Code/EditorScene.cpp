@@ -102,7 +102,7 @@ public:
             engine->SetRenderViewSize(mViewId, { static_cast<int>(viewportPanelSize.x), static_cast<int>(viewportPanelSize.y) });
 
             // a view has nothing to show before it was drawn once
-            if (const qword handle = engine->GetRenderViewHandle(mViewId, false))
+            if (const qword handle = engine->GetRenderViewHandle(mViewId))
             {
                 ImGui::Image(handle, viewportPanelSize);
             }
@@ -548,11 +548,11 @@ private:
                 const uint32_t a = data.mIndices[index];
                 const uint32_t b = data.mIndices[index + 1];
                 const uint32_t c = data.mIndices[index + 2];
-                if ((a >= data.mVertices.size()) || (b >= data.mVertices.size()) || (c >= data.mVertices.size()))
+                if ((a >= data.VertexCount()) || (b >= data.VertexCount()) || (c >= data.VertexCount()))
                 {
                     continue;
                 }
-                if (meshRay.IntersectTriangle(data.mVertices[a].mPosition, data.mVertices[b].mPosition, data.mVertices[c].mPosition, distance) &&
+                if (meshRay.IntersectTriangle(data.mPositions[a], data.mPositions[b], data.mPositions[c], distance) &&
                     (!nearest || (distance < nearest->mDistance)))
                 {
                     nearest = Hit { entity, distance };

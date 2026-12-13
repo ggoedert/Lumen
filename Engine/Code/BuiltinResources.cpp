@@ -244,13 +244,13 @@ public:
     {
         // the procedural meshes have sizes: the sphere a diameter of 1 in 16 rings of 32 segments, the cube edges of 1, the plane
         // sides of 10 in 10 by 10 cells, the capsule a radius of 0.5 and a height of 2
-        mBuiltinInfos.push_back(ProceduralMeshInfo::MakePtr("Sphere", BuiltinResources::sSphereMeshPath, static_cast<Lumen::UUID>(1), 1,
+        mBuiltinInfos.push_back(ProceduralMeshInfo::MakePtr("Sphere", BuiltinResources::sSphereMeshPath, static_cast<Lumen::UUID>(1), 2,
             Serialized::Type { { "Radius", 0.5f }, { "Segments", 32 }, { "Rings", 16 } }));
-        mBuiltinInfos.push_back(ProceduralMeshInfo::MakePtr("Cube", BuiltinResources::sCubeMeshPath, static_cast<Lumen::UUID>(6), 1,
+        mBuiltinInfos.push_back(ProceduralMeshInfo::MakePtr("Cube", BuiltinResources::sCubeMeshPath, static_cast<Lumen::UUID>(6), 2,
             Serialized::Type { { "Size", 1.f } }));
-        mBuiltinInfos.push_back(ProceduralMeshInfo::MakePtr("Plane", BuiltinResources::sPlaneMeshPath, static_cast<Lumen::UUID>(7), 1,
+        mBuiltinInfos.push_back(ProceduralMeshInfo::MakePtr("Plane", BuiltinResources::sPlaneMeshPath, static_cast<Lumen::UUID>(7), 2,
             Serialized::Type { { "Size", 10.f }, { "Subdivisions", 10 } }));
-        mBuiltinInfos.push_back(ProceduralMeshInfo::MakePtr("Capsule", BuiltinResources::sCapsuleMeshPath, static_cast<Lumen::UUID>(8), 1,
+        mBuiltinInfos.push_back(ProceduralMeshInfo::MakePtr("Capsule", BuiltinResources::sCapsuleMeshPath, static_cast<Lumen::UUID>(8), 2,
             Serialized::Type { { "Radius", 0.5f }, { "Height", 2.f }, { "Segments", 32 }, { "Rings", 8 } }));
         mBuiltinInfos.push_back(CheckerGrayTextureInfo::MakePtr());
         mBuiltinInfos.push_back(StandardShaderInfo::MakePtr());

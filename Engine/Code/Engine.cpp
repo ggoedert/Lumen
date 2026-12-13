@@ -84,12 +84,12 @@ public:
 #ifdef EDITOR
         // the importers that make assets from their sources, chosen by the path of the asset (the extension of its package for a sub-asset), with
         // the version of what they make
-        MeshImporter::Register(SphereImporter::cPath, 1, SphereImporter::Import);
-        MeshImporter::Register(CubeImporter::cPath, 1, CubeImporter::Import);
-        MeshImporter::Register(PlaneImporter::cPath, 1, PlaneImporter::Import);
-        MeshImporter::Register(CapsuleImporter::cPath, 1, CapsuleImporter::Import);
-        MeshImporter::Register(".glb", 5, GltfImporter::Import);
-        MeshImporter::Register(".gltf", 5, GltfImporter::Import);
+        MeshImporter::Register(SphereImporter::cPath, 2, SphereImporter::Import);
+        MeshImporter::Register(CubeImporter::cPath, 2, CubeImporter::Import);
+        MeshImporter::Register(PlaneImporter::cPath, 2, PlaneImporter::Import);
+        MeshImporter::Register(CapsuleImporter::cPath, 2, CapsuleImporter::Import);
+        MeshImporter::Register(".glb", 6, GltfImporter::Import);
+        MeshImporter::Register(".gltf", 6, GltfImporter::Import);
         TextureImporter::Register(".png", 1, ImageImporter::Import);
         TextureImporter::Register(".jpg", 1, ImageImporter::Import);
         TextureImporter::Register(".jpeg", 1, ImageImporter::Import);
@@ -328,9 +328,9 @@ public:
     }
 
     /// get the handle the UI shows a render view with
-    qword GetRenderViewHandle(Id::Type viewId, bool depth)
+    qword GetRenderViewHandle(Id::Type viewId)
     {
-        return mPlatform->GetRenderViewHandle(viewId, depth);
+        return mPlatform->GetRenderViewHandle(viewId);
     }
 #endif
 
@@ -523,9 +523,9 @@ Math::Int2 Engine::GetRenderViewSize(Id::Type viewId) const
 }
 
 /// get the handle the UI shows a render view with
-qword Engine::GetRenderViewHandle(Id::Type viewId, bool depth)
+qword Engine::GetRenderViewHandle(Id::Type viewId)
 {
-    return mImpl->GetRenderViewHandle(viewId, depth);
+    return mImpl->GetRenderViewHandle(viewId);
 }
 #endif
 

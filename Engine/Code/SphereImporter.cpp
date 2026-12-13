@@ -51,7 +51,9 @@ Expected<Mesh::Data> SphereImporter::Import(const std::filesystem::path &path, c
     // texture coordinates, u goes around the sphere and v from the top pole (0) to the bottom one (1)
     Mesh::Data data;
     const int columns = segments + 1;
-    data.mVertices.reserve(static_cast<size_t>(rings + 1) * columns);
+    data.mPositions.reserve(static_cast<size_t>(rings + 1) * columns);
+    data.mNormals.reserve(static_cast<size_t>(rings + 1) * columns);
+    data.mUV0.reserve(static_cast<size_t>(rings + 1) * columns);
     for (int ring = 0; ring <= rings; ring++)
     {
         const float v = static_cast<float>(ring) / static_cast<float>(rings);
@@ -63,7 +65,7 @@ Expected<Mesh::Data> SphereImporter::Import(const std::filesystem::path &path, c
             const float u = static_cast<float>(segment) / static_cast<float>(segments);
             const float phi = u * 2.f * Math::PI;
             const Math::Vector3 normal(sinTheta * std::sin(phi), cosTheta, sinTheta * std::cos(phi));
-            data.mVertices.push_back({ Math::Vector3(normal.x * radius, normal.y * radius, normal.z * radius), normal, Math::Vector2(u, v) });
+            data.AddVertex(Math::Vector3(normal.x * radius, normal.y * radius, normal.z * radius), normal, Math::Vector2(u, v));
         }
     }
 

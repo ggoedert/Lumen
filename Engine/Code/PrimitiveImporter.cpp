@@ -55,7 +55,7 @@ namespace Lumen::Hidden
     {
         const Math::Vector3 right = down.Cross(normal);
         const Math::Vector3 corner = center - right * (width * 0.5f) - down * (height * 0.5f);
-        const uint32_t first = static_cast<uint32_t>(data.mVertices.size());
+        const uint32_t first = static_cast<uint32_t>(data.VertexCount());
         const int columns = cells + 1;
         for (int row = 0; row <= cells; row++)
         {
@@ -63,7 +63,7 @@ namespace Lumen::Hidden
             for (int column = 0; column <= cells; column++)
             {
                 const float u = static_cast<float>(column) / static_cast<float>(cells);
-                data.mVertices.push_back({ corner + right * (u * width) + down * (v * height), normal, Math::Vector2(u, v) });
+                data.AddVertex(corner + right * (u * width) + down * (v * height), normal, Math::Vector2(u, v));
             }
         }
         for (int row = 0; row < cells; row++)
@@ -90,7 +90,9 @@ Expected<Mesh::Data> CubeImporter::Import(const std::filesystem::path &path, con
 
     // the side faces have the top of the texture up, the top face has it toward +Z and the bottom one toward -Z
     Mesh::Data data;
-    data.mVertices.reserve(6 * 4);
+    data.mPositions.reserve(6 * 4);
+    data.mNormals.reserve(6 * 4);
+    data.mUV0.reserve(6 * 4);
     data.mIndices.reserve(6 * 6);
     const Math::Vector3 down(0.f, -1.f, 0.f);
     Hidden::AddGrid(data, Math::Vector3(0.f, 0.f, half), Math::Vector3(0.f, 0.f, 1.f), down, size, size, 1);
@@ -110,7 +112,9 @@ Expected<Mesh::Data> PlaneImporter::Import(const std::filesystem::path &path, co
     const int cells = std::clamp(Importer::SettingInt(settings, "Subdivisions", Hidden::cPlaneSubdivisions), 1, Hidden::cPlaneMaxSubdivisions);
 
     Mesh::Data data;
-    data.mVertices.reserve(static_cast<size_t>(cells + 1) * (cells + 1));
+    data.mPositions.reserve(static_cast<size_t>(cells + 1) * (cells + 1));
+    data.mNormals.reserve(static_cast<size_t>(cells + 1) * (cells + 1));
+    data.mUV0.reserve(static_cast<size_t>(cells + 1) * (cells + 1));
     data.mIndices.reserve(static_cast<size_t>(cells) * cells * 6);
     Hidden::AddGrid(data, Math::Vector3(), Math::Vector3(0.f, 1.f, 0.f), Math::Vector3(0.f, 0.f, -1.f), size, size, cells);
     return data;
@@ -133,7 +137,9 @@ Expected<Mesh::Data> CapsuleImporter::Import(const std::filesystem::path &path, 
     const int rows = 2 * (capRings + 1);
     const int columns = segments + 1;
     Mesh::Data data;
-    data.mVertices.reserve(static_cast<size_t>(rows) * columns);
+    data.mPositions.reserve(static_cast<size_t>(rows) * columns);
+    data.mNormals.reserve(static_cast<size_t>(rows) * columns);
+    data.mUV0.reserve(static_cast<size_t>(rows) * columns);
     for (int row = 0; row < rows; row++)
     {
         const bool top = row <= capRings;
@@ -149,7 +155,7 @@ Expected<Mesh::Data> CapsuleImporter::Import(const std::filesystem::path &path, 
             const float u = static_cast<float>(segment) / static_cast<float>(segments);
             const float phi = u * 2.f * Math::PI;
             const Math::Vector3 normal(sinTheta * std::sin(phi), cosTheta, sinTheta * std::cos(phi));
-            data.mVertices.push_back({ Math::Vector3(normal.x * radius, normal.y * radius + offset, normal.z * radius), normal, Math::Vector2(u, v) });
+            data.AddVertex(Math::Vector3(normal.x * radius, normal.y * radius + offset, normal.z * radius), normal, Math::Vector2(u, v));
         }
     }
 

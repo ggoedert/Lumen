@@ -27,11 +27,41 @@ namespace Lumen::Hidden
     /// name token packed
     const Hash cNameTokenPacked = Serialized::PackToken(cNameToken);
 
-    /// vertices token, the vertices of a mesh
-    const std::string cVerticesToken = std::string("Vertices");
+    /// positions token, the positions of the vertices of a mesh, required
+    const std::string cPositionsToken = std::string("Positions");
 
-    /// vertices token packed
-    const Hash cVerticesTokenPacked = Serialized::PackToken(cVerticesToken);
+    /// positions token packed
+    const Hash cPositionsTokenPacked = Serialized::PackToken(cPositionsToken);
+
+    /// normals token, the normals of the vertices of a mesh, when it has them
+    const std::string cNormalsToken = std::string("Normals");
+
+    /// normals token packed
+    const Hash cNormalsTokenPacked = Serialized::PackToken(cNormalsToken);
+
+    /// tangents token, the tangents of the vertices of a mesh, when it has them
+    const std::string cTangentsToken = std::string("Tangents");
+
+    /// tangents token packed
+    const Hash cTangentsTokenPacked = Serialized::PackToken(cTangentsToken);
+
+    /// colors token, the colors of the vertices of a mesh, when it has them
+    const std::string cColorsToken = std::string("Colors");
+
+    /// colors token packed
+    const Hash cColorsTokenPacked = Serialized::PackToken(cColorsToken);
+
+    /// first texture coordinates token, of the vertices of a mesh, when it has them
+    const std::string cUV0Token = std::string("UV0");
+
+    /// first texture coordinates token packed
+    const Hash cUV0TokenPacked = Serialized::PackToken(cUV0Token);
+
+    /// second texture coordinates token, of the vertices of a mesh, when it has them
+    const std::string cUV1Token = std::string("UV1");
+
+    /// second texture coordinates token packed
+    const Hash cUV1TokenPacked = Serialized::PackToken(cUV1Token);
 
     /// indices token, the indices of the triangles of a mesh
     const std::string cIndicesToken = std::string("Indices");
@@ -62,10 +92,47 @@ namespace Lumen::Hidden
 
     /// material token packed
     const Hash cMaterialTokenPacked = Serialized::PackToken(cMaterialToken);
+
+    /// write a channel as its bytes, nothing when the mesh does not have it
+    template<typename T>
+    void SerializeChannel(Serialized::Type &out, bool packed, const std::string &token, Hash tokenPacked, const std::vector<T> &values)
+    {
+        if (!values.empty())
+        {
+            const byte *bytes = reinterpret_cast<const byte *>(values.data());
+            Serialized::SerializeValue(out, packed, token, tokenPacked, Serialized::Type::binary(std::vector<byte>(bytes, bytes + values.size() * sizeof(T))));
+        }
+    }
+
+    /// read a channel from its bytes, empty when it is missing, throws when it is not binary or has not one value per vertex (any number for the positions,
+    /// whose count is zero)
+    template<typename T>
+    void DeserializeChannel(const Serialized::Type &in, bool packed, const std::string &token, Hash tokenPacked, size_t count, std::vector<T> &values)
+    {
+        values.clear();
+        Serialized::Type channel;
+        if (!Serialized::DeserializeValue(in, packed, token, tokenPacked, channel))
+        {
+            return;
+        }
+        if (!channel.is_binary())
+        {
+            throw std::runtime_error(std::format("mesh {} are invalid", token));
+        }
+        const std::vector<byte> &bytes = channel.get_binary();
+        if (((bytes.size() % sizeof(T)) != 0) || ((count != 0) && (bytes.size() != count * sizeof(T))))
+        {
+            throw std::runtime_error(std::format("mesh {} have the wrong size", token));
+        }
+        values.resize(bytes.size() / sizeof(T));
+        std::memcpy(values.data(), bytes.data(), bytes.size());
+    }
 }
 
-// the vertices are serialized as their bytes, eight floats each
-static_assert(std::is_trivially_copyable_v<Mesh::Vertex> && (sizeof(Mesh::Vertex) == 8 * sizeof(float)), "Mesh::Vertex must be eight packed floats");
+// the channels are serialized as their bytes, packed floats
+static_assert(std::is_trivially_copyable_v<Math::Vector2> && (sizeof(Math::Vector2) == 2 * sizeof(float)), "Math::Vector2 must be two packed floats");
+static_assert(std::is_trivially_copyable_v<Math::Vector3> && (sizeof(Math::Vector3) == 3 * sizeof(float)), "Math::Vector3 must be three packed floats");
+static_assert(std::is_trivially_copyable_v<Math::Vector4> && (sizeof(Math::Vector4) == 4 * sizeof(float)), "Math::Vector4 must be four packed floats");
 
 /// Mesh::Impl class
 class Mesh::Impl
@@ -106,15 +173,20 @@ public:
     /// serialize the geometry, throws when the mesh has none
     void Serialize(Serialized::Type &out, bool packed) const
     {
-        if (mData.mVertices.empty())
+        if (mData.mPositions.empty())
         {
             throw std::runtime_error("mesh has no geometry");
         }
-        const byte *vertices = reinterpret_cast<const byte *>(mData.mVertices.data());
         const byte *indices = reinterpret_cast<const byte *>(mData.mIndices.data());
         out = packed ? Serialized::Type::array() : Serialized::Type::object();
-        Serialized::SerializeValue(out, packed, Hidden::cVerticesToken, Hidden::cVerticesTokenPacked,
-            Serialized::Type::binary(std::vector<byte>(vertices, vertices + mData.mVertices.size() * sizeof(Vertex))));
+
+        // a channel each, only the ones the mesh has
+        Hidden::SerializeChannel(out, packed, Hidden::cPositionsToken, Hidden::cPositionsTokenPacked, mData.mPositions);
+        Hidden::SerializeChannel(out, packed, Hidden::cNormalsToken, Hidden::cNormalsTokenPacked, mData.mNormals);
+        Hidden::SerializeChannel(out, packed, Hidden::cTangentsToken, Hidden::cTangentsTokenPacked, mData.mTangents);
+        Hidden::SerializeChannel(out, packed, Hidden::cColorsToken, Hidden::cColorsTokenPacked, mData.mColors);
+        Hidden::SerializeChannel(out, packed, Hidden::cUV0Token, Hidden::cUV0TokenPacked, mData.mUV0);
+        Hidden::SerializeChannel(out, packed, Hidden::cUV1Token, Hidden::cUV1TokenPacked, mData.mUV1);
         Serialized::SerializeValue(out, packed, Hidden::cIndicesToken, Hidden::cIndicesTokenPacked,
             Serialized::Type::binary(std::vector<byte>(indices, indices + mData.mIndices.size() * sizeof(uint32_t))));
 
@@ -145,33 +217,39 @@ public:
     /// deserialize the geometry and push it, throws on bad data
     void Deserialize(const Serialized::Type &in, bool packed)
     {
-        Serialized::Type vertices;
+        // the positions are required, the other channels have one value per position when they are there
+        Data data;
+        Hidden::DeserializeChannel(in, packed, Hidden::cPositionsToken, Hidden::cPositionsTokenPacked, 0, data.mPositions);
+        if (data.mPositions.empty())
+        {
+            throw std::runtime_error("mesh has no positions");
+        }
+        const size_t count = data.mPositions.size();
+        Hidden::DeserializeChannel(in, packed, Hidden::cNormalsToken, Hidden::cNormalsTokenPacked, count, data.mNormals);
+        Hidden::DeserializeChannel(in, packed, Hidden::cTangentsToken, Hidden::cTangentsTokenPacked, count, data.mTangents);
+        Hidden::DeserializeChannel(in, packed, Hidden::cColorsToken, Hidden::cColorsTokenPacked, count, data.mColors);
+        Hidden::DeserializeChannel(in, packed, Hidden::cUV0Token, Hidden::cUV0TokenPacked, count, data.mUV0);
+        Hidden::DeserializeChannel(in, packed, Hidden::cUV1Token, Hidden::cUV1TokenPacked, count, data.mUV1);
+
         Serialized::Type indices;
-        if (!Serialized::DeserializeValue(in, packed, Hidden::cVerticesToken, Hidden::cVerticesTokenPacked, vertices) ||
-            !Serialized::DeserializeValue(in, packed, Hidden::cIndicesToken, Hidden::cIndicesTokenPacked, indices))
+        if (!Serialized::DeserializeValue(in, packed, Hidden::cIndicesToken, Hidden::cIndicesTokenPacked, indices))
         {
             throw std::runtime_error("mesh data is incomplete");
         }
-        if (!vertices.is_binary() || !indices.is_binary())
+        if (!indices.is_binary())
         {
             throw std::runtime_error("mesh data is invalid");
         }
-
-        const std::vector<byte> &vertexBytes = vertices.get_binary();
         const std::vector<byte> &indexBytes = indices.get_binary();
-        if (vertexBytes.empty() || ((vertexBytes.size() % sizeof(Vertex)) != 0) || ((indexBytes.size() % (3 * sizeof(uint32_t))) != 0))
+        if ((indexBytes.size() % (3 * sizeof(uint32_t))) != 0)
         {
             throw std::runtime_error("mesh data has the wrong size");
         }
-
-        Data data;
-        data.mVertices.resize(vertexBytes.size() / sizeof(Vertex));
         data.mIndices.resize(indexBytes.size() / sizeof(uint32_t));
-        std::memcpy(data.mVertices.data(), vertexBytes.data(), vertexBytes.size());
         std::memcpy(data.mIndices.data(), indexBytes.data(), indexBytes.size());
         for (uint32_t index : data.mIndices)
         {
-            if (index >= data.mVertices.size())
+            if (index >= count)
             {
                 throw std::runtime_error("mesh index is past the last vertex");
             }
@@ -273,6 +351,21 @@ public:
     /// push the geometry, the platform reads it when it builds the mesh, throws when the platform can not create it
     void PushMeshData(Data &&data)
     {
+        // a channel is empty or has one value per position
+        const size_t count = data.mPositions.size();
+        const auto checkChannel = [count](Channel channel, size_t size)
+        {
+            if ((size != 0) && (size != count))
+            {
+                throw std::runtime_error(std::format("mesh has {} {} values for {} positions", size, ChannelName(channel), count));
+            }
+        };
+        checkChannel(Channel::Normal, data.mNormals.size());
+        checkChannel(Channel::Tangent, data.mTangents.size());
+        checkChannel(Channel::Color, data.mColors.size());
+        checkChannel(Channel::UV0, data.mUV0.size());
+        checkChannel(Channel::UV1, data.mUV1.size());
+
         // the parts follow each other, each a whole number of triangles inside the indices
         size_t next = 0;
         for (const SubMesh &subMesh : data.mSubMeshes)
@@ -288,9 +381,9 @@ public:
 
         // the box of the vertices, the editor picks a mesh with it before it tests its triangles
         mBounds = {};
-        for (const Vertex &vertex : mData.mVertices)
+        for (const Math::Vector3 &position : mData.mPositions)
         {
-            mBounds.Add(vertex.mPosition);
+            mBounds.Add(position);
         }
 
         // the platform builds a new mesh from the new data, the renderer reads the id of the mesh every frame
@@ -301,7 +394,7 @@ public:
         }
         if (mMeshId == Id::Invalid)
         {
-            throw std::runtime_error(std::format("Failed to create mesh, {} vertices", mData.mVertices.size()));
+            throw std::runtime_error(std::format("Failed to create mesh, {} vertices", mData.VertexCount()));
         }
     }
 
@@ -378,9 +471,23 @@ Hash Mesh::ImportStamp() const
 void Mesh::GetEditorProperties(EditorProperties &properties) const
 {
     const Data &data = GetMeshData();
-    EditorProperty vertices("Vertices", EditorProperty::Type::Int, static_cast<int>(data.mVertices.size()));
+    EditorProperty vertices("Vertices", EditorProperty::Type::Int, static_cast<int>(data.VertexCount()));
     vertices.mReadOnly = true;
     properties.push_back(vertices);
+
+    // the channels the vertices have, by name
+    std::string channelNames;
+    for (size_t channel = 0; channel < ChannelCount; channel++)
+    {
+        if (data.Has(static_cast<Channel>(channel)))
+        {
+            channelNames += (channelNames.empty() ? "" : " ");
+            channelNames += ChannelName(static_cast<Channel>(channel));
+        }
+    }
+    EditorProperty channels("Channels", EditorProperty::Type::String, channelNames);
+    channels.mReadOnly = true;
+    properties.push_back(channels);
     EditorProperty triangles("Triangles", EditorProperty::Type::Int, static_cast<int>(data.mIndices.size() / 3));
     triangles.mReadOnly = true;
     properties.push_back(triangles);
@@ -464,4 +571,42 @@ std::optional<Mesh::SubMesh> Mesh::GetSubMesh(size_t index) const
         return SubMesh { 0, static_cast<uint32_t>(data.mIndices.size()), {} };
     }
     return std::nullopt;
+}
+
+/// whether the mesh has a channel, the position always once it has vertices
+bool Mesh::Data::Has(Channel channel) const
+{
+    switch (channel)
+    {
+    case Channel::Position: return !mPositions.empty();
+    case Channel::Normal: return !mNormals.empty();
+    case Channel::Tangent: return !mTangents.empty();
+    case Channel::Color: return !mColors.empty();
+    case Channel::UV0: return !mUV0.empty();
+    case Channel::UV1: return !mUV1.empty();
+    }
+    return false;
+}
+
+/// add a vertex with a position, a normal and its first texture coordinates, for a mesh that has those three channels only
+void Mesh::Data::AddVertex(const Math::Vector3 &position, const Math::Vector3 &normal, const Math::Vector2 &uv)
+{
+    mPositions.push_back(position);
+    mNormals.push_back(normal);
+    mUV0.push_back(uv);
+}
+
+/// name of a channel, "Position", "Normal", "Tangent", "Color", "UV0" or "UV1"
+const char *Mesh::ChannelName(Channel channel)
+{
+    switch (channel)
+    {
+    case Channel::Position: return "Position";
+    case Channel::Normal: return "Normal";
+    case Channel::Tangent: return "Tangent";
+    case Channel::Color: return "Color";
+    case Channel::UV0: return "UV0";
+    case Channel::UV1: return "UV1";
+    }
+    return "Unknown";
 }

@@ -72,6 +72,9 @@ public:
 
         /// theme index
         int theme = 0;
+
+        /// whether the game is shown maximized while it plays
+        bool maximizeOnPlay = false;
     };
 
     /// arrangements of the panels the Window menu sets
@@ -122,6 +125,15 @@ private:
     /// let the game have input while it plays and the Game panel is focused, Shift+F1 gives the keys back to the editor
     void RunGameInput();
 
+    /// run every panel, docked in the dockspace or floating
+    void RunPanels(const Lumen::EnginePtr &engine);
+
+    /// run only the game, maximized over the work area, no other panel is drawn and no Scene panel draws its view
+    void RunMaximizedGame(const Lumen::EnginePtr &engine);
+
+    /// whether the game plays: running, paused or stepped
+    [[nodiscard]] bool IsPlaying() const;
+
     /// create an entity of a kind from the Entity menu, a root at the origin, and select it
     void CreateEntity(EditorCreate::Kind kind);
 
@@ -143,8 +155,11 @@ private:
     /// current viewport
     ImGuiViewport *mViewport;
 
-    /// main dockspace id
+    /// main dockspace id, the central node after a layout splits it
     ImGuiID mDockMainId;
+
+    /// id of the dockspace over the main viewport, kept alive without being drawn while the game is maximized
+    ImGuiID mDockSpaceId = 0;
 
     /// cached settings
     Settings mSettings;
@@ -269,6 +284,7 @@ void Editor::Impl::Initialize()
                     mSettings.content = inEditorSettings.value(EditorContent::Name(), mSettings.content);
                     mSettings.log = inEditorSettings.value(EditorLog::Name(), mSettings.log);
                     mSettings.theme = inEditorSettings.value("Theme", mSettings.theme);
+                    mSettings.maximizeOnPlay = inEditorSettings.value("MaximizeOnPlay", mSettings.maximizeOnPlay);
                     mEditorTools->Load(inEditorSettings);
                 }
 
@@ -321,6 +337,7 @@ void Editor::Impl::Shutdown()
             outEditorSettings[EditorContent::Name()] = mEditorContent->Visible();
             outEditorSettings[EditorLog::Name()] = mEditorLog->Visible();
             outEditorSettings["Theme"] = mEditorPreferences->GetTheme();
+            outEditorSettings["MaximizeOnPlay"] = mEditorGame->IsMaximizeOnPlay();
             mEditorTools->Save(outEditorSettings);
             out["Editor"] = outEditorSettings;
         }
@@ -360,6 +377,7 @@ void Editor::Impl::FirstRun()
         mEditorScenes[i]->Show(mSettings.scene[i]);
     }
     mEditorGame->Show(mSettings.game);
+    mEditorGame->SetMaximizeOnPlay(mSettings.maximizeOnPlay);
     mEditorContent->Show(mSettings.content);
     mEditorLog->Show(mSettings.log);
 
@@ -393,17 +411,43 @@ void Editor::Impl::Run()
 
     mViewport = ImGui::GetMainViewport();
     ImGui::SetCurrentViewport(nullptr, (ImGuiViewportP *)mViewport); // Set viewport explicitly so GetFrameHeight reacts to DPI changes
-    mDockMainId = ImGui::DockSpaceOverViewport();
 
-    if (mNeedLayoutSetup)
+    // while the game plays with Maximize on Play only the game is drawn, over the work area; the dockspace is kept alive without being drawn, so its panels
+    // stay docked where they were and come back as they were when the game stops
+    const bool maximized = mEditorGame->IsMaximizeOnPlay() && IsPlaying() && (mDockSpaceId != 0);
+    if (maximized)
     {
-        mNeedLayoutSetup = false;
-        ApplyLayout(Layout::Default);
+        ImGui::DockSpace(mDockSpaceId, ImVec2(0.f, 0.f), ImGuiDockNodeFlags_KeepAliveOnly);
+    }
+    else
+    {
+        mDockSpaceId = ImGui::DockSpaceOverViewport();
+        mDockMainId = mDockSpaceId;
+        if (mNeedLayoutSetup)
+        {
+            mNeedLayoutSetup = false;
+            ApplyLayout(Layout::Default);
+        }
     }
 
     RunToolShortcuts();
     RunEntityShortcuts();
     RunTopBar();
+    if (maximized)
+    {
+        RunMaximizedGame(engine);
+    }
+    else
+    {
+        RunPanels(engine);
+    }
+    RunStatusBar();
+    RunGameInput();
+}
+
+/// run every panel, docked in the dockspace or floating
+void Editor::Impl::RunPanels(const Lumen::EnginePtr &engine)
+{
     mEditorPreferences->Run(engine);
     mEditorGridSnap->Run();
     mEditorHierarchy->Run();
@@ -412,11 +456,24 @@ void Editor::Impl::Run()
     {
         editorScene->Run(engine);
     }
-    mEditorGame->Run(engine);
+    mEditorGame->Run(engine, false);
     mEditorContent->Run();
     mEditorLog->Run();
-    RunStatusBar();
-    RunGameInput();
+}
+
+/// run only the game, maximized over the work area, no other panel is drawn and no Scene panel draws its view
+void Editor::Impl::RunMaximizedGame(const Lumen::EnginePtr &engine)
+{
+    mEditorGame->Run(engine, true);
+}
+
+/// whether the game plays: running, paused or stepped
+bool Editor::Impl::IsPlaying() const
+{
+    Lumen::ApplicationPtr application = mApplication.lock();
+    const Application::State state = application ? application->GetState() : Application::State::Stopped;
+    return (state == Application::State::Running) || (state == Application::State::Paused) || (state == Application::State::Stepping) ||
+        (state == Application::State::Stepped);
 }
 
 /// arrange the panels in a layout and show the ones it uses
@@ -603,11 +660,7 @@ void Editor::Impl::RunEntityShortcuts()
 /// input, its keys and buttons are the game's
 void Editor::Impl::RunGameInput()
 {
-    Lumen::ApplicationPtr application = mApplication.lock();
-    const Application::State state = application ? application->GetState() : Application::State::Stopped;
-    const bool playing = (state == Application::State::Running) || (state == Application::State::Paused) || (state == Application::State::Stepping) ||
-        (state == Application::State::Stepped);
-
+    const bool playing = IsPlaying();
     ImGuiIO &io = ImGui::GetIO();
     if (Input::HasInput() && io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_F1, false))
     {
