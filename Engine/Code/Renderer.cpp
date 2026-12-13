@@ -188,8 +188,10 @@ public:
             }
             const Math::Vector4 color = MaterialValue<Math::Vector4>(*material, "baseColor", Math::Vector4(1.f, 1.f, 1.f, 1.f));
             const Math::Vector3 emissive = MaterialValue<Math::Vector3>(*material, "emissive", Math::Vector3(0.f, 0.f, 0.f));
+            const float metallic = MaterialValue<float>(*material, "metallic", 0.f);
+            const float roughness = MaterialValue<float>(*material, "roughness", 1.f);
             engineLock->PostRenderCommand(DrawPrimitive::MakeUniquePtr(mesh->GetMeshId(), shader->GetShaderId(),
-                texture ? texture->GetTextureId() : Id::Invalid, world, color, emissive, static_cast<uint32_t>(subMesh)));
+                texture ? texture->GetTextureId() : Id::Invalid, world, color, emissive, static_cast<uint32_t>(subMesh), metallic, roughness));
         }
     }
 

@@ -23,9 +23,10 @@ namespace Lumen
     public:
         /// construct unique pointer, the texture may be Id::Invalid, the platform then draws with a white texture of its own
         static DrawPrimitiveUniquePtr MakeUniquePtr(Id::Type meshId, Id::Type shaderId, Id::Type texId, const Math::Matrix44 &world,
-            const Math::Vector4 &color = Math::Vector4(1.f, 1.f, 1.f, 1.f), const Math::Vector3 &emissive = Math::Vector3(0.f, 0.f, 0.f), uint32_t subMesh = 0)
+            const Math::Vector4 &color = Math::Vector4(1.f, 1.f, 1.f, 1.f), const Math::Vector3 &emissive = Math::Vector3(0.f, 0.f, 0.f), uint32_t subMesh = 0,
+            float metallic = 0.f, float roughness = 1.f)
         {
-            return DrawPrimitiveUniquePtr(new DrawPrimitive(meshId, shaderId, texId, world, color, emissive, subMesh));
+            return DrawPrimitiveUniquePtr(new DrawPrimitive(meshId, shaderId, texId, world, color, emissive, subMesh, metallic, roughness));
         };
 
         /// destroys draw primitive
@@ -52,11 +53,17 @@ namespace Lumen
         /// part of the mesh that is drawn, the index of its sub-mesh
         uint32_t mSubMesh;
 
+        /// how metallic the surface is, 0 to 1, the metallic of the material
+        float mMetallic;
+
+        /// how rough the surface is, 0 (a mirror) to 1, the roughness of the material
+        float mRoughness;
+
     private:
         /// constructor
         explicit DrawPrimitive(Id::Type meshId, Id::Type shaderId, Id::Type texId, const Math::Matrix44 &world, const Math::Vector4 &color,
-            const Math::Vector3 &emissive, uint32_t subMesh) :
+            const Math::Vector3 &emissive, uint32_t subMesh, float metallic, float roughness) :
             RenderCommand(Type()), mMeshId(meshId), mShaderId(shaderId), mTexId(texId), mWorld(world), mColor(color), mEmissive(emissive),
-            mSubMesh(subMesh) {}
+            mSubMesh(subMesh), mMetallic(metallic), mRoughness(roughness) {}
     };
 }

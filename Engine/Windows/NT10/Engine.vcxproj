@@ -324,6 +324,7 @@
     <ClInclude Include="..\..\Include\lDrawPrimitive.h" />
     <ClInclude Include="..\..\Include\lHandleTable.h" />
     <ClInclude Include="..\..\Include\lSetCamera.h" />
+    <ClInclude Include="..\..\Include\lSetLight.h" />
     <ClInclude Include="..\..\Include\lEditor.h" />
     <ClInclude Include="..\..\Include\lEditorContent.h" />
     <ClInclude Include="..\..\Include\lEditorCreate.h" />

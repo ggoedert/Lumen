@@ -100,6 +100,9 @@ namespace Lumen
 #endif
 
     private:
+        /// run component, posts the light of the frame
+        void Run() override;
+
         /// constructs a white point light of intensity 1 with no range
         explicit Light(const EngineWeakPtr &engine, const EntityWeakPtr &entity);
 
@@ -123,5 +126,8 @@ namespace Lumen
 
         /// angle of the outer cone, in degrees
         float mOuterConeAngle = cDefaultOuterConeAngle;
+
+        /// engine the light is posted to
+        EngineWeakPtr mEngine;
     };
 }

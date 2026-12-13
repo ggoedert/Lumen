@@ -14,6 +14,7 @@
 #include "lDrawLines.h"
 #include "lDrawSprites.h"
 #include "lSetCamera.h"
+#include "lSetLight.h"
 #include "lHandleTable.h"
 
 #include "EngineWindows.h"
@@ -194,6 +195,12 @@ namespace Lumen::Windows::NT10
 #else
         static constexpr int cReservedDescriptors = 0;
 #endif
+
+        /// light every surface gets, from no direction, the faint blue of the light rig of DirectXTK, a scene without lights is dark but not black
+        static constexpr Math::Vector3 cAmbientLight = Math::Vector3(0.05333332f, 0.09882354f, 0.1819608f);
+
+        /// how much light a surface that is no metal reflects as its highlight, the 4% of glTF's dielectrics
+        static constexpr float cDielectricSpecular = 0.04f;
 
         std::unique_ptr<DynamicDescriptorHeap> mResourceDescriptors;
 
@@ -820,14 +827,42 @@ namespace Lumen::Windows::NT10
             }
         }
 
-        // apply the camera matrices to the effect of every shader, the views of a frame share the effects
-        mShaders.ForEach([&view, &proj](Id::Type, ShaderData &shaderData)
+        // the directional lights of the frame, the first ones posted, as many as the effect has; point and spot lights are not drawn yet
+        const SetLight *lights[BasicEffect::MaxDirectionalLights] = {};
+        int lightCount = 0;
+        for (auto &cmd : mRenderCommands)
+        {
+            if ((cmd->Type() == SetLight::Type()) && (lightCount < BasicEffect::MaxDirectionalLights))
+            {
+                const SetLight &light = static_cast<const SetLight &>(*cmd);
+                if (light.mKind == SetLight::Kind::Directional)
+                {
+                    lights[lightCount++] = &light;
+                }
+            }
+        }
+
+        // apply the camera matrices and the lights to the effect of every shader, the views of a frame share the effects; a light lights with its color times
+        // its intensity, for its diffuse and its specular
+        mShaders.ForEach([&view, &proj, &lights, lightCount](Id::Type, ShaderData &shaderData)
         {
             if (shaderData.mEffect)
             {
                 BasicEffect *basicEffect = static_cast<BasicEffect *>(shaderData.mEffect.get());
                 basicEffect->SetView(view);
                 basicEffect->SetProjection(proj);
+                for (int index = 0; index < BasicEffect::MaxDirectionalLights; index++)
+                {
+                    basicEffect->SetLightEnabled(index, index < lightCount);
+                    if (index < lightCount)
+                    {
+                        const SetLight &light = *lights[index];
+                        const XMVECTOR color = XMVectorSet(light.mColor.x * light.mIntensity, light.mColor.y * light.mIntensity, light.mColor.z * light.mIntensity, 0.f);
+                        basicEffect->SetLightDirection(index, XMVectorSet(light.mDirection.x, light.mDirection.y, light.mDirection.z, 0.f));
+                        basicEffect->SetLightDiffuseColor(index, color);
+                        basicEffect->SetLightSpecularColor(index, color);
+                    }
+                }
             }
         });
 
@@ -869,6 +904,18 @@ namespace Lumen::Windows::NT10
                     basicEffect->SetTexture(mResourceDescriptors->GetGpuHandle(textureIndex), mStates->AnisotropicWrap());
                     basicEffect->SetDiffuseColor(XMVectorSet(drawPrimitiveData.mColor.x, drawPrimitiveData.mColor.y, drawPrimitiveData.mColor.z, 1.f));
                     basicEffect->SetEmissiveColor(XMVectorSet(drawPrimitiveData.mEmissive.x, drawPrimitiveData.mEmissive.y, drawPrimitiveData.mEmissive.z, 0.f));
+
+                    // the highlight of the material: sharper the smoother it is (the Blinn-Phong power that matches the roughness), white for a
+                    // dielectric and the base color for a metal, fading out as the surface gets rough
+                    const float roughness = std::clamp(drawPrimitiveData.mRoughness, 0.f, 1.f);
+                    const float metallic = std::clamp(drawPrimitiveData.mMetallic, 0.f, 1.f);
+                    const float alpha = roughness * roughness;
+                    const float power = std::clamp(2.f / (std::max)(alpha * alpha, 1e-4f) - 2.f, 1.f, 256.f);
+                    const float strength = 1.f - roughness;
+                    const auto specular = [metallic, strength](float base) { return (cDielectricSpecular + (base - cDielectricSpecular) * metallic) * strength; };
+                    basicEffect->SetSpecularColor(XMVectorSet(specular(drawPrimitiveData.mColor.x), specular(drawPrimitiveData.mColor.y),
+                        specular(drawPrimitiveData.mColor.z), 0.f));
+                    basicEffect->SetSpecularPower(power);
                     basicEffect->SetWorld(world);
                     basicEffect->Apply(commandList);
                     commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -1390,12 +1437,14 @@ namespace Lumen::Windows::NT10
                 bool nIsStandard = shaderPtr->Name() == Shader::cStandardName; //@REVIEW@ FIXME: detected shader
             }
 
+            // lit per pixel by the lights of the scene only, every light off until a frame posts one, and the ambient light of the scene
             shaderData->mEffect = std::make_unique<BasicEffect>(device, EffectFlags::PerPixelLighting | EffectFlags::Texture, pd);
             BasicEffect *basicEffect = static_cast<BasicEffect *>(shaderData->mEffect.get());
-            basicEffect->EnableDefaultLighting();
-            //basicEffect->SetLightEnabled(0, true);
-            //basicEffect->SetLightDiffuseColor(0, Colors::White);
-            //basicEffect->SetLightDirection(0, -Vector3::UnitZ);
+            basicEffect->SetAmbientLightColor(XMVectorSet(cAmbientLight.x, cAmbientLight.y, cAmbientLight.z, 0.f));
+            for (int light = 0; light < BasicEffect::MaxDirectionalLights; light++)
+            {
+                basicEffect->SetLightEnabled(light, false);
+            }
         }
 
         mNewMeshes.clear();

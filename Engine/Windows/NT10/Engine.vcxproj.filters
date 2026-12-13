@@ -356,6 +356,9 @@
     <ClInclude Include="..\..\Include\lSetCamera.h">
       <Filter>Header Files\RenderCommands</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Include\lSetLight.h">
+      <Filter>Header Files\RenderCommands</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Include\lDrawPrimitive.h">
       <Filter>Header Files\RenderCommands</Filter>
     </ClInclude>

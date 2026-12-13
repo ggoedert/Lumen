@@ -6,6 +6,8 @@
 
 #include "lLight.h"
 #include "lTransform.h"
+#include "lEngine.h"
+#include "lSetLight.h"
 
 /// \cond
 #include <array>
@@ -78,7 +80,7 @@ namespace Lumen::Hidden
 DEFINE_COMPONENT_TYPEINFO(Light);
 
 /// constructs a white point light of intensity 1 with no range
-Light::Light(const EngineWeakPtr & /*engine*/, const EntityWeakPtr &entity) : Component(Type(), Name(), entity) {}
+Light::Light(const EngineWeakPtr &engine, const EntityWeakPtr &entity) : Component(Type(), Name(), entity), mEngine(engine) {}
 
 /// creates a smart pointer version of the light component
 ComponentPtr Light::MakePtr(const EngineWeakPtr &engine, const EntityWeakPtr &entity)
@@ -195,6 +197,28 @@ void Light::GetWorldMatrix(Math::Matrix44 &world) const
             transform->GetWorldMatrix(world);
         }
     }
+}
+
+/// run component, posts the light of the frame: its position and its +Z axis in the world, the scale of the entity does not change it
+void Light::Run()
+{
+    auto engine = mEngine.lock();
+    if (!engine)
+    {
+        return;
+    }
+    Math::Matrix44 world;
+    GetWorldMatrix(world);
+    Math::Vector3 direction = world.Row3(2);
+    if (!direction.Normalize())
+    {
+        direction = Math::Vector3(0.f, 0.f, 1.f);
+    }
+    static_assert((static_cast<int>(Kind::Directional) == static_cast<int>(SetLight::Kind::Directional)) &&
+        (static_cast<int>(Kind::Point) == static_cast<int>(SetLight::Kind::Point)) && (static_cast<int>(Kind::Spot) == static_cast<int>(SetLight::Kind::Spot)),
+        "the kinds of Light and SetLight must match");
+    engine->PostRenderCommand(SetLight::MakeUniquePtr(static_cast<SetLight::Kind>(mKind), world.Row3(3), direction, mColor, mIntensity, mRange, mInnerConeAngle,
+        mOuterConeAngle));
 }
 
 /// get the kind of the light
