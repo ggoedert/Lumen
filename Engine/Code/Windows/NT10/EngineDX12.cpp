@@ -196,9 +196,6 @@ namespace Lumen::Windows::NT10
         static constexpr int cReservedDescriptors = 0;
 #endif
 
-        /// how much light a surface that is no metal reflects as its highlight, the 4% of glTF's dielectrics
-        static constexpr float cDielectricSpecular = 0.04f;
-
         std::unique_ptr<DynamicDescriptorHeap> mResourceDescriptors;
 
         /// 1 × 1 white texture a primitive is drawn with when its material has no texture, made with the device
@@ -903,16 +900,17 @@ namespace Lumen::Windows::NT10
                     basicEffect->SetEmissiveColor(XMVectorSet(drawPrimitiveData.mEmissive.x, drawPrimitiveData.mEmissive.y, drawPrimitiveData.mEmissive.z, 0.f));
                     basicEffect->SetAmbientLightColor(XMVectorSet(drawPrimitiveData.mAmbient.x, drawPrimitiveData.mAmbient.y, drawPrimitiveData.mAmbient.z, 0.f));
 
-                    // the highlight of the material: sharper the smoother it is (the Blinn-Phong power that matches the roughness), white for a
-                    // dielectric and the base color for a metal, fading out as the surface gets rough
+                    // the highlight of the material: sharper the smoother it is (the Blinn-Phong power that matches the roughness), the reflectance of the
+                    // material where it is no metal (DrawPrimitive::mSpecular) and the base color for a metal, fading out as the surface gets rough
                     const float roughness = std::clamp(drawPrimitiveData.mRoughness, 0.f, 1.f);
                     const float metallic = std::clamp(drawPrimitiveData.mMetallic, 0.f, 1.f);
                     const float alpha = roughness * roughness;
                     const float power = std::clamp(2.f / (std::max)(alpha * alpha, 1e-4f) - 2.f, 1.f, 256.f);
                     const float strength = 1.f - roughness;
-                    const auto specular = [metallic, strength](float base) { return (cDielectricSpecular + (base - cDielectricSpecular) * metallic) * strength; };
-                    basicEffect->SetSpecularColor(XMVectorSet(specular(drawPrimitiveData.mColor.x), specular(drawPrimitiveData.mColor.y),
-                        specular(drawPrimitiveData.mColor.z), 0.f));
+                    const auto specular = [metallic, strength](float dielectric, float base) { return (dielectric + (base - dielectric) * metallic) * strength; };
+                    const auto &dielectric = drawPrimitiveData.mSpecular;
+                    basicEffect->SetSpecularColor(XMVectorSet(specular(dielectric.x, drawPrimitiveData.mColor.x), specular(dielectric.y, drawPrimitiveData.mColor.y),
+                        specular(dielectric.z, drawPrimitiveData.mColor.z), 0.f));
                     basicEffect->SetSpecularPower(power);
                     basicEffect->SetWorld(world);
                     basicEffect->Apply(commandList);

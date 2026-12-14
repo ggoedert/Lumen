@@ -197,8 +197,17 @@ public:
             const Math::Vector3 emissive = MaterialValue<Math::Vector3>(*material, "emissive", Math::Vector3(0.f, 0.f, 0.f));
             const float metallic = MaterialValue<float>(*material, "metallic", 0.f);
             const float roughness = MaterialValue<float>(*material, "roughness", 1.f);
+            // how much a surface that is no metal reflects seen straight on, glTF's F0 from the index of refraction, colored and scaled by
+            // KHR_materials_specular: ((ior - 1) / (ior + 1))^2 times the specular color, at most 1, times the specular factor
+            const float ior = (std::max)(MaterialValue<float>(*material, "ior", 1.5f), 1.f);
+            const float reflectance = ((ior - 1.f) / (ior + 1.f)) * ((ior - 1.f) / (ior + 1.f));
+            const Math::Vector3 specularColor = MaterialValue<Math::Vector3>(*material, "specularColor", Math::Vector3(1.f, 1.f, 1.f));
+            const float specularFactor = MaterialValue<float>(*material, "specular", 1.f);
+            const Math::Vector3 specular((std::min)(reflectance * specularColor.x, 1.f) * specularFactor, (std::min)(reflectance * specularColor.y, 1.f) * specularFactor,
+                (std::min)(reflectance * specularColor.z, 1.f) * specularFactor);
             engineLock->PostRenderCommand(DrawPrimitive::MakeUniquePtr(mesh->GetMeshId(), shader->GetShaderId(),
-                texture ? texture->GetTextureId() : Id::Invalid, world, color, emissive, static_cast<uint32_t>(subMesh), metallic, roughness, ambient));
+                texture ? texture->GetTextureId() : Id::Invalid, world, color, emissive, static_cast<uint32_t>(subMesh), metallic, roughness, ambient,
+                specular));
         }
     }
 

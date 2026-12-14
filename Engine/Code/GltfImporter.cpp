@@ -790,6 +790,19 @@ Expected<Serialized::Type> GltfImporter::ImportMaterial(const std::filesystem::p
         material.emissive_factor[2] * emissiveStrength });
     setTexture("emissiveTex", material.emissive_texture);
 
+    // how much the surface reflects where it is no metal: the index of refraction of KHR_materials_ior (0, infinite, is beyond the slot and
+    // left out) and the factors of KHR_materials_specular (its textures are not read yet), written only when the material has them
+    if (material.has_ior && (material.ior.ior >= 1.f))
+    {
+        properties["ior"] = material.ior.ior;
+    }
+    if (material.has_specular)
+    {
+        const cgltf_specular &specular = material.specular;
+        properties["specular"] = specular.specular_factor;
+        properties["specularColor"] = Serialized::Type::array({ specular.specular_color_factor[0], specular.specular_color_factor[1], specular.specular_color_factor[2] });
+    }
+
     // alpha, the index of the mode in the choices of the slot (Opaque, Mask, Blend), and the faces
     properties["alphaMode"] = (material.alpha_mode == cgltf_alpha_mode_mask) ? 1 : ((material.alpha_mode == cgltf_alpha_mode_blend) ? 2 : 0);
     properties["alphaCutoff"] = material.alpha_cutoff;

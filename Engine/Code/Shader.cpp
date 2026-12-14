@@ -20,13 +20,17 @@ namespace Lumen::Hidden
     /// names of the alpha modes of the standard shader, those of glTF
     static constexpr const char *cAlphaModes[] = { "Opaque", "Mask", "Blend" };
 
-    /// slots of the standard shader, the core material by its names, every texture is optional, metallic is 0 by default so a new material is not a metal, imported one sets it
+    /// slots of the standard shader, the core material by its names, every texture is optional, metallic is 0 by default so a new material is not a metal, imported one sets it;
+    /// ior, specular and specularColor are those of KHR_materials_ior and KHR_materials_specular, how much a surface that is no metal reflects (4% by default)
     static const Shader::Slot cStandardSlots[] =
     {
         { "baseColor",            Shader::Slot::Kind::Color,   Math::Vector4(1.f, 1.f, 1.f, 1.f) },
         { "baseColorTex",         Shader::Slot::Kind::Texture },
         { "metallic",             Shader::Slot::Kind::Float,   Math::Vector4(0.f), 0.f, 1.f },
         { "roughness",            Shader::Slot::Kind::Float,   Math::Vector4(1.f), 0.f, 1.f },
+        { "ior",                  Shader::Slot::Kind::Float,   Math::Vector4(1.5f), 1.f, 3.f },
+        { "specular",             Shader::Slot::Kind::Float,   Math::Vector4(1.f), 0.f, 1.f },
+        { "specularColor",        Shader::Slot::Kind::Color3,  Math::Vector4(1.f) },
         { "metallicRoughnessTex", Shader::Slot::Kind::Texture },
         { "normalTex",            Shader::Slot::Kind::Texture },
         { "normalScale",          Shader::Slot::Kind::Float,   Math::Vector4(1.f) },

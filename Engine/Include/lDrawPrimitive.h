@@ -22,12 +22,16 @@ namespace Lumen
         OBJECT_TYPEINFO;
 
     public:
+        /// how much light a surface that is no metal reflects seen straight on (F0), the 4% of an index of refraction of 1.5
+        static constexpr Math::Vector3 cDefaultSpecular = Math::Vector3(0.04f, 0.04f, 0.04f);
+
         /// construct unique pointer, the texture may be Id::Invalid, the platform then draws with a white texture of its own
         static DrawPrimitiveUniquePtr MakeUniquePtr(Id::Type meshId, Id::Type shaderId, Id::Type texId, const Math::Matrix44 &world,
             const Math::Vector4 &color = Math::Vector4(1.f, 1.f, 1.f, 1.f), const Math::Vector3 &emissive = Math::Vector3(0.f, 0.f, 0.f), uint32_t subMesh = 0,
-            float metallic = 0.f, float roughness = 1.f, const Math::Vector3 &ambient = Ambient::cDefaultColor)
+            float metallic = 0.f, float roughness = 1.f, const Math::Vector3 &ambient = Ambient::cDefaultColor,
+            const Math::Vector3 &specular = cDefaultSpecular)
         {
-            return DrawPrimitiveUniquePtr(new DrawPrimitive(meshId, shaderId, texId, world, color, emissive, subMesh, metallic, roughness, ambient));
+            return DrawPrimitiveUniquePtr(new DrawPrimitive(meshId, shaderId, texId, world, color, emissive, subMesh, metallic, roughness, ambient, specular));
         };
 
         /// destroys draw primitive
@@ -63,11 +67,15 @@ namespace Lumen
         /// the ambient light of the object, from the ambient volumes at its center
         Math::Vector3 mAmbient;
 
+        /// how much light the surface reflects seen straight on (F0) where it is no metal, from the ior, specular and specularColor of the material
+        Math::Vector3 mSpecular;
+
     private:
         /// constructor
         explicit DrawPrimitive(Id::Type meshId, Id::Type shaderId, Id::Type texId, const Math::Matrix44 &world, const Math::Vector4 &color,
-            const Math::Vector3 &emissive, uint32_t subMesh, float metallic, float roughness, const Math::Vector3 &ambient) :
+            const Math::Vector3 &emissive, uint32_t subMesh, float metallic, float roughness, const Math::Vector3 &ambient,
+            const Math::Vector3 &specular) :
             RenderCommand(Type()), mMeshId(meshId), mShaderId(shaderId), mTexId(texId), mWorld(world), mColor(color), mEmissive(emissive),
-            mSubMesh(subMesh), mMetallic(metallic), mRoughness(roughness), mAmbient(ambient) {}
+            mSubMesh(subMesh), mMetallic(metallic), mRoughness(roughness), mAmbient(ambient), mSpecular(specular) {}
     };
 }
