@@ -98,6 +98,7 @@
                 },
                 "Components": {
                     "Lumen::Light": {
+                        "Intensity": 0.7,
                         "Type": "Directional",
                         "Color": [
                             1.0,
@@ -124,6 +125,7 @@
                 },
                 "Components": {
                     "Lumen::Light": {
+                        "Intensity": 0.3,
                         "Type": "Directional",
                         "Color": [
                             0.9647058844566345,
@@ -150,6 +152,7 @@
                 },
                 "Components": {
                     "Lumen::Light": {
+                        "Intensity": 0.3,
                         "Type": "Directional",
                         "Color": [
                             0.3231373131275177,
@@ -157,6 +160,606 @@
                             0.39372551441192627
                         ]
                     }
+                }
+            }
+        ]
+    },
+    {
+        "Name": "Outside",
+        "Components": {
+            "Lumen::AmbientVolume": {
+                "Shape": 0,
+                "Color": [
+                    0.2,
+                    0.28,
+                    0.4
+                ]
+            }
+        }
+    },
+    {
+        "Name": "House",
+        "Transform": {
+            "Position": [
+                0.0,
+                0.0,
+                16.0
+            ]
+        },
+        "Components": {
+            "Lumen::AmbientVolume": {
+                "Center": [
+                    0.0,
+                    3.0,
+                    0.0
+                ],
+                "Size": [
+                    16.0,
+                    6.0,
+                    20.0
+                ],
+                "Color": [
+                    0.5,
+                    0.35,
+                    0.2
+                ]
+            }
+        },
+        "Children": [
+            {
+                "Name": "Front Floor",
+                "Transform": {
+                    "Position": [
+                        0.0,
+                        0.05,
+                        -5.0
+                    ],
+                    "Scale": [
+                        16.0,
+                        0.1,
+                        10.0
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000006"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "4c4b12d3d1400b73"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {}
+                }
+            },
+            {
+                "Name": "Left Wall",
+                "Transform": {
+                    "Position": [
+                        -8.25,
+                        3.0,
+                        0.0
+                    ],
+                    "Scale": [
+                        0.5,
+                        6.0,
+                        21.0
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000006"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "4c4b12d3d1400b73"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {}
+                }
+            },
+            {
+                "Name": "Right Wall",
+                "Transform": {
+                    "Position": [
+                        8.25,
+                        3.0,
+                        0.0
+                    ],
+                    "Scale": [
+                        0.5,
+                        6.0,
+                        21.0
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000006"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "4c4b12d3d1400b73"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {}
+                }
+            },
+            {
+                "Name": "Back Wall",
+                "Transform": {
+                    "Position": [
+                        0.0,
+                        3.0,
+                        10.25
+                    ],
+                    "Scale": [
+                        17.0,
+                        6.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000006"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "4c4b12d3d1400b73"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {}
+                }
+            },
+            {
+                "Name": "Roof",
+                "Transform": {
+                    "Position": [
+                        0.0,
+                        6.25,
+                        0.0
+                    ],
+                    "Scale": [
+                        17.0,
+                        0.5,
+                        21.0
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000006"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "4c4b12d3d1400b73"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {}
+                }
+            },
+            {
+                "Name": "Front Wall L",
+                "Transform": {
+                    "Position": [
+                        -6.25,
+                        3.0,
+                        -10.25
+                    ],
+                    "Scale": [
+                        4.5,
+                        6.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000006"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "4c4b12d3d1400b73"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {}
+                }
+            },
+            {
+                "Name": "Front Wall R",
+                "Transform": {
+                    "Position": [
+                        6.25,
+                        3.0,
+                        -10.25
+                    ],
+                    "Scale": [
+                        4.5,
+                        6.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000006"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "4c4b12d3d1400b73"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {}
+                }
+            },
+            {
+                "Name": "Front Lintel",
+                "Transform": {
+                    "Position": [
+                        0.0,
+                        5.5,
+                        -10.25
+                    ],
+                    "Scale": [
+                        8.0,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000006"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "4c4b12d3d1400b73"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {}
+                }
+            },
+            {
+                "Name": "Partition L",
+                "Transform": {
+                    "Position": [
+                        -5.5,
+                        3.0,
+                        0.0
+                    ],
+                    "Scale": [
+                        5.0,
+                        6.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000006"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "4c4b12d3d1400b73"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {}
+                }
+            },
+            {
+                "Name": "Partition R",
+                "Transform": {
+                    "Position": [
+                        5.5,
+                        3.0,
+                        0.0
+                    ],
+                    "Scale": [
+                        5.0,
+                        6.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000006"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "4c4b12d3d1400b73"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {}
+                }
+            },
+            {
+                "Name": "Partition Lintel",
+                "Transform": {
+                    "Position": [
+                        0.0,
+                        5.5,
+                        0.0
+                    ],
+                    "Scale": [
+                        6.0,
+                        1.0,
+                        0.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000006"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "4c4b12d3d1400b73"
+                        ]
+                    },
+                    "Lumen::BoxCollider": {}
+                }
+            },
+            {
+                "Name": "Back Room",
+                "Transform": {
+                    "Position": [
+                        0.0,
+                        0.0,
+                        5.0
+                    ]
+                },
+                "Components": {
+                    "Lumen::AmbientVolume": {
+                        "Center": [
+                            0.0,
+                            3.0,
+                            0.0
+                        ],
+                        "Size": [
+                            16.0,
+                            6.0,
+                            10.0
+                        ],
+                        "Color": [
+                            0.15,
+                            0.2,
+                            0.45
+                        ]
+                    }
+                },
+                "Children": [
+                    {
+                        "Name": "Back Floor",
+                        "Transform": {
+                            "Position": [
+                                0.0,
+                                0.05,
+                                0.0
+                            ],
+                            "Scale": [
+                                16.0,
+                                0.1,
+                                10.0
+                            ]
+                        },
+                        "Components": {
+                            "Lumen::Geometry": {
+                                "Mesh": "0000000000000006"
+                            },
+                            "Lumen::Renderer": {
+                                "Materials": [
+                                    "4c4b12d3d1400b73"
+                                ]
+                            },
+                            "Lumen::BoxCollider": {}
+                        }
+                    },
+                    {
+                        "Name": "Candle",
+                        "Transform": {
+                            "Position": [
+                                5.0,
+                                1.0,
+                                3.0
+                            ]
+                        },
+                        "Components": {
+                            "Lumen::AmbientVolume": {
+                                "Shape": 2,
+                                "Radius": 2.5,
+                                "Color": [
+                                    1.0,
+                                    0.6,
+                                    0.25
+                                ],
+                                "Intensity": 1.5,
+                                "BlendDistance": 1.5
+                            }
+                        },
+                        "Children": [
+                            {
+                                "Name": "Wax",
+                                "Transform": {
+                                    "Position": [
+                                        0.0,
+                                        -0.4,
+                                        0.0
+                                    ],
+                                    "Scale": [
+                                        0.4,
+                                        0.5,
+                                        0.4
+                                    ]
+                                },
+                                "Components": {
+                                    "Lumen::Geometry": {
+                                        "Mesh": "0000000000000008"
+                                    },
+                                    "Lumen::Renderer": {
+                                        "Materials": [
+                                            "7b324d5a2e4840b4"
+                                        ]
+                                    },
+                                    "Lumen::CapsuleCollider": {}
+                                }
+                            },
+                            {
+                                "Name": "Flame",
+                                "Transform": {
+                                    "Position": [
+                                        0.0,
+                                        0.25,
+                                        0.0
+                                    ],
+                                    "Scale": [
+                                        0.2,
+                                        0.3,
+                                        0.2
+                                    ]
+                                },
+                                "Components": {
+                                    "Lumen::Geometry": {
+                                        "Mesh": "0000000000000001"
+                                    },
+                                    "Lumen::Renderer": {
+                                        "Materials": [
+                                            "7b324d5a2e4840b4"
+                                        ]
+                                    }
+                                }
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "Name": "Probes",
+        "Children": [
+            {
+                "Name": "Probe 1",
+                "Transform": {
+                    "Position": [
+                        4.0,
+                        0.5,
+                        -3.0
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000001"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "0000000000000004"
+                        ]
+                    },
+                    "Lumen::SphereCollider": {},
+                    "Lumen::Rigidbody": {}
+                }
+            },
+            {
+                "Name": "Probe 2",
+                "Transform": {
+                    "Position": [
+                        -3.0,
+                        0.6,
+                        10.0
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000001"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "0000000000000004"
+                        ]
+                    },
+                    "Lumen::SphereCollider": {},
+                    "Lumen::Rigidbody": {}
+                }
+            },
+            {
+                "Name": "Probe 3",
+                "Transform": {
+                    "Position": [
+                        3.0,
+                        0.6,
+                        12.0
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000001"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "0000000000000004"
+                        ]
+                    },
+                    "Lumen::SphereCollider": {},
+                    "Lumen::Rigidbody": {}
+                }
+            },
+            {
+                "Name": "Probe 4",
+                "Transform": {
+                    "Position": [
+                        -4.0,
+                        0.6,
+                        20.0
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000001"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "0000000000000004"
+                        ]
+                    },
+                    "Lumen::SphereCollider": {},
+                    "Lumen::Rigidbody": {}
+                }
+            },
+            {
+                "Name": "Probe 5",
+                "Transform": {
+                    "Position": [
+                        0.0,
+                        0.6,
+                        23.0
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000001"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "0000000000000004"
+                        ]
+                    },
+                    "Lumen::SphereCollider": {},
+                    "Lumen::Rigidbody": {}
+                }
+            },
+            {
+                "Name": "Probe 6",
+                "Transform": {
+                    "Position": [
+                        3.5,
+                        0.6,
+                        22.5
+                    ]
+                },
+                "Components": {
+                    "Lumen::Geometry": {
+                        "Mesh": "0000000000000001"
+                    },
+                    "Lumen::Renderer": {
+                        "Materials": [
+                            "0000000000000004"
+                        ]
+                    },
+                    "Lumen::SphereCollider": {},
+                    "Lumen::Rigidbody": {}
                 }
             }
         ]

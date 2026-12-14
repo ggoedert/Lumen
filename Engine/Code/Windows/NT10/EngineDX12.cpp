@@ -196,9 +196,6 @@ namespace Lumen::Windows::NT10
         static constexpr int cReservedDescriptors = 0;
 #endif
 
-        /// light every surface gets, from no direction, the faint blue of the light rig of DirectXTK, a scene without lights is dark but not black
-        static constexpr Math::Vector3 cAmbientLight = Math::Vector3(0.05333332f, 0.09882354f, 0.1819608f);
-
         /// how much light a surface that is no metal reflects as its highlight, the 4% of glTF's dielectrics
         static constexpr float cDielectricSpecular = 0.04f;
 
@@ -904,6 +901,7 @@ namespace Lumen::Windows::NT10
                     basicEffect->SetTexture(mResourceDescriptors->GetGpuHandle(textureIndex), mStates->AnisotropicWrap());
                     basicEffect->SetDiffuseColor(XMVectorSet(drawPrimitiveData.mColor.x, drawPrimitiveData.mColor.y, drawPrimitiveData.mColor.z, 1.f));
                     basicEffect->SetEmissiveColor(XMVectorSet(drawPrimitiveData.mEmissive.x, drawPrimitiveData.mEmissive.y, drawPrimitiveData.mEmissive.z, 0.f));
+                    basicEffect->SetAmbientLightColor(XMVectorSet(drawPrimitiveData.mAmbient.x, drawPrimitiveData.mAmbient.y, drawPrimitiveData.mAmbient.z, 0.f));
 
                     // the highlight of the material: sharper the smoother it is (the Blinn-Phong power that matches the roughness), white for a
                     // dielectric and the base color for a metal, fading out as the surface gets rough
@@ -1437,10 +1435,9 @@ namespace Lumen::Windows::NT10
                 bool nIsStandard = shaderPtr->Name() == Shader::cStandardName; //@REVIEW@ FIXME: detected shader
             }
 
-            // lit per pixel by the lights of the scene only, every light off until a frame posts one, and the ambient light of the scene
+            // lit per pixel by the lights of the scene only, every light off until a frame posts one; the ambient light is set for each draw
             shaderData->mEffect = std::make_unique<BasicEffect>(device, EffectFlags::PerPixelLighting | EffectFlags::Texture, pd);
             BasicEffect *basicEffect = static_cast<BasicEffect *>(shaderData->mEffect.get());
-            basicEffect->SetAmbientLightColor(XMVectorSet(cAmbientLight.x, cAmbientLight.y, cAmbientLight.z, 0.f));
             for (int light = 0; light < BasicEffect::MaxDirectionalLights; light++)
             {
                 basicEffect->SetLightEnabled(light, false);

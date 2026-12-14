@@ -151,21 +151,21 @@ namespace Lumen::Physics::Hidden
     }
 
     /// make the shape of a collider, scaled
-    static JPH::ShapeRefC MakeShape(const ColliderShape &shape, const Math::Vector3 &scale)
+    static JPH::ShapeRefC MakeShape(const Shape &shape, const Math::Vector3 &scale)
     {
         switch (shape.mKind)
         {
-        case ColliderShape::Kind::Box:
+        case Shape::Kind::Box:
         {
             const JPH::Vec3 halfExtent((std::max)(std::abs(shape.mSize.x * scale.x) * 0.5f, cMinShapeSize),
                 (std::max)(std::abs(shape.mSize.y * scale.y) * 0.5f, cMinShapeSize), (std::max)(std::abs(shape.mSize.z * scale.z) * 0.5f, cMinShapeSize));
             return new JPH::BoxShape(halfExtent, (std::min)(JPH::cDefaultConvexRadius, halfExtent.ReduceMin()));
         }
 
-        case ColliderShape::Kind::Sphere:
+        case Shape::Kind::Sphere:
             return new JPH::SphereShape((std::max)(shape.mRadius * (std::max)({ scale.x, scale.y, scale.z }), cMinShapeSize));
 
-        case ColliderShape::Kind::Capsule:
+        case Shape::Kind::Capsule:
         {
             // a capsule whose height is not above its diameter is a sphere
             const float radius = (std::max)(shape.mRadius * (std::max)(scale.x, scale.z), cMinShapeSize);
@@ -176,6 +176,9 @@ namespace Lumen::Physics::Hidden
             }
             return new JPH::CapsuleShape(halfHeight, radius);
         }
+
+        case Shape::Kind::Infinite:
+            break;
         }
         return nullptr;
     }
@@ -327,7 +330,7 @@ void World::Sync(const std::vector<EntityPtr> &entities, float deltaTime)
         BodyKey key;
         for (const ColliderPtr &collider : colliders)
         {
-            const ColliderShape shape = collider->GetShape();
+            const Shape shape = collider->GetShape();
             key.mComponents.push_back(collider.get());
             key.mValues.insert(key.mValues.end(), { static_cast<float>(shape.mKind), shape.mCenter.x, shape.mCenter.y, shape.mCenter.z, shape.mSize.x,
                 shape.mSize.y, shape.mSize.z, shape.mRadius, shape.mHeight });
@@ -677,7 +680,7 @@ bool World::MakeBody(const EntityPtr &entity, const std::vector<ColliderPtr> &co
     JPH::StaticCompoundShapeSettings compound;
     for (const ColliderPtr &collider : colliders)
     {
-        const ColliderShape colliderShape = collider->GetShape();
+        const Shape colliderShape = collider->GetShape();
         const JPH::ShapeRefC part = Hidden::MakeShape(colliderShape, scale);
         const JPH::Vec3 center(colliderShape.mCenter.x * scale.x, colliderShape.mCenter.y * scale.y, colliderShape.mCenter.z * scale.z);
         if (colliders.size() > 1)

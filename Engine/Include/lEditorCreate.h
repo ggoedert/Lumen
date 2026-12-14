@@ -37,6 +37,7 @@ namespace Lumen
             DirectionalLight, ///< a directional light, turned down
             PointLight,       ///< a point light
             SpotLight,        ///< a spot light
+            AmbientVolume,    ///< an ambient volume, a box with an ambient light of its own
             Camera            ///< a camera, back from the origin and looking at it
         };
 

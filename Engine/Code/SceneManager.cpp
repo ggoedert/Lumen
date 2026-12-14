@@ -11,6 +11,7 @@
 #include "lLight.h"
 #include "lRenderer.h"
 #include "lRigidbody.h"
+#include "lAmbientVolume.h"
 
 /// \cond
 #include <algorithm>
@@ -71,7 +72,7 @@ void SceneManager::Initialize()
     const std::pair<HashType, std::string_view> engineComponents[] = {
         { Camera::Type(), Camera::Name() }, { Geometry::Type(), Geometry::Name() }, { Light::Type(), Light::Name() }, { Renderer::Type(), Renderer::Name() },
         { Rigidbody::Type(), Rigidbody::Name() }, { BoxCollider::Type(), BoxCollider::Name() }, { SphereCollider::Type(), SphereCollider::Name() },
-        { CapsuleCollider::Type(), CapsuleCollider::Name() } };
+        { CapsuleCollider::Type(), CapsuleCollider::Name() }, { AmbientVolume::Type(), AmbientVolume::Name() } };
     for (const auto &[type, name] : engineComponents)
     {
         L_CHECK_MSG(makers.contains(type), "Component type '{}' has no maker", name);

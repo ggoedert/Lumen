@@ -19,6 +19,7 @@
 #include "lDrawLines.h"
 #include "lDrawSprites.h"
 #include "lCamera.h"
+#include "lAmbientVolume.h"
 #include "lCollider.h"
 #include "lLight.h"
 #include "lGeometry.h"
@@ -135,7 +136,7 @@ public:
             {
                 RunGrid(*engine, projection);
                 RunSelectedLight(*engine, projection);
-                RunSelectedColliders(*engine);
+                RunSelectedShapes(*engine);
                 RunIcons(*engine);
                 mGizmo->Run(projection, mSelectedEntity.lock(), *mTools, hovered && !mFlying && !mPanning);
                 RunPick(projection, hovered);
@@ -959,10 +960,73 @@ private:
         }
     }
 
-    /// draw the colliders of the selected entity, drawn in the view of the panel with the scene, dimmer where an object is in front of them, with the
-    /// sizes the physics world gives their shapes: a box scaled along each axis of the entity, a sphere by the largest scale, a capsule by the largest
-    /// scale across and the scale along Y
-    void RunSelectedColliders(Engine &engine)
+    /// add the points of the lines of a shape placed in the world, grown by a distance: the twelve edges of a box, three circles of a sphere, the circles,
+    /// sides and caps of a capsule; everywhere has no lines
+    static void AddShapeLines(std::vector<Math::Vector3> &points, const PlacedShape &shape, float grow)
+    {
+        const Math::Vector3 &right = shape.mAxes[0];
+        const Math::Vector3 &up = shape.mAxes[1];
+        const Math::Vector3 &forward = shape.mAxes[2];
+        const Math::Vector3 &center = shape.mCenter;
+        switch (shape.mKind)
+        {
+        case Shape::Kind::Box:
+        {
+            // the twelve edges, each from a corner along one axis
+            const Math::Vector3 axes[3] = { right * (shape.mHalfSize.x + grow), up * (shape.mHalfSize.y + grow), forward * (shape.mHalfSize.z + grow) };
+            for (size_t axis = 0; axis < 3; axis++)
+            {
+                const Math::Vector3 &other1 = axes[(axis + 1) % 3];
+                const Math::Vector3 &other2 = axes[(axis + 2) % 3];
+                const float signs[4][2] = { { 1.f, 1.f }, { 1.f, -1.f }, { -1.f, 1.f }, { -1.f, -1.f } };
+                for (const auto &sign : signs)
+                {
+                    const Math::Vector3 middle = center + other1 * sign[0] + other2 * sign[1];
+                    points.push_back(middle - axes[axis]);
+                    points.push_back(middle + axes[axis]);
+                }
+            }
+            break;
+        }
+
+        case Shape::Kind::Sphere:
+        {
+            const float radius = shape.mRadius + grow;
+            AddCircle(points, center, right, up, radius);
+            AddCircle(points, center, up, forward, radius);
+            AddCircle(points, center, forward, right, radius);
+            break;
+        }
+
+        case Shape::Kind::Capsule:
+        {
+            // the circles at the ends of the cylinder, four lines between them, and the half circles of the caps; a capsule not above its diameter is a sphere
+            const float radius = shape.mRadius + grow;
+            const Math::Vector3 top = center + up * shape.mHalfHeight;
+            const Math::Vector3 bottom = center - up * shape.mHalfHeight;
+            AddCircle(points, top, right, forward, radius);
+            AddCircle(points, bottom, right, forward, radius);
+            for (const Math::Vector3 &side : { right, right * -1.f, forward, forward * -1.f })
+            {
+                points.push_back(top + side * radius);
+                points.push_back(bottom + side * radius);
+            }
+            AddArc(points, top, right, up, radius, 0.f, Math::PI);
+            AddArc(points, top, forward, up, radius, 0.f, Math::PI);
+            AddArc(points, bottom, right, up, radius, Math::PI, 2.f * Math::PI);
+            AddArc(points, bottom, forward, up, radius, Math::PI, 2.f * Math::PI);
+            break;
+        }
+
+        case Shape::Kind::Infinite:
+            break;
+        }
+    }
+
+    /// draw the colliders and the ambient volumes of the selected entity, drawn in the view of the panel with the scene, dimmer where an object is in
+    /// front of them, with the sizes the physics world gives their shapes: a box scaled along each axis of the entity, a sphere by the largest scale, a
+    /// capsule by the largest scale across and the scale along Y; a volume also draws its shape grown by its blend distance, dimmer, where it fades out
+    void RunSelectedShapes(Engine &engine)
     {
         EntityPtr entity = mSelectedEntity.lock();
         TransformPtr transform = entity ? entity->Transform().lock() : nullptr;
@@ -972,82 +1036,43 @@ private:
         }
         Math::Matrix44 world;
         transform->GetWorldMatrix(world);
-        const Math::Vector3 scale(world.Row3(0).Length(), world.Row3(1).Length(), world.Row3(2).Length());
-        Math::Vector3 right = world.Row3(0);
-        Math::Vector3 up = world.Row3(1);
-        Math::Vector3 forward = world.Row3(2);
-        if (!right.Normalize() || !up.Normalize() || !forward.Normalize())
-        {
-            return;
-        }
-        const Math::Vector3 origin = world.Row3(3);
 
-        std::vector<Math::Vector3> points;
+        std::vector<Math::Vector3> colliderPoints;
+        std::vector<Math::Vector3> volumePoints;
+        std::vector<Math::Vector3> blendPoints;
         for (const ComponentWeakPtr &componentWeak : entity->GetAllComponents())
         {
             ComponentPtr component = componentWeak.lock();
-            if (!component || !Collider::IsCollider(*component))
+            if (!component)
             {
                 continue;
             }
-            const ColliderShape shape = std::static_pointer_cast<Collider>(component)->GetShape();
-            const Math::Vector3 center = origin + right * (shape.mCenter.x * scale.x) + up * (shape.mCenter.y * scale.y) + forward * (shape.mCenter.z * scale.z);
-            switch (shape.mKind)
+            if (Collider::IsCollider(*component))
             {
-            case ColliderShape::Kind::Box:
+                AddShapeLines(colliderPoints, std::static_pointer_cast<Collider>(component)->GetShape().Place(world), 0.f);
+            }
+            else if (component->Type() == AmbientVolume::Type())
             {
-                // the twelve edges, each from a corner along one axis
-                const Math::Vector3 axes[3] = { right * (std::abs(shape.mSize.x * scale.x) * 0.5f), up * (std::abs(shape.mSize.y * scale.y) * 0.5f),
-                    forward * (std::abs(shape.mSize.z * scale.z) * 0.5f) };
-                for (size_t axis = 0; axis < 3; axis++)
+                const AmbientVolume &volume = *std::static_pointer_cast<AmbientVolume>(component);
+                const PlacedShape placed = volume.GetShape().Place(world);
+                AddShapeLines(volumePoints, placed, 0.f);
+                if (volume.mBlendDistance > 0.f)
                 {
-                    const Math::Vector3 &other1 = axes[(axis + 1) % 3];
-                    const Math::Vector3 &other2 = axes[(axis + 2) % 3];
-                    const float signs[4][2] = { { 1.f, 1.f }, { 1.f, -1.f }, { -1.f, 1.f }, { -1.f, -1.f } };
-                    for (const auto &sign : signs)
-                    {
-                        const Math::Vector3 middle = center + other1 * sign[0] + other2 * sign[1];
-                        points.push_back(middle - axes[axis]);
-                        points.push_back(middle + axes[axis]);
-                    }
+                    AddShapeLines(blendPoints, placed, volume.mBlendDistance);
                 }
-                break;
-            }
-
-            case ColliderShape::Kind::Sphere:
-            {
-                const float radius = shape.mRadius * (std::max)({ scale.x, scale.y, scale.z });
-                AddCircle(points, center, right, up, radius);
-                AddCircle(points, center, up, forward, radius);
-                AddCircle(points, center, forward, right, radius);
-                break;
-            }
-
-            case ColliderShape::Kind::Capsule:
-            {
-                // the circles at the ends of the cylinder, four lines between them, and the half circles of the caps; a capsule not above its diameter is a sphere
-                const float radius = shape.mRadius * (std::max)(scale.x, scale.z);
-                const float halfHeight = (std::max)(shape.mHeight * scale.y * 0.5f - radius, 0.f);
-                const Math::Vector3 top = center + up * halfHeight;
-                const Math::Vector3 bottom = center - up * halfHeight;
-                AddCircle(points, top, right, forward, radius);
-                AddCircle(points, bottom, right, forward, radius);
-                for (const Math::Vector3 &side : { right, right * -1.f, forward, forward * -1.f })
-                {
-                    points.push_back(top + side * radius);
-                    points.push_back(bottom + side * radius);
-                }
-                AddArc(points, top, right, up, radius, 0.f, Math::PI);
-                AddArc(points, top, forward, up, radius, 0.f, Math::PI);
-                AddArc(points, bottom, right, up, radius, Math::PI, 2.f * Math::PI);
-                AddArc(points, bottom, forward, up, radius, Math::PI, 2.f * Math::PI);
-                break;
-            }
             }
         }
-        if (!points.empty())
+        if (!colliderPoints.empty())
         {
-            engine.PostRenderCommand(DrawLines::MakeUniquePtr(mViewId, std::move(points), DrawMode::All, sColliderDrawColor, sColliderDrawHiddenColor));
+            engine.PostRenderCommand(DrawLines::MakeUniquePtr(mViewId, std::move(colliderPoints), DrawMode::All, sColliderDrawColor, sColliderDrawHiddenColor));
+        }
+        if (!volumePoints.empty())
+        {
+            engine.PostRenderCommand(DrawLines::MakeUniquePtr(mViewId, std::move(volumePoints), DrawMode::All, sVolumeDrawColor, sVolumeDrawHiddenColor));
+        }
+        if (!blendPoints.empty())
+        {
+            engine.PostRenderCommand(DrawLines::MakeUniquePtr(mViewId, std::move(blendPoints), DrawMode::All, sVolumeBlendDrawColor, sVolumeDrawHiddenColor));
         }
     }
 
@@ -1312,6 +1337,15 @@ private:
 
     /// hidden draw color of the colliders of the selected entity, its alpha blends it with the object in front of it
     inline static const Math::Vector4 sColliderDrawHiddenColor = Math::Vector4(145.f / 255.f, 244.f / 255.f, 139.f / 255.f, 0.1f);
+
+    /// draw color of the shape of the ambient volumes of the selected entity
+    inline static const Math::Vector4 sVolumeDrawColor = Math::Vector4(1.f, 0.78f, 0.35f, 1.f);
+
+    /// draw color of the shape of the ambient volumes of the selected entity grown by their blend distance, where they fade out
+    inline static const Math::Vector4 sVolumeBlendDrawColor = Math::Vector4(1.f, 0.78f, 0.35f, 0.35f);
+
+    /// hidden draw color of the ambient volumes of the selected entity, its alpha blends it with the object in front of it
+    inline static const Math::Vector4 sVolumeDrawHiddenColor = Math::Vector4(1.f, 0.78f, 0.35f, 0.08f);
 
     /// size of the shape of a directional light, and of a point or a spot light without range, in font sizes
     inline static constexpr float sLightShapeSize = 3.f;

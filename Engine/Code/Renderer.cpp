@@ -5,6 +5,7 @@
 //==============================================================================================================================================================================
 
 #include "lRenderer.h"
+#include "lAmbient.h"
 #include "lMaterial.h"
 #include "lGeometry.h"
 #include "lShader.h"
@@ -169,6 +170,12 @@ public:
 
         Math::Matrix44 world;
         entity->Transform().lock()->GetWorldMatrix(world);
+
+        // the ambient light of the object, the one at the center of the box of its mesh in the world, the same for all its sub-meshes
+        const Math::Bounds &bounds = mesh->GetBounds();
+        const Math::Vector3 localCenter = bounds.IsEmpty() ? Math::Vector3(0.f, 0.f, 0.f) : bounds.Center();
+        const Math::Vector3 ambient = Ambient::Sample(world.Row3(3) + world.Row3(0) * localCenter.x + world.Row3(1) * localCenter.y + world.Row3(2) * localCenter.z);
+
         const size_t subMeshCount = mesh->SubMeshCount();
         for (size_t subMesh = 0; subMesh < subMeshCount; subMesh++)
         {
@@ -191,7 +198,7 @@ public:
             const float metallic = MaterialValue<float>(*material, "metallic", 0.f);
             const float roughness = MaterialValue<float>(*material, "roughness", 1.f);
             engineLock->PostRenderCommand(DrawPrimitive::MakeUniquePtr(mesh->GetMeshId(), shader->GetShaderId(),
-                texture ? texture->GetTextureId() : Id::Invalid, world, color, emissive, static_cast<uint32_t>(subMesh), metallic, roughness));
+                texture ? texture->GetTextureId() : Id::Invalid, world, color, emissive, static_cast<uint32_t>(subMesh), metallic, roughness, ambient));
         }
     }
 

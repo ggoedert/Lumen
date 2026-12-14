@@ -9,6 +9,7 @@
 #include "lAssetManager.h"
 #include "lEntity.h"
 #include "lSceneManager.h"
+#include "lAmbient.h"
 #include "PhysicsWorld.h"
 
 /// \cond
@@ -195,6 +196,8 @@ public:
     /// run the entities, then draw them, so an entity moved by another one is drawn where it is now
     void Run()
     {
+        // the ambient volumes add themselves as they run, and the renderers sample them as they draw
+        Ambient::BeginFrame();
         ForEachEntity([](Lumen::Entity &entity) { entity.Run(); });
         ForEachEntity([](Lumen::Entity &entity) { entity.Render(); });
     }

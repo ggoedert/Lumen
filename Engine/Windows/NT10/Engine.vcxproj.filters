@@ -194,6 +194,15 @@
     <ClInclude Include="..\..\Include\lCollider.h">
       <Filter>Header Files\Components</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Include\lAmbientVolume.h">
+      <Filter>Header Files\Components</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Include\lAmbient.h">
+      <Filter>Header Files\System</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Include\lShape.h">
+      <Filter>Header Files\Utils</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Include\lRigidbody.h">
       <Filter>Header Files\Components</Filter>
     </ClInclude>
@@ -492,6 +501,15 @@
     </ClCompile>
     <ClCompile Include="..\..\Code\Collider.cpp">
       <Filter>Source Files\Components</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Code\AmbientVolume.cpp">
+      <Filter>Source Files\Components</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Code\Ambient.cpp">
+      <Filter>Source Files\Systems</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Code\Shape.cpp">
+      <Filter>Source Files\Utils</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Code\Rigidbody.cpp">
       <Filter>Source Files\Components</Filter>

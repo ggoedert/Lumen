@@ -374,6 +374,9 @@
     <ClInclude Include="..\..\Include\lSceneManager.h" />
     <ClInclude Include="..\..\Include\lInput.h" />
     <ClInclude Include="..\..\Include\lCollider.h" />
+    <ClInclude Include="..\..\Include\lAmbientVolume.h" />
+    <ClInclude Include="..\..\Include\lAmbient.h" />
+    <ClInclude Include="..\..\Include\lShape.h" />
     <ClInclude Include="..\..\Include\lJoltLib.h" />
     <ClInclude Include="..\..\Include\lPhysics.h" />
     <ClInclude Include="..\..\Include\lRigidbody.h" />
@@ -452,6 +455,9 @@
     <ClCompile Include="..\..\Code\SceneManager.cpp" />
     <ClCompile Include="..\..\Code\Input.cpp" />
     <ClCompile Include="..\..\Code\Collider.cpp" />
+    <ClCompile Include="..\..\Code\AmbientVolume.cpp" />
+    <ClCompile Include="..\..\Code\Ambient.cpp" />
+    <ClCompile Include="..\..\Code\Shape.cpp" />
     <ClCompile Include="..\..\Code\Physics.cpp" />
     <ClCompile Include="..\..\Code\Rigidbody.cpp" />
     <ClCompile Include="..\..\Code\SerializedData.cpp" />

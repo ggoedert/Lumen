@@ -5,6 +5,7 @@
 //==============================================================================================================================================================================
 #pragma once
 
+#include "lAmbient.h"
 #include "lId.h"
 #include "lMath.h"
 #include "lRenderCommand.h"
@@ -24,9 +25,9 @@ namespace Lumen
         /// construct unique pointer, the texture may be Id::Invalid, the platform then draws with a white texture of its own
         static DrawPrimitiveUniquePtr MakeUniquePtr(Id::Type meshId, Id::Type shaderId, Id::Type texId, const Math::Matrix44 &world,
             const Math::Vector4 &color = Math::Vector4(1.f, 1.f, 1.f, 1.f), const Math::Vector3 &emissive = Math::Vector3(0.f, 0.f, 0.f), uint32_t subMesh = 0,
-            float metallic = 0.f, float roughness = 1.f)
+            float metallic = 0.f, float roughness = 1.f, const Math::Vector3 &ambient = Ambient::cDefaultColor)
         {
-            return DrawPrimitiveUniquePtr(new DrawPrimitive(meshId, shaderId, texId, world, color, emissive, subMesh, metallic, roughness));
+            return DrawPrimitiveUniquePtr(new DrawPrimitive(meshId, shaderId, texId, world, color, emissive, subMesh, metallic, roughness, ambient));
         };
 
         /// destroys draw primitive
@@ -59,11 +60,14 @@ namespace Lumen
         /// how rough the surface is, 0 (a mirror) to 1, the roughness of the material
         float mRoughness;
 
+        /// the ambient light of the object, from the ambient volumes at its center
+        Math::Vector3 mAmbient;
+
     private:
         /// constructor
         explicit DrawPrimitive(Id::Type meshId, Id::Type shaderId, Id::Type texId, const Math::Matrix44 &world, const Math::Vector4 &color,
-            const Math::Vector3 &emissive, uint32_t subMesh, float metallic, float roughness) :
+            const Math::Vector3 &emissive, uint32_t subMesh, float metallic, float roughness, const Math::Vector3 &ambient) :
             RenderCommand(Type()), mMeshId(meshId), mShaderId(shaderId), mTexId(texId), mWorld(world), mColor(color), mEmissive(emissive),
-            mSubMesh(subMesh), mMetallic(metallic), mRoughness(roughness) {}
+            mSubMesh(subMesh), mMetallic(metallic), mRoughness(roughness), mAmbient(ambient) {}
     };
 }

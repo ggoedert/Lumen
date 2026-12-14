@@ -34,9 +34,9 @@ ComponentPtr BoxCollider::MakePtr(const EngineWeakPtr &engine, const EntityWeakP
 }
 
 /// the shape of the collider
-ColliderShape BoxCollider::GetShape() const
+Shape BoxCollider::GetShape() const
 {
-    return ColliderShape { .mKind = ColliderShape::Kind::Box, .mCenter = mCenter, .mSize = mSize };
+    return Shape { .mKind = Shape::Kind::Box, .mCenter = mCenter, .mSize = mSize };
 }
 
 //==============================================================================================================================================================================
@@ -51,9 +51,9 @@ ComponentPtr SphereCollider::MakePtr(const EngineWeakPtr &engine, const EntityWe
 }
 
 /// the shape of the collider
-ColliderShape SphereCollider::GetShape() const
+Shape SphereCollider::GetShape() const
 {
-    return ColliderShape { .mKind = ColliderShape::Kind::Sphere, .mCenter = mCenter, .mRadius = mRadius };
+    return Shape { .mKind = Shape::Kind::Sphere, .mCenter = mCenter, .mRadius = mRadius };
 }
 
 //==============================================================================================================================================================================
@@ -68,7 +68,7 @@ ComponentPtr CapsuleCollider::MakePtr(const EngineWeakPtr &engine, const EntityW
 }
 
 /// the shape of the collider
-ColliderShape CapsuleCollider::GetShape() const
+Shape CapsuleCollider::GetShape() const
 {
-    return ColliderShape { .mKind = ColliderShape::Kind::Capsule, .mCenter = mCenter, .mRadius = mRadius, .mHeight = mHeight };
+    return Shape { .mKind = Shape::Kind::Capsule, .mCenter = mCenter, .mRadius = mRadius, .mHeight = mHeight };
 }

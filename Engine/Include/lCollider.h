@@ -7,6 +7,7 @@
 
 #include "lComponent.h"
 #include "lMath.h"
+#include "lShape.h"
 
 /// Lumen namespace
 namespace Lumen
@@ -20,28 +21,6 @@ namespace Lumen
     CLASS_PTR_DEF(CapsuleCollider);
     CLASS_WEAK_PTR_DEF(CapsuleCollider);
 
-    /// the shape of a collider, in the space of its entity, before the scale of the entity
-    struct ColliderShape
-    {
-        /// the kind of a shape
-        enum class Kind { Box, Sphere, Capsule };
-
-        /// the kind
-        Kind mKind = Kind::Box;
-
-        /// the center, from the origin of the entity
-        Math::Vector3 mCenter;
-
-        /// the size of a box
-        Math::Vector3 mSize;
-
-        /// the radius of a sphere or a capsule
-        float mRadius = 0.f;
-
-        /// the height of a capsule from end to end, along Y
-        float mHeight = 0.f;
-    };
-
     /// Collider class, shape of its entity's physics body (static without a Rigidbody), uses entity world scale
     class Collider : public Component
     {
@@ -53,7 +32,7 @@ namespace Lumen
         [[nodiscard]] static bool IsCollider(const Lumen::Component &component);
 
         /// the shape of the collider
-        [[nodiscard]] virtual ColliderShape GetShape() const = 0;
+        [[nodiscard]] virtual Shape GetShape() const = 0;
 
         /// the center of the shape, from the origin of the entity
         Property<Math::Vector3> mCenter { *this, "Center", Math::Vector3(0.f, 0.f, 0.f) };
@@ -75,7 +54,7 @@ namespace Lumen
         static ComponentPtr MakePtr(const EngineWeakPtr &engine, const EntityWeakPtr &entity);
 
         /// the shape of the collider
-        [[nodiscard]] ColliderShape GetShape() const override;
+        [[nodiscard]] Shape GetShape() const override;
 
         /// the size of the box, the cube of the Create menu is 1
         Property<Math::Vector3> mSize { *this, "Size", Math::Vector3(1.f, 1.f, 1.f) };
@@ -97,7 +76,7 @@ namespace Lumen
         static ComponentPtr MakePtr(const EngineWeakPtr &engine, const EntityWeakPtr &entity);
 
         /// the shape of the collider
-        [[nodiscard]] ColliderShape GetShape() const override;
+        [[nodiscard]] Shape GetShape() const override;
 
         /// the radius of the sphere, the sphere of the Create menu is 0.5
         Property<float> mRadius { *this, "Radius", 0.5f, { .mMin = 0.f, .mMax = 1000.f } };
@@ -119,7 +98,7 @@ namespace Lumen
         static ComponentPtr MakePtr(const EngineWeakPtr &engine, const EntityWeakPtr &entity);
 
         /// the shape of the collider
-        [[nodiscard]] ColliderShape GetShape() const override;
+        [[nodiscard]] Shape GetShape() const override;
 
         /// the radius of the capsule, the capsule of the Create menu is 0.5
         Property<float> mRadius { *this, "Radius", 0.5f, { .mMin = 0.f, .mMax = 1000.f } };

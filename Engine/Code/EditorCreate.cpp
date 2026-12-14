@@ -14,6 +14,7 @@
 #include "lEntity.h"
 #include "lGeometry.h"
 #include "lLight.h"
+#include "lAmbientVolume.h"
 #include "lMesh.h"
 #include "lRenderer.h"
 #include "lScene.h"
@@ -131,7 +132,8 @@ EditorCreate::Kind EditorCreate::RunMenu()
     if (ImGui::BeginMenu("Light"))
     {
         static constexpr std::pair<const char *, Kind> sLights[] = {
-            { "Directional Light", Kind::DirectionalLight }, { "Point Light", Kind::PointLight }, { "Spot Light", Kind::SpotLight } };
+            { "Directional Light", Kind::DirectionalLight }, { "Point Light", Kind::PointLight }, { "Spot Light", Kind::SpotLight },
+            { "Ambient Volume", Kind::AmbientVolume } };
         for (const auto &[label, lightKind] : sLights)
         {
             if (ImGui::MenuItem(label))
@@ -211,6 +213,15 @@ EntityPtr EditorCreate::Create(Scene &scene, Kind kind, const EntityWeakPtr &par
 
     case Kind::SpotLight:
         entity = Hidden::CreateLightEntity(scene, "Spot Light", Light::Kind::Spot, parent);
+        break;
+
+    case Kind::AmbientVolume:
+        entity = scene.CreateEntity("Ambient Volume").lock();
+        if (entity)
+        {
+            entity->SetParent(parent);
+            entity->AddComponent<Lumen::AmbientVolume>();
+        }
         break;
 
     case Kind::Camera:
