@@ -1,0 +1,12 @@
+<Solution>
+  <Configurations>
+    <BuildType Name="Debug" />
+    <BuildType Name="Debug Editor" />
+    <BuildType Name="Release" />
+    <BuildType Name="Release Editor" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="../../../Engine/Windows/NT10/Engine.vcxproj" Id="2e230d91-ae74-42d3-ae4f-9f489487ac27" />
+  <Project DefaultStartup="true" Path="AmbientTest.vcxproj" Id="27a3a4b6-8653-4490-8521-0d30964d71b5" />
+</Solution>

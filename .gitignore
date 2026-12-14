@@ -21,6 +21,11 @@ Bin/
 /BallGame/Data/
 /BallGame/Library/
 
+# AmbientTest automatic data
+/AmbientTest/AmbientTestEditor.log
+/AmbientTest/Data/
+/AmbientTest/Library/
+
 # Local data
 /html/
 User.settings
