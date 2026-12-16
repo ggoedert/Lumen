@@ -67,10 +67,10 @@ namespace Lumen
 
     protected:
         /// constructs a camera base
-        explicit CameraBase() = default;
+        explicit CameraBase();
 
         /// destroys camera base
-        virtual ~CameraBase() = default;
+        virtual ~CameraBase();
 
         /// serialize the background color and the projection, only what differs from the defaults
         void SerializeCamera(Serialized::Type &out, bool packed) const;
@@ -87,34 +87,7 @@ namespace Lumen
 #endif
 
     private:
-        /// default vertical field of view, in degrees
-        static constexpr float cDefaultFieldOfView = 45.f;
-
-        /// default distance of the near plane
-        static constexpr float cDefaultNearPlane = 0.1f;
-
-        /// default distance of the far plane
-        static constexpr float cDefaultFarPlane = 1000.f;
-
-        /// default size of an orthographic projection, half the height of the view in the world
-        static constexpr float cDefaultOrthographicSize = 5.f;
-
-        /// background color
-        Math::Vector4 mBackgroundColor;
-
-        /// vertical field of view, in degrees
-        float mFieldOfView = cDefaultFieldOfView;
-
-        /// distance of the near plane
-        float mNearPlane = cDefaultNearPlane;
-
-        /// distance of the far plane
-        float mFarPlane = cDefaultFarPlane;
-
-        /// whether the projection is orthographic
-        bool mOrthographic = false;
-
-        /// size of an orthographic projection, half the height of the view in the world
-        float mOrthographicSize = cDefaultOrthographicSize;
+        /// private implementation
+        CLASS_PIMPL_DEF(Impl);
     };
 }

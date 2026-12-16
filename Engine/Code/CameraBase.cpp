@@ -39,13 +39,62 @@ namespace Lumen::Hidden
     const Hash cFarPlaneTokenPacked = Serialized::PackToken(cFarPlaneToken);
 }
 
+/// CameraBase::Impl class, the background color and the projection
+class CameraBase::Impl
+{
+    CLASS_NO_COPY_MOVE(Impl);
+    CLASS_PTR_UNIQUEMAKER(Impl);
+    friend class CameraBase;
+
+public:
+    /// constructs the values of a camera, the defaults
+    explicit Impl() = default;
+
+private:
+    /// default vertical field of view, in degrees
+    static constexpr float cDefaultFieldOfView = 45.f;
+
+    /// default distance of the near plane
+    static constexpr float cDefaultNearPlane = 0.1f;
+
+    /// default distance of the far plane
+    static constexpr float cDefaultFarPlane = 1000.f;
+
+    /// default size of an orthographic projection, half the height of the view in the world
+    static constexpr float cDefaultOrthographicSize = 5.f;
+
+    /// background color
+    Math::Vector4 mBackgroundColor;
+
+    /// vertical field of view, in degrees
+    float mFieldOfView = cDefaultFieldOfView;
+
+    /// distance of the near plane
+    float mNearPlane = cDefaultNearPlane;
+
+    /// distance of the far plane
+    float mFarPlane = cDefaultFarPlane;
+
+    /// whether the projection is orthographic
+    bool mOrthographic = false;
+
+    /// size of an orthographic projection, half the height of the view in the world
+    float mOrthographicSize = cDefaultOrthographicSize;
+};
+
+/// constructs a camera base
+CameraBase::CameraBase() : mImpl(Impl::MakeUniquePtr()) {}
+
+/// destroys camera base
+CameraBase::~CameraBase() = default;
+
 /// post the camera of a render view
 void CameraBase::Post(Engine &engine, Id::Type viewId) const
 {
     Math::Matrix44 world;
     GetWorldMatrix(world);
-    engine.PostRenderCommand(SetCamera::MakeUniquePtr(viewId, world, mFieldOfView, mNearPlane, mFarPlane, mBackgroundColor,
-        mOrthographic ? mOrthographicSize : 0.f));
+    engine.PostRenderCommand(SetCamera::MakeUniquePtr(viewId, world, mImpl->mFieldOfView, mImpl->mNearPlane, mImpl->mFarPlane, mImpl->mBackgroundColor,
+        mImpl->mOrthographic ? mImpl->mOrthographicSize : 0.f));
 }
 
 /// get the projection of the camera on a viewport of the screen, its top left corner and its size in pixels, false when nothing can be projected
@@ -53,102 +102,102 @@ bool CameraBase::GetProjection(const Math::Vector2 &origin, const Math::Vector2 
 {
     Math::Matrix44 world;
     GetWorldMatrix(world);
-    if (mOrthographic)
+    if (mImpl->mOrthographic)
     {
-        return projection.SetOrthographic(world, mOrthographicSize, mNearPlane, origin, size);
+        return projection.SetOrthographic(world, mImpl->mOrthographicSize, mImpl->mNearPlane, origin, size);
     }
-    return projection.Set(world, mFieldOfView, mNearPlane, origin, size);
+    return projection.Set(world, mImpl->mFieldOfView, mImpl->mNearPlane, origin, size);
 }
 
 /// get background color
 const Math::Vector4 &CameraBase::GetBackgroundColor() const
 {
-    return mBackgroundColor;
+    return mImpl->mBackgroundColor;
 }
 
 /// set background color
 void CameraBase::SetBackgroundColor(const Math::Vector4 &backgroundColor)
 {
-    mBackgroundColor = backgroundColor;
+    mImpl->mBackgroundColor = backgroundColor;
 }
 
 /// get the vertical field of view, in degrees
 float CameraBase::GetFieldOfView() const
 {
-    return mFieldOfView;
+    return mImpl->mFieldOfView;
 }
 
 /// set the vertical field of view, in degrees
 void CameraBase::SetFieldOfView(float fieldOfView)
 {
-    mFieldOfView = fieldOfView;
+    mImpl->mFieldOfView = fieldOfView;
 }
 
 /// get the distance of the near plane
 float CameraBase::GetNearPlane() const
 {
-    return mNearPlane;
+    return mImpl->mNearPlane;
 }
 
 /// get the distance of the far plane
 float CameraBase::GetFarPlane() const
 {
-    return mFarPlane;
+    return mImpl->mFarPlane;
 }
 
 /// set the distances of the near and far planes
 void CameraBase::SetPlanes(float nearPlane, float farPlane)
 {
-    mNearPlane = nearPlane;
-    mFarPlane = farPlane;
+    mImpl->mNearPlane = nearPlane;
+    mImpl->mFarPlane = farPlane;
 }
 
 /// whether the projection is orthographic
 bool CameraBase::IsOrthographic() const
 {
-    return mOrthographic;
+    return mImpl->mOrthographic;
 }
 
 /// set whether the projection is orthographic
 void CameraBase::SetOrthographic(bool orthographic)
 {
-    mOrthographic = orthographic;
+    mImpl->mOrthographic = orthographic;
 }
 
 /// get the size of an orthographic projection
 float CameraBase::GetOrthographicSize() const
 {
-    return mOrthographicSize;
+    return mImpl->mOrthographicSize;
 }
 
 /// set the size of an orthographic projection
 void CameraBase::SetOrthographicSize(float size)
 {
-    mOrthographicSize = size;
+    mImpl->mOrthographicSize = size;
 }
 
 /// serialize the background color and the projection
 void CameraBase::SerializeCamera(Serialized::Type &out, bool packed) const
 {
     // set background color
-    if (mBackgroundColor != Math::Vector4::cZero)
+    if (mImpl->mBackgroundColor != Math::Vector4::cZero)
     {
         Serialized::SerializeValue(out, packed, Hidden::cBackgroundColorToken, Hidden::cBackgroundColorTokenPacked,
-            std::array { mBackgroundColor.x, mBackgroundColor.y, mBackgroundColor.z, mBackgroundColor.w });
+            std::array { mImpl->mBackgroundColor.x, mImpl->mBackgroundColor.y, mImpl->mBackgroundColor.z, mImpl->mBackgroundColor.w });
     }
 
     // set the projection, only what differs from the defaults
-    if (mFieldOfView != cDefaultFieldOfView)
+    if (mImpl->mFieldOfView != Impl::cDefaultFieldOfView)
     {
-        Serialized::SerializeValue(out, packed, Hidden::cFieldOfViewToken, Hidden::cFieldOfViewTokenPacked, mFieldOfView);
+        Serialized::SerializeValue(out, packed, Hidden::cFieldOfViewToken, Hidden::cFieldOfViewTokenPacked, mImpl->mFieldOfView);
     }
-    if (mNearPlane != cDefaultNearPlane)
+    if (mImpl->mNearPlane != Impl::cDefaultNearPlane)
     {
-        Serialized::SerializeValue(out, packed, Hidden::cNearPlaneToken, Hidden::cNearPlaneTokenPacked, mNearPlane);
+        Serialized::SerializeValue(out, packed, Hidden::cNearPlaneToken, Hidden::cNearPlaneTokenPacked, mImpl->mNearPlane);
     }
-    if (mFarPlane != cDefaultFarPlane)
+    if (mImpl->mFarPlane != Impl::cDefaultFarPlane)
     {
-        Serialized::SerializeValue(out, packed, Hidden::cFarPlaneToken, Hidden::cFarPlaneTokenPacked, mFarPlane);
+        Serialized::SerializeValue(out, packed, Hidden::cFarPlaneToken, Hidden::cFarPlaneTokenPacked, mImpl->mFarPlane);
     }
 }
 
@@ -158,20 +207,20 @@ void CameraBase::DeserializeCamera(const Serialized::Type &in, bool packed)
     Serialized::Type value;
 
     // get background color
-    mBackgroundColor = Math::Vector4::cZero;
+    mImpl->mBackgroundColor = Math::Vector4::cZero;
     if (Serialized::DeserializeValue(in, packed, Hidden::cBackgroundColorToken, Hidden::cBackgroundColorTokenPacked, value))
     {
         if (value.size() != 4)
         {
             throw std::runtime_error(std::format("Unable to read Camera::BackgroundColor"));
         }
-        mBackgroundColor = Math::Vector4 { value.get<std::vector<float>>().data() };
+        mImpl->mBackgroundColor = Math::Vector4 { value.get<std::vector<float>>().data() };
     }
 
     // get the projection
-    float fieldOfView = cDefaultFieldOfView;
-    float nearPlane = cDefaultNearPlane;
-    float farPlane = cDefaultFarPlane;
+    float fieldOfView = Impl::cDefaultFieldOfView;
+    float nearPlane = Impl::cDefaultNearPlane;
+    float farPlane = Impl::cDefaultFarPlane;
     if (Serialized::DeserializeValue(in, packed, Hidden::cFieldOfViewToken, Hidden::cFieldOfViewTokenPacked, value) && value.is_number())
     {
         fieldOfView = value.get<float>();
@@ -188,9 +237,9 @@ void CameraBase::DeserializeCamera(const Serialized::Type &in, bool packed)
     {
         throw std::runtime_error(std::format("Unable to read the projection of a Camera"));
     }
-    mFieldOfView = fieldOfView;
-    mNearPlane = nearPlane;
-    mFarPlane = farPlane;
+    mImpl->mFieldOfView = fieldOfView;
+    mImpl->mNearPlane = nearPlane;
+    mImpl->mFarPlane = farPlane;
 }
 
 #ifdef EDITOR
@@ -212,10 +261,10 @@ static constexpr float cPlaneGap = 0.001f;
 /// get the properties the editor shows, the planes limit each other
 void CameraBase::GetCameraProperties(EditorProperties &properties) const
 {
-    properties.push_back({ sBackgroundColorProperty, EditorProperty::Type::Color, mBackgroundColor });
-    properties.push_back({ sFieldOfViewProperty, EditorProperty::Type::Float, mFieldOfView, 1.f, 179.f });
-    properties.push_back({ sNearPlaneProperty, EditorProperty::Type::Float, mNearPlane, cPlaneGap, mFarPlane - cPlaneGap });
-    properties.push_back({ sFarPlaneProperty, EditorProperty::Type::Float, mFarPlane, mNearPlane + cPlaneGap, 1000000.f });
+    properties.push_back({ sBackgroundColorProperty, EditorProperty::Type::Color, mImpl->mBackgroundColor });
+    properties.push_back({ sFieldOfViewProperty, EditorProperty::Type::Float, mImpl->mFieldOfView, 1.f, 179.f });
+    properties.push_back({ sNearPlaneProperty, EditorProperty::Type::Float, mImpl->mNearPlane, cPlaneGap, mImpl->mFarPlane - cPlaneGap });
+    properties.push_back({ sFarPlaneProperty, EditorProperty::Type::Float, mImpl->mFarPlane, mImpl->mNearPlane + cPlaneGap, 1000000.f });
 }
 
 /// apply a property that was changed in the editor, a value that gives no projection is not taken
@@ -225,7 +274,7 @@ bool CameraBase::SetCameraProperty(const EditorProperty &property)
     {
         if (property.mName == sBackgroundColorProperty)
         {
-            mBackgroundColor = *color;
+            mImpl->mBackgroundColor = *color;
             return true;
         }
     }
@@ -233,17 +282,17 @@ bool CameraBase::SetCameraProperty(const EditorProperty &property)
     {
         if ((property.mName == sFieldOfViewProperty) && (*value > 0.f) && (*value < 180.f))
         {
-            mFieldOfView = *value;
+            mImpl->mFieldOfView = *value;
             return true;
         }
-        if ((property.mName == sNearPlaneProperty) && (*value > 0.f) && (*value < mFarPlane))
+        if ((property.mName == sNearPlaneProperty) && (*value > 0.f) && (*value < mImpl->mFarPlane))
         {
-            mNearPlane = *value;
+            mImpl->mNearPlane = *value;
             return true;
         }
-        if ((property.mName == sFarPlaneProperty) && (*value > mNearPlane))
+        if ((property.mName == sFarPlaneProperty) && (*value > mImpl->mNearPlane))
         {
-            mFarPlane = *value;
+            mImpl->mFarPlane = *value;
             return true;
         }
     }

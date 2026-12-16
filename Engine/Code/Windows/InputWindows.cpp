@@ -133,9 +133,9 @@ void Lumen::Windows::InputHookImGuiWindows()
 #endif
 
 /// read the state of the devices
-void Lumen::Input::Hidden::PlatformRead(PlatformState &state)
+void Lumen::Input::Platform::Read(State &state)
 {
-    const InputWindows &input = gInputWindows;
+    const Hidden::InputWindows &input = Hidden::gInputWindows;
     if (!input.mKeyboard)
     {
         return;
@@ -204,18 +204,18 @@ void Lumen::Input::Hidden::PlatformRead(PlatformState &state)
 }
 
 /// set the vibration of the gamepad of a player
-void Lumen::Input::Hidden::PlatformSetVibration(int player, float low, float high)
+void Lumen::Input::Platform::SetVibration(int player, float low, float high)
 {
-    if (gInputWindows.mGamePad)
+    if (Hidden::gInputWindows.mGamePad)
     {
-        gInputWindows.mGamePad->SetVibration(player, low, high);
+        Hidden::gInputWindows.mGamePad->SetVibration(player, low, high);
     }
 }
 
 /// lock the cursor in a rectangle of the screen, hidden and put back at its center, or release it
-void Lumen::Input::Hidden::PlatformLockCursor(bool lock, const Math::Vector2 &origin, const Math::Vector2 &size)
+void Lumen::Input::Platform::LockCursor(bool lock, const Math::Vector2 &origin, const Math::Vector2 &size)
 {
-    InputWindows &input = gInputWindows;
+    Hidden::InputWindows &input = Hidden::gInputWindows;
     if (lock)
     {
         const RECT rect { static_cast<LONG>(origin.x), static_cast<LONG>(origin.y), static_cast<LONG>(origin.x + size.x), static_cast<LONG>(origin.y + size.y) };

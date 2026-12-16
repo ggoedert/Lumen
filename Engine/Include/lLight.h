@@ -46,6 +46,9 @@ namespace Lumen
         /// widest angle of the outer cone, in degrees, the cone of a spot light is at most a half space
         static constexpr float cMaxConeAngle = 90.f;
 
+        /// destroys light
+        ~Light() override;
+
         /// serialize
         void Serialize(Serialized::Type &out, bool packed) const override;
 
@@ -109,25 +112,7 @@ namespace Lumen
         /// creates a smart pointer version of the light component
         static ComponentPtr MakePtr(const EngineWeakPtr &engine, const EntityWeakPtr &entity);
 
-        /// kind of the light
-        Kind mKind = Kind::Point;
-
-        /// color of the light, linear red, green and blue
-        Math::Vector3 mColor = Math::Vector3(1.f, 1.f, 1.f);
-
-        /// intensity, in candela or lux
-        float mIntensity = cDefaultIntensity;
-
-        /// range, zero is no range
-        float mRange = cDefaultRange;
-
-        /// angle of the inner cone, in degrees
-        float mInnerConeAngle = cDefaultInnerConeAngle;
-
-        /// angle of the outer cone, in degrees
-        float mOuterConeAngle = cDefaultOuterConeAngle;
-
-        /// engine the light is posted to
-        EngineWeakPtr mEngine;
+        /// private implementation
+        CLASS_PIMPL_DEF(Impl);
     };
 }

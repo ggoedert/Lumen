@@ -21,7 +21,7 @@ namespace Lumen
         explicit EditorCamera();
 
         /// destroys editor camera
-        ~EditorCamera() override = default;
+        ~EditorCamera() override;
 
         /// get the world matrix of the camera, from its position and direction
         void GetWorldMatrix(Math::Matrix44 &world) const override;
@@ -48,14 +48,8 @@ namespace Lumen
         void Move(const Math::Vector3 &offset);
 
     private:
-        /// position
-        Math::Vector3 mPosition;
-
-        /// angle about the y axis, in degrees
-        float mYaw = 0.f;
-
-        /// angle about the x axis, in degrees
-        float mPitch = 0.f;
+        /// private implementation
+        CLASS_PIMPL_DEF(Impl);
     };
 }
 #endif

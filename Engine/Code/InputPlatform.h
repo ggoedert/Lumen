@@ -12,8 +12,8 @@
 #include <bitset>
 /// \endcond
 
-/// Lumen Input Hidden namespace
-namespace Lumen::Input::Hidden
+/// Lumen Input Platform namespace, what a platform implements for the Input namespace, shared by Input.cpp and the input of each platform
+namespace Lumen::Input::Platform
 {
     /// the state of a gamepad as the platform reads it
     struct GamepadState
@@ -34,7 +34,7 @@ namespace Lumen::Input::Hidden
     };
 
     /// the state of the devices as the platform reads it
-    struct PlatformState
+    struct State
     {
         /// whether the application has the focus of the system
         bool mActive = false;
@@ -60,11 +60,11 @@ namespace Lumen::Input::Hidden
     };
 
     /// read the state of the devices
-    void PlatformRead(PlatformState &state);
+    void Read(State &state);
 
     /// set the vibration of the gamepad of a player
-    void PlatformSetVibration(int player, float low, float high);
+    void SetVibration(int player, float low, float high);
 
     /// lock the cursor in a rectangle of the screen, hidden and put back at its center rounded down to a pixel, or release it
-    void PlatformLockCursor(bool lock, const Math::Vector2 &origin, const Math::Vector2 &size);
+    void LockCursor(bool lock, const Math::Vector2 &origin, const Math::Vector2 &size);
 }

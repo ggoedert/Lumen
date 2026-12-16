@@ -41,8 +41,8 @@ namespace Lumen::Input::Hidden
     struct InputState
     {
         /// the state of the devices this frame and the last one, empty while the game has no input
-        Input::Hidden::PlatformState mCurrent;
-        Input::Hidden::PlatformState mPrevious;
+        Input::Platform::State mCurrent;
+        Input::Platform::State mPrevious;
 
         /// whether the game has input this frame
         bool mHasInput = false;
@@ -84,7 +84,7 @@ namespace Lumen::Input::Hidden
     }
 
     /// whether a button is held in a state of the devices
-    bool IsInputButtonDown(const Input::Hidden::PlatformState &state, const InputButton &button)
+    bool IsInputButtonDown(const Input::Platform::State &state, const InputButton &button)
     {
         if (state.mKeys[static_cast<size_t>(button.mKey)])
         {
@@ -95,7 +95,7 @@ namespace Lumen::Input::Hidden
             return true;
         }
         return std::any_of(state.mGamepads.begin(), state.mGamepads.end(),
-            [&](const Input::Hidden::GamepadState &gamepad) { return gamepad.mButtons[static_cast<size_t>(button.mGamepadButton)]; });
+            [&](const Input::Platform::GamepadState &gamepad) { return gamepad.mButtons[static_cast<size_t>(button.mGamepadButton)]; });
     }
 
     /// what holds a button, nullptr for a value that is no button
@@ -105,7 +105,7 @@ namespace Lumen::Input::Hidden
     }
 
     /// whether a key is held in a state of the devices
-    bool IsKeyDownIn(const Input::Hidden::PlatformState &state, Input::Key key)
+    bool IsKeyDownIn(const Input::Platform::State &state, Input::Key key)
     {
         return state.mKeys[static_cast<size_t>(key)];
     }
@@ -113,7 +113,7 @@ namespace Lumen::Input::Hidden
     /// the value of two opposite keys, -1, 0 or 1
     float KeyAxis(Input::Key negative, Input::Key negative2, Input::Key positive, Input::Key positive2)
     {
-        const Input::Hidden::PlatformState &state = gInput.mCurrent;
+        const Input::Platform::State &state = gInput.mCurrent;
         float value = 0.f;
         if (IsKeyDownIn(state, negative) || IsKeyDownIn(state, negative2))
         {
@@ -135,7 +135,7 @@ namespace Lumen::Input::Hidden
             if (!(vibration == gInput.mVibrationApplied[player]))
             {
                 gInput.mVibrationApplied[player] = vibration;
-                Input::Hidden::PlatformSetVibration(player, vibration.x, vibration.y);
+                Input::Platform::SetVibration(player, vibration.x, vibration.y);
             }
         }
     }
@@ -290,7 +290,7 @@ float Input::GetAxis(Axis axis)
     {
         const bool horizontal = axis == Axis::Horizontal;
         float value = horizontal ? Hidden::KeyAxis(Key::A, Key::Left, Key::D, Key::Right) : Hidden::KeyAxis(Key::S, Key::Down, Key::W, Key::Up);
-        for (const Hidden::GamepadState &gamepad : Hidden::gInput.mCurrent.mGamepads)
+        for (const Platform::GamepadState &gamepad : Hidden::gInput.mCurrent.mGamepads)
         {
             value += horizontal ? gamepad.mLeftStick.x : gamepad.mLeftStick.y;
         }
@@ -331,8 +331,8 @@ void Input::Update()
 {
     Hidden::InputState &input = Hidden::gInput;
 
-    Hidden::PlatformState state;
-    Hidden::PlatformRead(state);
+    Platform::State state;
+    Platform::Read(state);
 
     // the view of the game: the image of the Game panel in the editor, the client area of the window in a game build
 #ifdef EDITOR
@@ -351,9 +351,9 @@ void Input::Update()
     {
         state.mKeys.reset();
         state.mButtons.reset();
-        for (Hidden::GamepadState &gamepad : state.mGamepads)
+        for (Platform::GamepadState &gamepad : state.mGamepads)
         {
-            gamepad = Hidden::GamepadState { .mConnected = gamepad.mConnected };
+            gamepad = Platform::GamepadState { .mConnected = gamepad.mConnected };
         }
     }
 
@@ -370,14 +370,14 @@ void Input::Update()
     if (lock)
     {
         input.mMouseDelta = (measure && input.mLockActive) ? state.mCursor - center : Math::Vector2();
-        Hidden::PlatformLockCursor(true, origin, size);
+        Platform::LockCursor(true, origin, size);
         input.mLastCursor = center;
     }
     else
     {
         if (input.mLockActive)
         {
-            Hidden::PlatformLockCursor(false, origin, size);
+            Platform::LockCursor(false, origin, size);
         }
         input.mMouseDelta = measure ? state.mCursor - input.mLastCursor : Math::Vector2();
         input.mLastCursor = state.mCursor;

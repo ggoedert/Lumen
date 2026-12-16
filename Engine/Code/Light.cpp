@@ -79,8 +79,45 @@ namespace Lumen::Hidden
 
 DEFINE_COMPONENT_TYPEINFO(Light);
 
+/// Light::Impl class, the values of the light
+class Light::Impl
+{
+    CLASS_NO_COPY_MOVE(Impl);
+    CLASS_PTR_UNIQUEMAKER(Impl);
+    friend class Light;
+
+public:
+    /// constructs a white point light of intensity 1 with no range
+    explicit Impl(const EngineWeakPtr &engine) : mEngine(engine) {}
+
+private:
+    /// kind of the light
+    Kind mKind = Kind::Point;
+
+    /// color of the light, linear red, green and blue
+    Math::Vector3 mColor = Math::Vector3(1.f, 1.f, 1.f);
+
+    /// intensity, in candela or lux
+    float mIntensity = cDefaultIntensity;
+
+    /// range, zero is no range
+    float mRange = cDefaultRange;
+
+    /// angle of the inner cone, in degrees
+    float mInnerConeAngle = cDefaultInnerConeAngle;
+
+    /// angle of the outer cone, in degrees
+    float mOuterConeAngle = cDefaultOuterConeAngle;
+
+    /// engine the light is posted to
+    EngineWeakPtr mEngine;
+};
+
 /// constructs a white point light of intensity 1 with no range
-Light::Light(const EngineWeakPtr &engine, const EntityWeakPtr &entity) : Component(Type(), Name(), entity), mEngine(engine) {}
+Light::Light(const EngineWeakPtr &engine, const EntityWeakPtr &entity) : Component(Type(), Name(), entity), mImpl(Impl::MakeUniquePtr(engine)) {}
+
+/// destroys light
+Light::~Light() = default;
 
 /// creates a smart pointer version of the light component
 ComponentPtr Light::MakePtr(const EngineWeakPtr &engine, const EntityWeakPtr &entity)
@@ -98,26 +135,26 @@ const char *Light::KindName(Kind kind)
 /// serialize, the kind always, the other values only when they differ from the defaults
 void Light::Serialize(Serialized::Type &out, bool packed) const
 {
-    Serialized::SerializeValue(out, packed, Hidden::cTypeToken, Hidden::cTypeTokenPacked, KindName(mKind));
-    if (mColor != Hidden::cLightWhite)
+    Serialized::SerializeValue(out, packed, Hidden::cTypeToken, Hidden::cTypeTokenPacked, KindName(mImpl->mKind));
+    if (mImpl->mColor != Hidden::cLightWhite)
     {
-        Serialized::SerializeValue(out, packed, Hidden::cColorToken, Hidden::cColorTokenPacked, std::array { mColor.x, mColor.y, mColor.z });
+        Serialized::SerializeValue(out, packed, Hidden::cColorToken, Hidden::cColorTokenPacked, std::array { mImpl->mColor.x, mImpl->mColor.y, mImpl->mColor.z });
     }
-    if (mIntensity != cDefaultIntensity)
+    if (mImpl->mIntensity != cDefaultIntensity)
     {
-        Serialized::SerializeValue(out, packed, Hidden::cIntensityToken, Hidden::cIntensityTokenPacked, mIntensity);
+        Serialized::SerializeValue(out, packed, Hidden::cIntensityToken, Hidden::cIntensityTokenPacked, mImpl->mIntensity);
     }
-    if (mRange != cDefaultRange)
+    if (mImpl->mRange != cDefaultRange)
     {
-        Serialized::SerializeValue(out, packed, Hidden::cRangeToken, Hidden::cRangeTokenPacked, mRange);
+        Serialized::SerializeValue(out, packed, Hidden::cRangeToken, Hidden::cRangeTokenPacked, mImpl->mRange);
     }
-    if (mInnerConeAngle != cDefaultInnerConeAngle)
+    if (mImpl->mInnerConeAngle != cDefaultInnerConeAngle)
     {
-        Serialized::SerializeValue(out, packed, Hidden::cInnerConeAngleToken, Hidden::cInnerConeAngleTokenPacked, mInnerConeAngle);
+        Serialized::SerializeValue(out, packed, Hidden::cInnerConeAngleToken, Hidden::cInnerConeAngleTokenPacked, mImpl->mInnerConeAngle);
     }
-    if (mOuterConeAngle != cDefaultOuterConeAngle)
+    if (mImpl->mOuterConeAngle != cDefaultOuterConeAngle)
     {
-        Serialized::SerializeValue(out, packed, Hidden::cOuterConeAngleToken, Hidden::cOuterConeAngleTokenPacked, mOuterConeAngle);
+        Serialized::SerializeValue(out, packed, Hidden::cOuterConeAngleToken, Hidden::cOuterConeAngleTokenPacked, mImpl->mOuterConeAngle);
     }
 }
 
@@ -178,12 +215,12 @@ void Light::Deserialize(const Serialized::Type &in, bool packed)
         throw std::runtime_error(std::format("Unable to read the cones of a Light, 0 <= InnerConeAngle < OuterConeAngle <= {} is needed", cMaxConeAngle));
     }
 
-    mKind = kind;
-    mColor = color;
-    mIntensity = intensity;
-    mRange = range;
-    mInnerConeAngle = innerConeAngle;
-    mOuterConeAngle = outerConeAngle;
+    mImpl->mKind = kind;
+    mImpl->mColor = color;
+    mImpl->mIntensity = intensity;
+    mImpl->mRange = range;
+    mImpl->mInnerConeAngle = innerConeAngle;
+    mImpl->mOuterConeAngle = outerConeAngle;
 }
 
 /// get the world matrix of the light, the one of its entity, the identity without one
@@ -202,7 +239,7 @@ void Light::GetWorldMatrix(Math::Matrix44 &world) const
 /// run component, posts the light of the frame: its position and its +Z axis in the world, the scale of the entity does not change it
 void Light::Run()
 {
-    auto engine = mEngine.lock();
+    auto engine = mImpl->mEngine.lock();
     if (!engine)
     {
         return;
@@ -217,69 +254,69 @@ void Light::Run()
     static_assert((static_cast<int>(Kind::Directional) == static_cast<int>(SetLight::Kind::Directional)) &&
         (static_cast<int>(Kind::Point) == static_cast<int>(SetLight::Kind::Point)) && (static_cast<int>(Kind::Spot) == static_cast<int>(SetLight::Kind::Spot)),
         "the kinds of Light and SetLight must match");
-    engine->PostRenderCommand(SetLight::MakeUniquePtr(static_cast<SetLight::Kind>(mKind), world.Row3(3), direction, mColor, mIntensity, mRange, mInnerConeAngle,
-        mOuterConeAngle));
+    engine->PostRenderCommand(SetLight::MakeUniquePtr(static_cast<SetLight::Kind>(mImpl->mKind), world.Row3(3), direction, mImpl->mColor, mImpl->mIntensity, mImpl->mRange, mImpl->mInnerConeAngle,
+        mImpl->mOuterConeAngle));
 }
 
 /// get the kind of the light
 Light::Kind Light::GetKind() const
 {
-    return mKind;
+    return mImpl->mKind;
 }
 
 /// set the kind of the light
 void Light::SetKind(Kind kind)
 {
     L_ASSERT(static_cast<size_t>(kind) < static_cast<size_t>(Kind::Count));
-    mKind = kind;
+    mImpl->mKind = kind;
 }
 
 /// get the color of the light, linear red, green and blue
 const Math::Vector3 &Light::GetColor() const
 {
-    return mColor;
+    return mImpl->mColor;
 }
 
 /// set the color of the light, linear red, green and blue
 void Light::SetColor(const Math::Vector3 &color)
 {
-    mColor = color;
+    mImpl->mColor = color;
 }
 
 /// get the intensity of the light, in candela for a point or a spot light, in lux for a directional light
 float Light::GetIntensity() const
 {
-    return mIntensity;
+    return mImpl->mIntensity;
 }
 
 /// set the intensity of the light, a negative intensity is zero
 void Light::SetIntensity(float intensity)
 {
-    mIntensity = (intensity > 0.f) ? intensity : 0.f;
+    mImpl->mIntensity = (intensity > 0.f) ? intensity : 0.f;
 }
 
 /// get the range of a point or a spot light, the distance the light reaches zero at, zero when it has no range
 float Light::GetRange() const
 {
-    return mRange;
+    return mImpl->mRange;
 }
 
 /// set the range of a point or a spot light, zero or a negative range is no range
 void Light::SetRange(float range)
 {
-    mRange = (range > 0.f) ? range : 0.f;
+    mImpl->mRange = (range > 0.f) ? range : 0.f;
 }
 
 /// get the angle of the inner cone of a spot light, in degrees
 float Light::GetInnerConeAngle() const
 {
-    return mInnerConeAngle;
+    return mImpl->mInnerConeAngle;
 }
 
 /// get the angle of the outer cone of a spot light, in degrees
 float Light::GetOuterConeAngle() const
 {
-    return mOuterConeAngle;
+    return mImpl->mOuterConeAngle;
 }
 
 /// set the angles of the cones of a spot light, in degrees, false when they are not cones: 0 <= inner < outer <= 90
@@ -289,8 +326,8 @@ bool Light::SetConeAngles(float innerConeAngle, float outerConeAngle)
     {
         return false;
     }
-    mInnerConeAngle = innerConeAngle;
-    mOuterConeAngle = outerConeAngle;
+    mImpl->mInnerConeAngle = innerConeAngle;
+    mImpl->mOuterConeAngle = outerConeAngle;
     return true;
 }
 
@@ -322,18 +359,18 @@ static constexpr float cEditorMaxValue = 1000000.f;
 /// get the properties the editor shows, the range of a point or a spot light and the cones of a spot light
 void Light::GetEditorProperties(EditorProperties &properties) const
 {
-    properties.push_back(EditorProperty::MakeChoice(sKindProperty, static_cast<int>(mKind),
+    properties.push_back(EditorProperty::MakeChoice(sKindProperty, static_cast<int>(mImpl->mKind),
         std::vector<std::string>(std::begin(Hidden::cLightKindNames), std::end(Hidden::cLightKindNames))));
-    properties.push_back({ sColorProperty, EditorProperty::Type::Color3, mColor });
-    properties.push_back({ sIntensityProperty, EditorProperty::Type::Float, mIntensity, 0.f, cEditorMaxValue });
-    if (mKind != Kind::Directional)
+    properties.push_back({ sColorProperty, EditorProperty::Type::Color3, mImpl->mColor });
+    properties.push_back({ sIntensityProperty, EditorProperty::Type::Float, mImpl->mIntensity, 0.f, cEditorMaxValue });
+    if (mImpl->mKind != Kind::Directional)
     {
-        properties.push_back({ sRangeProperty, EditorProperty::Type::Float, mRange, 0.f, cEditorMaxValue });
+        properties.push_back({ sRangeProperty, EditorProperty::Type::Float, mImpl->mRange, 0.f, cEditorMaxValue });
     }
-    if (mKind == Kind::Spot)
+    if (mImpl->mKind == Kind::Spot)
     {
-        properties.push_back({ sInnerConeAngleProperty, EditorProperty::Type::Float, mInnerConeAngle, 0.f, mOuterConeAngle - cConeGap });
-        properties.push_back({ sOuterConeAngleProperty, EditorProperty::Type::Float, mOuterConeAngle, mInnerConeAngle + cConeGap, cMaxConeAngle });
+        properties.push_back({ sInnerConeAngleProperty, EditorProperty::Type::Float, mImpl->mInnerConeAngle, 0.f, mImpl->mOuterConeAngle - cConeGap });
+        properties.push_back({ sOuterConeAngleProperty, EditorProperty::Type::Float, mImpl->mOuterConeAngle, mImpl->mInnerConeAngle + cConeGap, cMaxConeAngle });
     }
 }
 
@@ -344,7 +381,7 @@ bool Light::SetEditorProperty(const EditorProperty &property)
     {
         if ((property.mName == sKindProperty) && (*index >= 0) && (*index < static_cast<int>(Kind::Count)))
         {
-            mKind = static_cast<Kind>(*index);
+            mImpl->mKind = static_cast<Kind>(*index);
             return true;
         }
     }
@@ -352,7 +389,7 @@ bool Light::SetEditorProperty(const EditorProperty &property)
     {
         if (property.mName == sColorProperty)
         {
-            mColor = *color;
+            mImpl->mColor = *color;
             return true;
         }
     }
@@ -360,21 +397,21 @@ bool Light::SetEditorProperty(const EditorProperty &property)
     {
         if ((property.mName == sIntensityProperty) && (*value >= 0.f))
         {
-            mIntensity = *value;
+            mImpl->mIntensity = *value;
             return true;
         }
         if ((property.mName == sRangeProperty) && (*value >= 0.f))
         {
-            mRange = *value;
+            mImpl->mRange = *value;
             return true;
         }
         if (property.mName == sInnerConeAngleProperty)
         {
-            return SetConeAngles(*value, mOuterConeAngle);
+            return SetConeAngles(*value, mImpl->mOuterConeAngle);
         }
         if (property.mName == sOuterConeAngleProperty)
         {
-            return SetConeAngles(mInnerConeAngle, *value);
+            return SetConeAngles(mImpl->mInnerConeAngle, *value);
         }
     }
     return false;

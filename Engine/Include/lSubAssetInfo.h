@@ -27,7 +27,7 @@ namespace Lumen
         using Deleter = std::function<void(SubAssetInfo *)>;
 
         /// destructor
-        ~SubAssetInfo() override = default;
+        ~SubAssetInfo() override;
 
         /// creates smart pointer version of the SubAssetInfo, the meta is the entry of the sub-asset with the importer settings of its package under its own (custom deletion)
         static SubAssetInfoPtr MakePtr(const std::filesystem::path &path, Lumen::UUID uuid, HashType type, Serialized::Type meta, Deleter deleter);
@@ -36,32 +36,22 @@ namespace Lumen
         [[nodiscard]] static Serialized::Type MergeMeta(const Serialized::Type &packageMeta, const Serialized::Type &entry);
 
         /// get path, the path of the package, a '|' and the key of the sub-asset
-        [[nodiscard]] const std::filesystem::path &Path() const override { return mPath; }
+        [[nodiscard]] const std::filesystem::path &Path() const override;
 
         /// get UUID
-        [[nodiscard]] Lumen::UUID UUID() const override { return mUUID; }
+        [[nodiscard]] Lumen::UUID UUID() const override;
 
         /// get the asset type
-        [[nodiscard]] HashType Type() const override { return mType; }
+        [[nodiscard]] HashType Type() const override;
 
         /// get the meta, the entry of the sub-asset with the importer settings of its package under its own
-        [[nodiscard]] const Serialized::Type &Meta() const override { return mMeta; }
+        [[nodiscard]] const Serialized::Type &Meta() const override;
 
     private:
         /// constructs a sub-asset info
-        explicit SubAssetInfo(const std::filesystem::path &path, Lumen::UUID uuid, HashType type, Serialized::Type meta) :
-            mPath(path), mUUID(uuid), mType(type), mMeta(std::move(meta)) {}
+        explicit SubAssetInfo(const std::filesystem::path &path, Lumen::UUID uuid, HashType type, Serialized::Type meta);
 
-        /// path
-        const std::filesystem::path mPath;
-
-        /// UUID
-        const Lumen::UUID mUUID;
-
-        /// asset type
-        const HashType mType;
-
-        /// meta
-        const Serialized::Type mMeta;
+        /// private implementation
+        CLASS_PIMPL_DEF(Impl);
     };
 }
