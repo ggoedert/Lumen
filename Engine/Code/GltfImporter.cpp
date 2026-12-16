@@ -553,6 +553,70 @@ namespace Lumen::Hidden
         return std::string::npos;
     }
 
+    /// take apart the matrix of a node (column major, a column per axis and the translation last) into its translation, its rotation (x, y, z, w) and its
+    /// scale, each the length of an axis, a mirroring matrix (negative determinant) has its x scale negated; a matrix with shear loses it
+    static void GltfDecompose(const cgltf_float *m, float *translation, float *rotation, float *scale)
+    {
+        translation[0] = m[12];
+        translation[1] = m[13];
+        translation[2] = m[14];
+        float axes[3][3] = { { m[0], m[1], m[2] }, { m[4], m[5], m[6] }, { m[8], m[9], m[10] } };
+        for (int axis = 0; axis < 3; axis++)
+        {
+            scale[axis] = std::sqrt(axes[axis][0] * axes[axis][0] + axes[axis][1] * axes[axis][1] + axes[axis][2] * axes[axis][2]);
+        }
+        const float determinant = axes[0][0] * (axes[1][1] * axes[2][2] - axes[1][2] * axes[2][1]) - axes[1][0] * (axes[0][1] * axes[2][2] - axes[0][2] * axes[2][1]) +
+            axes[2][0] * (axes[0][1] * axes[1][2] - axes[0][2] * axes[1][1]);
+        if (determinant < 0.f)
+        {
+            scale[0] = -scale[0];
+        }
+        for (int axis = 0; axis < 3; axis++)
+        {
+            const float length = (scale[axis] != 0.f) ? scale[axis] : 1.f;
+            for (int component = 0; component < 3; component++)
+            {
+                axes[axis][component] /= length;
+            }
+        }
+
+        // the rotation of the matrix whose columns are the axes, r[row][column] = axes[column][row]
+        const auto r = [&axes](int row, int column) { return axes[column][row]; };
+        const float trace = r(0, 0) + r(1, 1) + r(2, 2);
+        if (trace > 0.f)
+        {
+            const float s = 0.5f / std::sqrt(trace + 1.f);
+            rotation[3] = 0.25f / s;
+            rotation[0] = (r(2, 1) - r(1, 2)) * s;
+            rotation[1] = (r(0, 2) - r(2, 0)) * s;
+            rotation[2] = (r(1, 0) - r(0, 1)) * s;
+        }
+        else if ((r(0, 0) > r(1, 1)) && (r(0, 0) > r(2, 2)))
+        {
+            const float s = 2.f * std::sqrt((std::max)(1.f + r(0, 0) - r(1, 1) - r(2, 2), 0.f));
+            rotation[3] = (r(2, 1) - r(1, 2)) / s;
+            rotation[0] = 0.25f * s;
+            rotation[1] = (r(0, 1) + r(1, 0)) / s;
+            rotation[2] = (r(0, 2) + r(2, 0)) / s;
+        }
+        else if (r(1, 1) > r(2, 2))
+        {
+            const float s = 2.f * std::sqrt((std::max)(1.f + r(1, 1) - r(0, 0) - r(2, 2), 0.f));
+            rotation[3] = (r(0, 2) - r(2, 0)) / s;
+            rotation[0] = (r(0, 1) + r(1, 0)) / s;
+            rotation[1] = 0.25f * s;
+            rotation[2] = (r(1, 2) + r(2, 1)) / s;
+        }
+        else
+        {
+            const float s = 2.f * std::sqrt((std::max)(1.f + r(2, 2) - r(0, 0) - r(1, 1), 0.f));
+            rotation[3] = (r(1, 0) - r(0, 1)) / s;
+            rotation[0] = (r(0, 2) + r(2, 0)) / s;
+            rotation[1] = (r(1, 2) + r(2, 1)) / s;
+            rotation[2] = 0.25f * s;
+        }
+    }
+
     /// the error of a sub-asset key that the glTF file does not have
     template<typename Result>
     static Expected<Result> GltfMissing(const std::filesystem::path &path)
@@ -594,6 +658,125 @@ Expected<PackageImporter::Contents> GltfImporter::List(const std::filesystem::pa
         contents.push_back({ key, static_cast<Hash>(Mesh::Type()) });
     }
     return contents;
+}
+
+/// the scene of a glTF file: the nodes of its default scene that hold a mesh or have one under them, each with its local transform in the left handed space of the engine
+Expected<PackageImporter::Layout> GltfImporter::Layout(const std::filesystem::path &path, const Serialized::Type &settings)
+{
+    /// the scene of a glTF file, its default scene (else the first, else every node without a parent) walked depth first, a parent before its children;
+    /// a node is kept when it holds a mesh or has one under it, a mesh used by two nodes is placed twice; each transform is local to the parent node, its
+    /// translation scaled by the Scale of the settings like the vertices, and mirrored into the left handed space like them (Z negated)
+
+    const std::string sourceString = AssetPath::SourcePath(path).generic_string();
+    // the structure of the file is enough, its buffers are not read
+    auto dataExpected = Hidden::GltfOpen(sourceString, false, false);
+    if (!dataExpected)
+    {
+        return Expected<PackageImporter::Layout>::Unexpected(dataExpected.Error());
+    }
+    const cgltf_data &data = *dataExpected.Value();
+    const Hidden::GltfKeys keys = Hidden::GltfMakeKeys(data);
+
+    float scale = Importer::SettingFloat(settings, "Scale", 1.f);
+    if (!(scale > 0.f))
+    {
+        scale = 1.f;
+    }
+
+    // the roots of the scene
+    std::vector<const cgltf_node *> roots;
+    const cgltf_scene *scene = data.scene ? data.scene : ((data.scenes_count > 0) ? &data.scenes[0] : nullptr);
+    if (scene)
+    {
+        for (cgltf_size index = 0; index < scene->nodes_count; index++)
+        {
+            roots.push_back(scene->nodes[index]);
+        }
+    }
+    else
+    {
+        for (cgltf_size index = 0; index < data.nodes_count; index++)
+        {
+            if (!data.nodes[index].parent)
+            {
+                roots.push_back(&data.nodes[index]);
+            }
+        }
+    }
+
+    // whether a node holds a mesh or has one under it
+    std::function<bool(const cgltf_node &)> hasMesh = [&hasMesh](const cgltf_node &node)
+    {
+        if (node.mesh)
+        {
+            return true;
+        }
+        for (cgltf_size child = 0; child < node.children_count; child++)
+        {
+            if (hasMesh(*node.children[child]))
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    PackageImporter::Layout layout;
+    std::function<void(const cgltf_node &, int)> addNode = [&](const cgltf_node &node, int parent)
+    {
+        if (!hasMesh(node))
+        {
+            return;
+        }
+        const size_t nodeIndex = static_cast<size_t>(&node - data.nodes);
+        const size_t meshIndex = node.mesh ? static_cast<size_t>(node.mesh - data.meshes) : std::string::npos;
+
+        PackageImporter::Node entry;
+        entry.mParent = parent;
+        entry.mMeshKey = (meshIndex != std::string::npos) ? keys.mMeshes[meshIndex] : std::string();
+        entry.mName = (node.name && node.name[0]) ? node.name : ((node.mesh && node.mesh->name && node.mesh->name[0]) ? node.mesh->name : std::format("Node {}", nodeIndex));
+
+        // the local transform of glTF, its translation, rotation (x, y, z, w) and scale, a matrix taken apart into them
+        float translation[3] = { 0.f, 0.f, 0.f };
+        float rotation[4] = { 0.f, 0.f, 0.f, 1.f };
+        float nodeScale[3] = { 1.f, 1.f, 1.f };
+        if (node.has_matrix)
+        {
+            Hidden::GltfDecompose(node.matrix, translation, rotation, nodeScale);
+        }
+        else
+        {
+            if (node.has_translation)
+            {
+                std::copy(node.translation, node.translation + 3, translation);
+            }
+            if (node.has_rotation)
+            {
+                std::copy(node.rotation, node.rotation + 4, rotation);
+            }
+            if (node.has_scale)
+            {
+                std::copy(node.scale, node.scale + 3, nodeScale);
+            }
+        }
+
+        // mirrored through the plane z = 0 like the vertices: the translation has its z negated, a rotation its x and y, the scale is the same
+        entry.mPosition = Math::Vector3(translation[0] * scale, translation[1] * scale, -translation[2] * scale);
+        entry.mRotation = Math::Quaternion(-rotation[0], -rotation[1], rotation[2], rotation[3]);
+        entry.mScale = Math::Vector3(nodeScale[0], nodeScale[1], nodeScale[2]);
+
+        const int index = static_cast<int>(layout.size());
+        layout.push_back(std::move(entry));
+        for (cgltf_size child = 0; child < node.children_count; child++)
+        {
+            addNode(*node.children[child], index);
+        }
+    };
+    for (const cgltf_node *root : roots)
+    {
+        addNode(*root, -1);
+    }
+    return layout;
 }
 
 /// import the "Mesh/<mesh>" sub-asset of a glTF file, its primitives as one mesh in its own space, one sub-mesh per material of its primitives

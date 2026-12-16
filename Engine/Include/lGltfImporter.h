@@ -26,6 +26,9 @@ namespace Lumen
         /// list the sub-assets of a glTF file: each image whose pixels are in the file, each material and each mesh
         [[nodiscard]] Expected<PackageImporter::Contents> List(const std::filesystem::path &path, const Serialized::Type &settings);
 
+        /// the scene of a glTF file: the nodes of its default scene that hold a mesh or have one under them, each with its local transform in the left handed space of the engine
+        [[nodiscard]] Expected<PackageImporter::Layout> Layout(const std::filesystem::path &path, const Serialized::Type &settings);
+
         /// import the "Mesh/<mesh>" sub-asset of a glTF file, its primitives as one mesh in its own space, one sub-mesh per material of its primitives
         [[nodiscard]] Expected<Mesh::Data> Import(const std::filesystem::path &path, const Serialized::Type &settings);
 

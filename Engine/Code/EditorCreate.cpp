@@ -8,6 +8,8 @@
 #include "lEditorCreate.h"
 #include "lImGuiLib.h"
 #include "lAssetManager.h"
+#include "lAssetPath.h"
+#include "lPackageImporter.h"
 #include "lBuiltinResources.h"
 #include "lCamera.h"
 #include "lCollider.h"
@@ -38,10 +40,14 @@ namespace Lumen::Hidden
         return (separator == std::string::npos) ? path : path.substr(separator + 1);
     }
 
-    /// put an entity at a position in the world, it stays at the origin of its parent without one
-    static void Place(const EntityPtr &entity, const std::optional<Math::Vector3> &position)
+    /// put an entity at a position and a rotation in the world, it keeps the ones it has without them
+    static void Place(const EntityPtr &entity, const std::optional<Math::Vector3> &position, const std::optional<Math::Quaternion> &rotation = std::nullopt)
     {
         TransformPtr transform = entity ? entity->Transform().lock() : nullptr;
+        if (transform && rotation)
+        {
+            transform->SetWorldRotation(*rotation);
+        }
         if (transform && position)
         {
             transform->SetWorldPosition(*position);
@@ -251,16 +257,84 @@ bool EditorCreate::CanPlace(const std::filesystem::path &path)
     return (AssetManager::GetAssetType(path) == Mesh::Type()) || AssetManager::IsPackage(path);
 }
 
-/// create the entities of an asset under a parent
-EntityPtr EditorCreate::CreateFromAsset(Scene &scene, const std::string &path, const EntityWeakPtr &parent, const std::optional<Math::Vector3> &position)
+/// create the entities of an asset under a parent, at a position and a rotation in the world or at the origin of the parent
+EntityPtr EditorCreate::CreateFromAsset(Scene &scene, const std::string &path, const EntityWeakPtr &parent, const std::optional<Math::Vector3> &position,
+    const std::optional<Math::Quaternion> &rotation)
 {
     if (!AssetManager::IsPackage(path))
     {
         EntityPtr entity = Hidden::CreateMeshEntity(scene, path, Hidden::MeshEntityName(path), parent);
-        Hidden::Place(entity, position);
+        Hidden::Place(entity, position, rotation);
         return entity;
     }
+    const std::string name = std::filesystem::path(path).stem().string();
 
+    // the scene of the package, its nodes placed like a small scene at the position: a lone mesh node is the entity itself, under the cursor
+    if (Expected<AssetInfoPtr> info = AssetManager::GetAssetInfo(path); info.HasValue())
+    {
+        Expected<PackageImporter::Layout> layoutExpected = PackageImporter::ReadLayout(path, info.Value()->Meta());
+        if (!layoutExpected.HasValue())
+        {
+            DebugLog::Detail("No layout for {}, its meshes are placed at its origin, {}", path, layoutExpected.Error());
+        }
+        else if (!layoutExpected.Value().empty())
+        {
+            const PackageImporter::Layout &layout = layoutExpected.Value();
+            if ((layout.size() == 1) && !layout.front().mMeshKey.empty())
+            {
+                // its rotation and scale under the rotation of the drop, its offset is left out so it lands where it is dropped
+                const PackageImporter::Node &node = layout.front();
+                EntityPtr entity = Hidden::CreateMeshEntity(scene, AssetPath::SubAssetPath(path, node.mMeshKey).generic_string(), name, parent);
+                if (TransformPtr transform = entity ? entity->Transform().lock() : nullptr)
+                {
+                    transform->SetScale(node.mScale);
+                    transform->SetRotation(node.mRotation);
+                    if (rotation)
+                    {
+                        const Math::Matrix44 world = Math::Matrix44::FromQuaternion(node.mRotation) * Math::Matrix44::FromQuaternion(*rotation);
+                        transform->SetWorldRotation(Math::Quaternion::FromRotationMatrix(world));
+                    }
+                }
+                Hidden::Place(entity, position, std::nullopt);
+                return entity;
+            }
+
+            EntityPtr root = scene.CreateEntity(name).lock();
+            if (!root)
+            {
+                return nullptr;
+            }
+            root->SetParent(parent);
+            Hidden::Place(root, position, rotation);
+            std::vector<EntityPtr> entities;
+            for (const PackageImporter::Node &node : layout)
+            {
+                const EntityPtr nodeParent = ((node.mParent >= 0) && (static_cast<size_t>(node.mParent) < entities.size()) && entities[node.mParent]) ?
+                    entities[node.mParent] : root;
+                // a mesh that does not load leaves an empty entity, so the nodes under it keep their place
+                EntityPtr entity = node.mMeshKey.empty() ? nullptr :
+                    Hidden::CreateMeshEntity(scene, AssetPath::SubAssetPath(path, node.mMeshKey).generic_string(), node.mName, nodeParent);
+                if (!entity)
+                {
+                    entity = scene.CreateEntity(node.mName).lock();
+                    if (entity)
+                    {
+                        entity->SetParent(nodeParent);
+                    }
+                }
+                if (TransformPtr transform = entity ? entity->Transform().lock() : nullptr)
+                {
+                    transform->SetPosition(node.mPosition);
+                    transform->SetRotation(node.mRotation);
+                    transform->SetScale(node.mScale);
+                }
+                entities.push_back(entity);
+            }
+            return root;
+        }
+    }
+
+    // without a layout, the meshes of the package at its origin
     std::vector<std::string> meshes;
     for (const std::string &subAsset : AssetManager::ListSubAssets(path))
     {
@@ -269,7 +343,6 @@ EntityPtr EditorCreate::CreateFromAsset(Scene &scene, const std::string &path, c
             meshes.push_back(subAsset);
         }
     }
-    const std::string name = std::filesystem::path(path).stem().string();
     if (meshes.empty())
     {
         DebugLog::Warning("{} has no mesh to place", path);
@@ -278,11 +351,9 @@ EntityPtr EditorCreate::CreateFromAsset(Scene &scene, const std::string &path, c
     if (meshes.size() == 1)
     {
         EntityPtr entity = Hidden::CreateMeshEntity(scene, meshes.front(), name, parent);
-        Hidden::Place(entity, position);
+        Hidden::Place(entity, position, rotation);
         return entity;
     }
-
-    // the meshes are all at the origin of the root until the nodes of a glTF file are imported
     EntityPtr root = scene.CreateEntity(name).lock();
     if (!root)
     {
@@ -293,7 +364,7 @@ EntityPtr EditorCreate::CreateFromAsset(Scene &scene, const std::string &path, c
     {
         Hidden::CreateMeshEntity(scene, mesh, Hidden::MeshEntityName(mesh), root);
     }
-    Hidden::Place(root, position);
+    Hidden::Place(root, position, rotation);
     return root;
 }
 

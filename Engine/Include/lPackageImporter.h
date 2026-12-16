@@ -1,6 +1,6 @@
 //==============================================================================================================================================================================
 /// \file
-/// \brief     package importer interface, the importers that list the assets inside a package (a source file that holds several assets), editor only
+/// \brief     package importer interface, the importers that list the assets inside a package (a source file that holds several assets) and read its scene, editor only
 /// \copyright Copyright (c) Gustavo Goedert. All rights reserved.
 //==============================================================================================================================================================================
 #pragma once
@@ -10,6 +10,7 @@
 #include "lExpected.h"
 #include "lHash.h"
 #include "lImporter.h"
+#include "lMath.h"
 #include "lSerializedData.h"
 
 /// \cond
@@ -50,6 +51,40 @@ namespace Lumen
 
         /// whether a lister is registered for the extension of a path
         [[nodiscard]] bool Has(const std::filesystem::path &path);
+
+        /// a node of the scene of a package, a mesh placed with a transform, or a group of nodes
+        struct Node
+        {
+            /// name of the node
+            std::string mName;
+
+            /// key of its mesh, "Mesh/<mesh>" as the lister gives it, empty for a node without one
+            std::string mMeshKey;
+
+            /// index of its parent in the layout, -1 for a root of the scene of the package
+            int mParent = -1;
+
+            /// position relative to its parent, in the left handed space of the engine
+            Math::Vector3 mPosition = Math::Vector3(0.f, 0.f, 0.f);
+
+            /// rotation relative to its parent
+            Math::Quaternion mRotation = Math::Quaternion::cIdentity;
+
+            /// scale relative to its parent
+            Math::Vector3 mScale = Math::Vector3(1.f, 1.f, 1.f);
+        };
+
+        /// the scene of a package, the nodes that place its meshes, a parent before its children
+        using Layout = std::vector<Node>;
+
+        /// layout reader, the scene of the package of a path, with its importer settings
+        using LayoutFunction = Importer::Registry<Layout>::Function;
+
+        /// register a layout reader for the extension of a package, with the version of what it reads, an extension registered again gets the new reader
+        void RegisterLayout(std::string_view extension, uint32_t version, LayoutFunction reader);
+
+        /// read the scene of the package of a path, with the importer settings of its meta, an error when no reader is registered for it
+        [[nodiscard]] Expected<Layout> ReadLayout(const std::filesystem::path &path, const Serialized::Type &meta);
     }
 }
 

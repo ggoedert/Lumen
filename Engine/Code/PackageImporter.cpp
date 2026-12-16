@@ -19,6 +19,14 @@ namespace Lumen::Hidden
         static Importer::Registry<PackageImporter::Contents> importers("package");
         return importers;
     }
+
+    /// the layout readers of packages
+    static Importer::Registry<PackageImporter::Layout> &PackageLayouts()
+    {
+        // function local, like the listers
+        static Importer::Registry<PackageImporter::Layout> layouts("package layout");
+        return layouts;
+    }
 }
 
 //==============================================================================================================================================================================
@@ -39,6 +47,18 @@ Expected<PackageImporter::Contents> PackageImporter::List(const std::filesystem:
 bool PackageImporter::Has(const std::filesystem::path &path)
 {
     return Hidden::PackageImporters().Has(path);
+}
+
+/// register a layout reader for the extension of a package, with the version of what it reads, an extension registered again gets the new reader
+void PackageImporter::RegisterLayout(std::string_view extension, uint32_t version, LayoutFunction reader)
+{
+    Hidden::PackageLayouts().Register(extension, version, std::move(reader));
+}
+
+/// read the scene of the package of a path, with the importer settings of its meta, an error when no reader is registered for it
+Expected<PackageImporter::Layout> PackageImporter::ReadLayout(const std::filesystem::path &path, const Serialized::Type &meta)
+{
+    return Hidden::PackageLayouts().Import(path, meta);
 }
 
 #endif

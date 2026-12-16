@@ -593,6 +593,9 @@ private:
 
         /// distance along the ray
         float mDistance = 0.f;
+
+        /// normal of the triangle hit in the world, toward the origin of the ray, (0, 1, 0) when it has no area
+        Math::Vector3 mNormal = Math::Vector3(0.f, 1.f, 0.f);
     };
 
     /// find the nearest entity whose mesh the ray meets, the meshes drawn by a renderer: the ray is taken into the space of each mesh, tested against
@@ -639,7 +642,19 @@ private:
                 if (meshRay.IntersectTriangle(data.mPositions[a], data.mPositions[b], data.mPositions[c], distance) &&
                     (!nearest || (distance < nearest->mDistance)))
                 {
-                    nearest = Hit { entity, distance };
+                    // the normal of the triangle in the world, its corners taken there, turned toward the ray since a triangle is hit from either side
+                    const auto toWorld = [&world](const Math::Vector3 &p) { return world.Row3(3) + world.Row3(0) * p.x + world.Row3(1) * p.y + world.Row3(2) * p.z; };
+                    const Math::Vector3 corner = toWorld(data.mPositions[a]);
+                    Math::Vector3 normal = (toWorld(data.mPositions[b]) - corner).Cross(toWorld(data.mPositions[c]) - corner);
+                    if (!normal.Normalize())
+                    {
+                        normal = Math::Vector3(0.f, 1.f, 0.f);
+                    }
+                    else if (normal.Dot(ray.mDirection) > 0.f)
+                    {
+                        normal = normal * -1.f;
+                    }
+                    nearest = Hit { entity, distance, normal };
                 }
             }
         }
@@ -717,8 +732,37 @@ private:
         }
     }
 
+    /// the rotation of a dropped object: its up the normal of the surface, its side the line where the surface meets the plane through the ray and the right of
+    /// the camera (the plane the row of the screen under the mouse sees), turned toward the right of the camera, so the side looks level on the screen at the
+    /// point on any surface, and its front the cross of the side and the up, along the surface away from the camera; a drop on the ground seen along +Z is not
+    /// turned; a surface seen edge on takes the right of the camera laid on it
+    static Math::Quaternion DropRotation(const Math::Vector3 &up, const Math::Vector3 &toPoint, const Math::Vector3 &cameraRight)
+    {
+        const Math::Vector3 rowNormal = toPoint.Cross(cameraRight);
+        Math::Vector3 side = up.Cross(rowNormal);
+        if (!side.Normalize())
+        {
+            side = cameraRight - up * cameraRight.Dot(up);
+            if (!side.Normalize())
+            {
+                return Math::Quaternion::cIdentity;
+            }
+        }
+        if (side.Dot(cameraRight) < 0.f)
+        {
+            side = side * -1.f;
+        }
+        Math::Vector3 front = side.Cross(up);
+        if (!front.Normalize())
+        {
+            return Math::Quaternion::cIdentity;
+        }
+        return Math::Quaternion::FromRotationMatrix(Math::Matrix44(side, up, front));
+    }
+
     /// place a mesh or a package dragged from the Content panel and dropped on the view, where the ray of the mouse meets the first mesh, else the ground (the
-    /// plane y = 0) when it is near enough, else at a distance in front of the camera; the new entity is a root and it is selected
+    /// plane y = 0) when it is near enough, else at a distance in front of the camera, standing on the surface (on the normal of the mesh hit, upright elsewhere)
+    /// and turned to the view, its side level on the screen (DropRotation); the new entity is a root and it is selected
     void RunDrop(const CameraProjection &projection, const ImVec2 &viewOrigin, const ImVec2 &viewSize)
     {
         const ImGuiPayload *dragged = ImGui::GetDragDropPayload();
@@ -738,16 +782,21 @@ private:
             // an orthographic ray starts far behind the pivot, its distances are not those of the eye: the point in front is on the plane of the pivot,
             // and the ground is taken at any distance
             Math::Vector3 position = ray.GetPoint(IsOrthographic() ? sOrthoDistance : sDropDistance);
+            Math::Vector3 up(0.f, 1.f, 0.f);
             float distance = 0.f;
             if (std::optional<Hit> hit = PickMesh(ray))
             {
                 position = ray.GetPoint(hit->mDistance);
+                up = hit->mNormal;
             }
             else if (ray.IntersectPlane(Math::Vector3(), Math::Vector3(0.f, 1.f, 0.f), distance) && (IsOrthographic() || (distance < sDropMaxDistance)))
             {
                 position = ray.GetPoint(distance);
             }
-            if (EntityPtr entity = EditorCreate::CreateFromAsset(*scene, static_cast<const char *>(payload->Data), {}, position))
+            Math::Matrix44 cameraWorld;
+            mCamera.GetWorldMatrix(cameraWorld);
+            const std::optional<Math::Quaternion> rotation = DropRotation(up, ray.mDirection, cameraWorld.Row3(0));
+            if (EntityPtr entity = EditorCreate::CreateFromAsset(*scene, static_cast<const char *>(payload->Data), {}, position, rotation))
             {
                 mSelection->Select(entity);
                 ImGui::SetWindowFocus();

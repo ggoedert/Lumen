@@ -50,10 +50,9 @@ namespace Lumen
         /// whether an asset can be placed in the scene: a mesh, or a package (its meshes)
         [[nodiscard]] bool CanPlace(const std::filesystem::path &path);
 
-        /// create the entities of an asset under a parent, at a position in the world or at the origin of the parent: a mesh is one entity with a geometry and a
-        /// renderer that takes its materials, a package of one mesh one such entity named after the file, a package of several an entity named after the file with
-        /// one child per mesh; nullptr when nothing is made
-        EntityPtr CreateFromAsset(Scene &scene, const std::string &path, const EntityWeakPtr &parent, const std::optional<Math::Vector3> &position = std::nullopt);
+        /// create asset children at world pose or parent origin: meshes get geometry/material renderers, packages mirror layout, lone meshes use node rotation/scale
+        EntityPtr CreateFromAsset(Scene &scene, const std::string &path, const EntityWeakPtr &parent, const std::optional<Math::Vector3> &position = std::nullopt,
+            const std::optional<Math::Quaternion> &rotation = std::nullopt);
 
         /// copy an entity and its children under the same parent, named ("Cube (1)", then "Cube (2)"), nullptr when it can not be made
         EntityPtr Duplicate(Scene &scene, const EntityPtr &entity);

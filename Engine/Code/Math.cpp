@@ -118,7 +118,7 @@ Math::Vector3 Math::operator*(const Math::Vector3 &v, const Math::Matrix33 &m) n
     return m.Row(0) * v.x + m.Row(1) * v.y + m.Row(2) * v.z;
 }
 
-// Translation matrix
+/// translation matrix
 Math::Matrix44 Math::Matrix44::Translation(const Math::Vector3 &position) noexcept
 {
     Matrix44 result;
@@ -129,7 +129,7 @@ Math::Matrix44 Math::Matrix44::Translation(const Math::Vector3 &position) noexce
     return result;
 }
 
-// Scale matrix
+/// scale matrix
 Math::Matrix44 Math::Matrix44::Scale(const Math::Vector3 &scale) noexcept
 {
     Matrix44 result;
@@ -140,7 +140,7 @@ Math::Matrix44 Math::Matrix44::Scale(const Math::Vector3 &scale) noexcept
     return result;
 }
 
-// From quaternion
+/// from quaternion
 Math::Matrix44 Math::Matrix44::FromQuaternion(const Math::Quaternion &quat) noexcept
 {
     Matrix44 result;
@@ -178,7 +178,7 @@ Math::Matrix44 Math::Matrix44::FromQuaternion(const Math::Quaternion &quat) noex
     return result;
 }
 
-// Matrix multiplication
+/// matrix multiplication
 Math::Matrix44 Math::operator*(const Math::Matrix44 &m1, const Math::Matrix44 &m2) noexcept
 {
     Matrix44 result = {};
@@ -198,6 +198,7 @@ Math::Matrix44 Math::operator*(const Math::Matrix44 &m1, const Math::Matrix44 &m
     return result;
 }
 
+/// from yaw pitch and roll, yaw about the y-axis, pitch about the x-axis, roll about the z-axis, in degrees
 Math::Quaternion Math::Quaternion::FromYawPitchRoll(float yaw, float pitch, float roll) noexcept
 {
     // Half angles
@@ -214,6 +215,48 @@ Math::Quaternion Math::Quaternion::FromYawPitchRoll(float yaw, float pitch, floa
     q.x = cy * sp * cr + sy * cp * sr;
     q.y = sy * cp * cr - cy * sp * sr;
     q.z = cy * cp * sr - sy * sp * cr;
+    return q;
+}
+
+/// quaternion from a matrix's first three rows (turned axes, inverse of Matrix44::FromQuaternion), rows must be unit and perpendicular, scale/shear makes it non-rotational
+Math::Quaternion Math::Quaternion::FromRotationMatrix(const Math::Matrix44 &M) noexcept
+{
+    // the rotation as columns, r(row, column) = M(column, row), and the largest of w, x, y and z found first so it is not divided by a small one
+    const auto r = [&M](int row, int column) { return M.m[column][row]; };
+    const float trace = r(0, 0) + r(1, 1) + r(2, 2);
+    Quaternion q;
+    if (trace > 0.f)
+    {
+        const float s = 0.5f / std::sqrt(trace + 1.f);
+        q.w = 0.25f / s;
+        q.x = (r(2, 1) - r(1, 2)) * s;
+        q.y = (r(0, 2) - r(2, 0)) * s;
+        q.z = (r(1, 0) - r(0, 1)) * s;
+    }
+    else if ((r(0, 0) > r(1, 1)) && (r(0, 0) > r(2, 2)))
+    {
+        const float s = 2.f * std::sqrt((std::max)(1.f + r(0, 0) - r(1, 1) - r(2, 2), EPSILON));
+        q.w = (r(2, 1) - r(1, 2)) / s;
+        q.x = 0.25f * s;
+        q.y = (r(0, 1) + r(1, 0)) / s;
+        q.z = (r(0, 2) + r(2, 0)) / s;
+    }
+    else if (r(1, 1) > r(2, 2))
+    {
+        const float s = 2.f * std::sqrt((std::max)(1.f + r(1, 1) - r(0, 0) - r(2, 2), EPSILON));
+        q.w = (r(0, 2) - r(2, 0)) / s;
+        q.x = (r(0, 1) + r(1, 0)) / s;
+        q.y = 0.25f * s;
+        q.z = (r(1, 2) + r(2, 1)) / s;
+    }
+    else
+    {
+        const float s = 2.f * std::sqrt((std::max)(1.f + r(2, 2) - r(0, 0) - r(1, 1), EPSILON));
+        q.w = (r(1, 0) - r(0, 1)) / s;
+        q.x = (r(0, 2) + r(2, 0)) / s;
+        q.y = (r(1, 2) + r(2, 1)) / s;
+        q.z = 0.25f * s;
+    }
     return q;
 }
 
@@ -249,11 +292,13 @@ void Math::Quaternion::Inverse(Math::Quaternion &result) const noexcept
     result = Quaternion(-x / lengthSquared, -y / lengthSquared, -z / lengthSquared, w / lengthSquared);
 }
 
+/// length of the quaternion
 float Math::Quaternion::Length() const noexcept
 {
     return std::sqrt(x * x + y * y + z * z + w * w);
 }
 
+/// make the quaternion have a unit length, the identity for a zero quaternion
 void Math::Quaternion::Normalize() noexcept
 {
     const float len = Length();
@@ -300,6 +345,7 @@ Math::Vector3 Math::Quaternion::ToEulerAngles() const noexcept
     return Vector3(ToDegrees(pitch), 0.f, ToDegrees(std::atan2(-m21, m11)));
 }
 
+/// a quaternion times a quaternion, the rotation of the second followed by the first, the quaternions need unit length
 Math::Quaternion Math::operator*(const Math::Quaternion &q1, const Math::Quaternion &q2) noexcept
 {
     Math::Quaternion result;

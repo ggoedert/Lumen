@@ -101,6 +101,8 @@ public:
         // the listers of the sub-assets of packages
         PackageImporter::Register(".glb", 1, GltfImporter::List);
         PackageImporter::Register(".gltf", 1, GltfImporter::List);
+        PackageImporter::RegisterLayout(".glb", 1, GltfImporter::Layout);
+        PackageImporter::RegisterLayout(".gltf", 1, GltfImporter::Layout);
 #endif
 
         Physics::Initialize();
